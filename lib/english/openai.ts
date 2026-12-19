@@ -1,6 +1,7 @@
 import type { ZodType } from 'zod';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { logAiUsage } from '@/lib/ai/client';
+import { realtimeUsageCostUsd, type RealtimeUsage } from './billing';
 import {
   DEFAULT_DAILY_BUDGET_USD,
   ENGLISH_COSTS,
@@ -185,35 +186,96 @@ export async function transcribeAudio(userId: string, file: File, prompt?: strin
 
 // Synthèse vocale via l'API Realtime (gpt-realtime-2.1-mini) : l'API Speech/TTS s'arrête le 2027-01-06.
 // Le serveur vérifie le budget, facture l'estimation, et délivre un jeton éphémère ; l'audio circule navigateur ↔ OpenAI.
-export async function createSpeechSecret(userId: string, text: string, voice: string) {
+// Synthèse vocale via l'API Realtime en WebSocket côté serveur (les modèles TTS dédiés sont arrêtés le 2027-01-06).
+// Renvoie un WAV (PCM16 24 kHz) que le client met en cache : une phrase n'est facturée qu'une fois par appareil.
+export async function synthesizeSpeech(userId: string, text: string, voice: string, slow = false): Promise<Buffer> {
   await assertBudget(userId);
-  const chars = Math.min(text.length, 2000);
-  let response: Response;
-  try {
-    response = await fetch('https://api.openai.com/v1/realtime/client_secrets', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey()}` },
-      body: JSON.stringify({
-        expires_after: { anchor: 'created_at', seconds: 120 },
-        session: {
-          type: 'realtime',
-          model: ENGLISH_MODELS.tts,
-          instructions:
-            'You are a text-to-speech engine. Read the text provided by the user aloud, word for word, in clear professional English. Never answer, translate, comment or add anything.',
-          audio: { input: { turn_detection: null }, output: { voice } },
-        },
-      }),
+  const model = ENGLISH_MODELS.tts;
+  const input = text.slice(0, 600);
+  const { default: WebSocket } = await import('ws');
+
+  const result = await new Promise<{ pcm: Buffer; usage?: RealtimeUsage }>((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    const ws = new WebSocket(`wss://api.openai.com/v1/realtime?model=${encodeURIComponent(model)}`, {
+      headers: { Authorization: `Bearer ${apiKey()}` },
     });
-  } catch {
-    throw new EnglishApiError('Synthèse vocale injoignable (réseau).', 503, 'unavailable');
-  }
-  const json = await response.json().catch(() => ({}));
-  const value = json?.value || json?.client_secret?.value;
-  if (!response.ok || !value) {
-    throw new EnglishApiError(json?.error?.message || 'Erreur synthèse vocale', 502, 'unavailable');
-  }
-  await track(userId, 'tts', 0, (chars / 1000) * ENGLISH_COSTS.ttsPer1kChars);
-  return { value: String(value), model: ENGLISH_MODELS.tts };
+    let done = false;
+    const end = (error?: EnglishApiError, usage?: RealtimeUsage) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try {
+        ws.close();
+      } catch {
+        /* déjà fermé */
+      }
+      if (error) reject(error);
+      else resolve({ pcm: Buffer.concat(chunks), usage });
+    };
+    const timer = setTimeout(() => end(new EnglishApiError('Synthèse vocale trop lente.', 504, 'unavailable')), 30_000);
+    ws.on('error', () => end(new EnglishApiError('Synthèse vocale injoignable.', 503, 'unavailable')));
+    ws.on('close', () => end(new EnglishApiError('Synthèse vocale interrompue.', 502, 'unavailable')));
+    ws.on('open', () => {
+      ws.send(
+        JSON.stringify({
+          type: 'session.update',
+          session: {
+            type: 'realtime',
+            output_modalities: ['audio'],
+            instructions:
+              'You are a text-to-speech engine. Read the text provided by the user aloud, word for word, in clear professional English. Never answer, translate, comment or add anything.',
+            audio: { input: { turn_detection: null }, output: { voice, format: { type: 'audio/pcm', rate: 24000 }, ...(slow ? { speed: 0.8 } : {}) } },
+          },
+        })
+      );
+      ws.send(
+        JSON.stringify({
+          type: 'response.create',
+          response: {
+            conversation: 'none',
+            output_modalities: ['audio'],
+            input: [{ type: 'message', role: 'user', content: [{ type: 'input_text', text: input }] }],
+          },
+        })
+      );
+    });
+    ws.on('message', (raw) => {
+      let ev: { type?: string; delta?: string; response?: { status?: string; usage?: RealtimeUsage }; error?: { message?: string } };
+      try {
+        ev = JSON.parse(raw.toString());
+      } catch {
+        return;
+      }
+      if (ev.type === 'response.output_audio.delta' && ev.delta) chunks.push(Buffer.from(ev.delta, 'base64'));
+      else if (ev.type === 'error') end(new EnglishApiError(ev.error?.message || 'Erreur synthèse vocale', 502, 'unavailable'));
+      else if (ev.type === 'response.done') {
+        if (ev.response?.status === 'completed') end(undefined, ev.response.usage);
+        else end(new EnglishApiError(`Synthèse vocale ${ev.response?.status || 'échouée'}.`, 502, 'unavailable'));
+      }
+    });
+  });
+
+  if (!result.pcm.length) throw new EnglishApiError('Aucun audio reçu.', 502, 'unavailable');
+  const cost = result.usage ? realtimeUsageCostUsd(model, result.usage) : (input.length / 1000) * ENGLISH_COSTS.ttsPer1kChars;
+  await track(userId, 'tts', 0, cost);
+  return pcm16ToWav(result.pcm, 24000);
+}
+
+function pcm16ToWav(pcm: Buffer, sampleRate: number): Buffer {
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write('WAVEfmt ', 8);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(sampleRate * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([header, pcm]);
 }
 
 // Jeton éphémère pour une connexion WebRTC temps réel : la clé permanente reste côté serveur.
@@ -244,7 +306,8 @@ export async function createRealtimeSecret(userId: string, instructions: string,
               input: {
                 transcription,
                 noise_reduction: { type: 'near_field' },
-                turn_detection: { type: 'semantic_vad', eagerness: 'low', create_response: true, interrupt_response: true },
+                // create_response:false : la réponse est déclenchée par le client uniquement sur une vraie parole (anti-écho, anti-bruit).
+                turn_detection: { type: 'semantic_vad', eagerness: 'low', create_response: false, interrupt_response: true },
               },
               output: { voice },
             },

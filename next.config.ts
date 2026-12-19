@@ -11,6 +11,7 @@ const withPWA = require("next-pwa")({
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  serverExternalPackages: ['ws'],
 };
 
 export default withPWA(nextConfig);

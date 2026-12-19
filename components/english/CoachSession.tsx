@@ -48,6 +48,21 @@ const TEXT_ONLY_KINDS = ['writing'];
 
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
 
+const normalizeWords = (t: string) => t.toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/).filter(Boolean);
+
+// Écarte les transcriptions vides, très courtes, ou qui reprennent (presque) mot pour mot une phrase récente du coach.
+function isEchoOrNoise(heard: string, history: { role: string; text: string }[]): boolean {
+  const words = normalizeWords(heard);
+  if (words.length < 2 && !/^(yes|no|ok|okay|sure|hello|hi|thanks|bye)$/.test(words[0] || '')) return true;
+  const recentCoach = history.filter((m) => m.role === 'assistant').slice(-2);
+  return recentCoach.some((m) => {
+    const coachWords = new Set(normalizeWords(m.text));
+    if (!coachWords.size) return false;
+    const shared = words.filter((w) => coachWords.has(w)).length;
+    return words.length >= 3 && shared / words.length >= 0.75;
+  });
+}
+
 type RtUsageResult = {
   model: string;
   source: string;
@@ -112,6 +127,11 @@ export default function CoachSession(props: Props) {
   const dcRef = useRef<RTCDataChannel | null>(null);
   const usagesRef = useRef<Record<string, unknown>[]>([]);
   const wrapUpRef = useRef(false);
+  const responseActiveRef = useRef(false);
+  const lastResponseAtRef = useRef(0);
+  const unmuteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [bargeIn, setBargeIn] = useState(false);
+  const bargeInRef = useRef(false);
   const autoFinishRef = useRef(false);
   const streamRef = useRef<MediaStream | null>(null);
   const rtStartRef = useRef(0);
@@ -123,6 +143,12 @@ export default function CoachSession(props: Props) {
 
   const kind = session?.kind || props.kind || 'conversation';
   const textOnly = TEXT_ONLY_KINDS.includes(kind);
+
+  useEffect(() => {
+    const stored = window.localStorage.getItem('english-barge-in') === '1';
+    bargeInRef.current = stored;
+    setBargeIn(stored);
+  }, []);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -322,19 +348,47 @@ export default function CoachSession(props: Props) {
         dcRef.current = dc;
         dc.send(JSON.stringify({ type: 'response.create' }));
       };
+      // Demi-duplex : sur iPhone, le micro capte la voix du coach (écho) et déclenche de fausses « réponses » de l'utilisateur.
+      // On coupe donc le micro pendant que le coach parle, sauf si l'interruption (casque) est activée.
+      const setMic = (enabled: boolean) => streamRef.current?.getAudioTracks().forEach((t) => (t.enabled = enabled));
+      const sendRealtime = (payload: Record<string, unknown>) => {
+        try {
+          if (dc.readyState === 'open') dc.send(JSON.stringify(payload));
+        } catch {
+          /* canal fermé */
+        }
+      };
       dc.onmessage = (event) => {
         try {
           const ev = JSON.parse(event.data);
-          if (ev.type === 'conversation.item.input_audio_transcription.completed' && ev.transcript?.trim()) {
-            pushRealtimeMessage(s.id, 'user', ev.transcript.trim());
+          if (ev.type === 'conversation.item.input_audio_transcription.completed') {
+            const heard = String(ev.transcript || '').trim();
+            if (isEchoOrNoise(heard, messagesRef.current)) return;
+            pushRealtimeMessage(s.id, 'user', heard);
+            // La réponse n'est déclenchée qu'ici, sur une vraie parole transcrite : jamais sur du bruit ou de l'écho.
+            if (!responseActiveRef.current && Date.now() - lastResponseAtRef.current > 800 && !wrapUpRef.current) {
+              sendRealtime({ type: 'response.create' });
+            }
           } else if (ev.type === 'response.output_audio_transcript.done' && ev.transcript?.trim()) {
             pushRealtimeMessage(s.id, 'assistant', ev.transcript.trim());
+          } else if (ev.type === 'response.created') {
+            responseActiveRef.current = true;
+            lastResponseAtRef.current = Date.now();
+            setPhase('speaking');
           } else if (ev.type === 'response.done') {
+            responseActiveRef.current = false;
             if (ev.response?.usage) usagesRef.current.push(ev.response.usage);
             setPhase('listening');
-          } else if (ev.type === 'output_audio_buffer.started' || ev.type === 'response.created') {
+          } else if (ev.type === 'output_audio_buffer.started') {
+            if (unmuteTimerRef.current) clearTimeout(unmuteTimerRef.current);
+            if (!bargeInRef.current) setMic(false);
             setPhase('speaking');
           } else if (ev.type === 'output_audio_buffer.stopped') {
+            if (unmuteTimerRef.current) clearTimeout(unmuteTimerRef.current);
+            unmuteTimerRef.current = setTimeout(() => {
+              setMic(true);
+              sendRealtime({ type: 'input_audio_buffer.clear' });
+            }, 700);
             setPhase('listening');
           } else if (ev.type === 'input_audio_buffer.speech_started') {
             setPhase('listening');
@@ -383,6 +437,23 @@ export default function CoachSession(props: Props) {
   }
 
   // Fermeture immédiate et synchrone du micro, du canal et de la connexion ; l'envoi de la consommation se fait ensuite sans bloquer le bilan.
+  function interruptCoach() {
+    const dc = dcRef.current;
+    if (dc?.readyState === 'open') {
+      dc.send(JSON.stringify({ type: 'response.cancel' }));
+      dc.send(JSON.stringify({ type: 'output_audio_buffer.clear' }));
+    }
+    streamRef.current?.getAudioTracks().forEach((t) => (t.enabled = true));
+  }
+
+  function toggleBargeIn() {
+    const next = !bargeInRef.current;
+    bargeInRef.current = next;
+    setBargeIn(next);
+    window.localStorage.setItem('english-barge-in', next ? '1' : '0');
+    if (next) streamRef.current?.getAudioTracks().forEach((t) => (t.enabled = true));
+  }
+
   function closeRealtime() {
     const pc = pcRef.current;
     if (!pc) return;
@@ -392,6 +463,8 @@ export default function CoachSession(props: Props) {
       /* déjà fermé */
     }
     dcRef.current = null;
+    if (unmuteTimerRef.current) clearTimeout(unmuteTimerRef.current);
+    responseActiveRef.current = false;
     pc.getSenders().forEach((sender) => sender.track?.stop());
     pc.close();
     pcRef.current = null;
@@ -419,10 +492,14 @@ export default function CoachSession(props: Props) {
   }
 
   // Fin de temps : à l'échéance le coach conclut en une phrase, puis à +30 s la voix est coupée et le bilan se lance seul.
-  useEffect(() => {
+  // Les échéances se vérifient sur l'horloge réelle (pas sur le compteur d'affichage) et à chaque retour au premier plan.
+  const deadlinesRef = useRef<() => void>(() => undefined);
+  deadlinesRef.current = () => {
     if (!session || !realtimeLive) return;
     const target = session.target_minutes * 60;
-    if (elapsed >= target && !wrapUpRef.current) {
+    const sinceStart = (Date.now() - t0Ref.current) / 1000;
+    const connected = rtStartRef.current ? (Date.now() - rtStartRef.current) / 1000 : 0;
+    if (sinceStart >= target && !wrapUpRef.current) {
       wrapUpRef.current = true;
       try {
         dcRef.current?.send(
@@ -435,12 +512,24 @@ export default function CoachSession(props: Props) {
         /* canal fermé */
       }
     }
-    if (elapsed >= target + 30 && !autoFinishRef.current) {
+    if ((sinceStart >= target + 30 || connected >= target + 60) && !autoFinishRef.current) {
       autoFinishRef.current = true;
       void finish(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [elapsed, realtimeLive]);
+  };
+
+  useEffect(() => {
+    if (!realtimeLive) return;
+    const check = () => deadlinesRef.current();
+    const timer = setInterval(check, 1000);
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('pageshow', check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('pageshow', check);
+    };
+  }, [realtimeLive]);
 
   async function switchMode() {
     if (!session) return;
@@ -515,7 +604,7 @@ export default function CoachSession(props: Props) {
         comparison={comparison}
         title={session?.title || ''}
         onClose={() => router.push('/dashboard/english')}
-        speak={(t) => speak(t)}
+        speak={(t, o) => speak(t, { slow: o?.slow })}
       />
       </>
     );
@@ -624,6 +713,8 @@ export default function CoachSession(props: Props) {
           <Chip active={showTranslation} onClick={() => setShowTranslation((v) => !v)}>Traduction</Chip>
           <Chip onClick={() => doTurn('Please explain that in French, briefly.')} disabled={realtime || phase === 'thinking'}>Explique-moi</Chip>
           {phase === 'speaking' && !realtime && <Chip onClick={stopSpeech}>Interrompre</Chip>}
+          {realtime && realtimeLive && phase === 'speaking' && <Chip onClick={interruptCoach}>Interrompre</Chip>}
+          {realtime && <Chip active={bargeIn} onClick={toggleBargeIn}>Interruption à la voix (casque) : {bargeIn ? 'oui' : 'non'}</Chip>}
           {!textOnly && <Chip onClick={switchMode}>{realtime ? 'Passer en mode standard' : 'Temps réel'}</Chip>}
           <label className="flex items-center gap-1 text-white/60">
             Vitesse

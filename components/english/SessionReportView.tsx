@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+
 export type ReportData = {
   summaryFr?: string;
   mistakes?: { original: string; corrected: string; natural?: string | null; explanationFr?: string; severity?: string }[];
@@ -49,8 +51,35 @@ type Props = {
   assessment?: Record<string, unknown> | null;
   comparison?: { initial: Record<string, unknown>; final: Record<string, unknown> } | null;
   onClose: () => void;
-  speak: (text: string) => Promise<void>;
+  speak: (text: string, opts?: { slow?: boolean }) => Promise<void>;
 };
+
+type Speak = Props['speak'];
+
+// Bouton d'écoute : état visible (chargement/lecture) et message d'erreur explicite si l'audio est bloqué.
+function ListenButton({ text, speak, slow = false, label }: { text: string; speak: Speak; slow?: boolean; label?: string }) {
+  const [state, setState] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [message, setMessage] = useState('');
+  async function play() {
+    setState('loading');
+    setMessage('');
+    try {
+      await speak(text, { slow });
+      setState('idle');
+    } catch (e) {
+      setState('error');
+      setMessage(e instanceof Error ? e.message : 'Lecture audio impossible.');
+    }
+  }
+  return (
+    <span className="inline-flex flex-col items-start gap-1">
+      <button onClick={play} disabled={state === 'loading'} className="text-xs rounded-lg bg-white/10 px-2 py-1 disabled:opacity-60" aria-label={`Écouter : ${text}`}>
+        {state === 'loading' ? '⏳ …' : slow ? '🐢' : '🔊'} {label ?? ''}
+      </button>
+      {state === 'error' && <span className="text-xs text-rose-300">{message}</span>}
+    </span>
+  );
+}
 
 export default function SessionReportView({ report, title, assessment, comparison, onClose, speak }: Props) {
   const a = assessment as { cefr?: string; strengths?: string[]; recurringDifficulties?: string[] } | null;
@@ -84,7 +113,11 @@ export default function SessionReportView({ report, title, assessment, compariso
               <div className="text-emerald-300 font-medium">{m.corrected}</div>
               {m.natural && <div className="text-sky-300 text-xs">Plus naturel : {m.natural}</div>}
               {m.explanationFr && <div className="text-xs text-white/70">{m.explanationFr}</div>}
-              <button onClick={() => speak(m.corrected)} className="text-xs rounded-lg bg-white/10 px-2 py-1">🔊 Écouter</button>
+              <div className="flex flex-wrap items-start gap-2 pt-1">
+                <ListenButton text={m.corrected} speak={speak} label="Écouter" />
+                <ListenButton text={m.corrected} speak={speak} slow label="Lent" />
+                {m.natural && <ListenButton text={m.natural} speak={speak} label="Version naturelle" />}
+              </div>
             </div>
           ))}
         </Section>
@@ -99,7 +132,10 @@ export default function SessionReportView({ report, title, assessment, compariso
                 <div className="text-xs text-white/60">{e.translation}</div>
                 {e.example && <div className="text-xs text-white/40 italic">{e.example}</div>}
               </div>
-              <button onClick={() => speak(e.term)} className="rounded-lg bg-white/10 px-2 py-1 text-xs">🔊</button>
+              <div className="flex flex-col gap-1 items-end">
+                <ListenButton text={e.term} speak={speak} />
+                {e.example && <ListenButton text={e.example} speak={speak} label="Exemple" />}
+              </div>
             </div>
           ))}
         </Section>

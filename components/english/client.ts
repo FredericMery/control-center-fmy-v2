@@ -47,146 +47,138 @@ function browserSpeak(text: string, rate: number, setSpeaking: (v: boolean) => v
 }
 browserSpeak.last = Promise.resolve();
 
-type RealtimeSpeaker = { pc: RTCPeerConnection; dc: RTCDataChannel; audio: HTMLAudioElement };
+// WAV muet de 0,1 s : sert à « débloquer » l'élément audio pendant le geste de l'utilisateur (exigence de Safari iOS).
+const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
 
-// Connexion WebRTC réutilisable vers gpt-realtime-2.1-mini, utilisée uniquement pour lire du texte à voix haute.
-async function openSpeaker(token: string): Promise<RealtimeSpeaker> {
-  const pc = new RTCPeerConnection();
-  const audio = new Audio();
-  audio.autoplay = true;
-  pc.ontrack = (e) => {
-    audio.srcObject = e.streams[0];
-  };
-  pc.addTransceiver('audio', { direction: 'recvonly' });
-  const dc = pc.createDataChannel('oai-events');
-  const opened = new Promise<void>((resolve, reject) => {
-    dc.onopen = () => resolve();
-    dc.onerror = () => reject(new Error('data-channel'));
-    setTimeout(() => reject(new Error('data-channel-timeout')), 10000);
+const CACHE_DB = 'english-tts-cache';
+const CACHE_MAX = 300;
+
+function openCache(): Promise<IDBDatabase | null> {
+  return new Promise((resolve) => {
+    if (typeof indexedDB === 'undefined') return resolve(null);
+    const req = indexedDB.open(CACHE_DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('audio');
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => resolve(null);
   });
-  await pc.setLocalDescription(await pc.createOffer());
-  const answer = await fetch('https://api.openai.com/v1/realtime/calls', {
-    method: 'POST',
-    body: pc.localDescription?.sdp,
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/sdp' },
-  });
-  if (!answer.ok) {
-    pc.close();
-    throw new Error('realtime-handshake');
+}
+
+async function cacheKey(text: string, voice: string, slow: boolean) {
+  const raw = `${voice}|${slow ? 'slow' : 'normal'}|${text.trim()}`;
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+    return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return raw;
   }
-  await pc.setRemoteDescription({ type: 'answer', sdp: await answer.text() });
-  await opened.catch((e) => {
-    pc.close();
-    throw e;
-  });
-  return { pc, dc, audio };
 }
 
-function readAloud(speaker: RealtimeSpeaker, text: string, slow: boolean, onCancel: (cancel: () => void) => void) {
-  return new Promise<void>((resolve, reject) => {
-    const { dc } = speaker;
-    let audioStarted = false;
-    const timer = setTimeout(() => finish(new Error('speech-timeout')), 60000);
-    const finish = (error?: Error) => {
-      clearTimeout(timer);
-      dc.removeEventListener('message', onMessage);
-      if (error) reject(error);
-      else resolve();
-    };
-    const onMessage = (event: MessageEvent) => {
-      let data: { type?: string; response?: { status?: string } };
-      try {
-        data = JSON.parse(event.data);
-      } catch {
-        return;
-      }
-      if (data.type === 'output_audio_buffer.started') audioStarted = true;
-      if (data.type === 'output_audio_buffer.stopped') finish();
-      if (data.type === 'response.done') {
-        const status = data.response?.status;
-        if (status && status !== 'completed' && status !== 'cancelled') finish(new Error(`speech-${status}`));
-        else if (!audioStarted) setTimeout(() => !audioStarted && finish(), 1500);
-      }
-    };
-    dc.addEventListener('message', onMessage);
-    onCancel(() => {
-      if (dc.readyState === 'open') {
-        dc.send(JSON.stringify({ type: 'response.cancel' }));
-        dc.send(JSON.stringify({ type: 'output_audio_buffer.clear' }));
-      }
-      finish();
-    });
-    dc.send(
-      JSON.stringify({
-        type: 'response.create',
-        response: {
-          conversation: 'none',
-          output_modalities: ['audio'],
-          instructions: slow
-            ? 'Read the user text aloud word for word, slowly and distinctly. Add nothing.'
-            : 'Read the user text aloud word for word, at a natural pace. Add nothing.',
-          input: [{ type: 'message', role: 'user', content: [{ type: 'input_text', text }] }],
-        },
-      })
-    );
+async function cacheGet(key: string): Promise<Blob | null> {
+  const db = await openCache();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    const req = db.transaction('audio').objectStore('audio').get(key);
+    req.onsuccess = () => resolve(req.result?.blob || null);
+    req.onerror = () => resolve(null);
   });
 }
 
-// Lecture vocale : Realtime (gpt-realtime-2.1-mini), puis voix du navigateur en secours.
+async function cachePut(key: string, blob: Blob) {
+  const db = await openCache();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    const tx = db.transaction('audio', 'readwrite');
+    const store = tx.objectStore('audio');
+    store.put({ blob, at: Date.now() }, key);
+    const all = store.getAll();
+    all.onsuccess = () => {
+      if (all.result.length <= CACHE_MAX) return;
+      const keys = store.getAllKeys();
+      keys.onsuccess = () => {
+        const rows = all.result.map((r: { at: number }, i: number) => ({ at: r.at, key: keys.result[i] }));
+        rows.sort((x: { at: number }, y: { at: number }) => x.at - y.at).slice(0, rows.length - CACHE_MAX).forEach((r: { key: IDBValidKey }) => store.delete(r.key));
+      };
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => resolve();
+  });
+}
+
+// Lecture vocale : audio généré par OpenAI (gpt-realtime-2.1-mini, côté serveur), mis en cache sur l'appareil, puis voix du navigateur en secours.
 export function useSpeech(speed: number) {
-  const speakerRef = useRef<RealtimeSpeaker | null>(null);
-  const cancelRef = useRef<(() => void) | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const urlRef = useRef<string | null>(null);
+  const tokenRef = useRef(0);
   const [speaking, setSpeaking] = useState(false);
 
   const stop = useCallback(() => {
+    tokenRef.current += 1;
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
-    cancelRef.current?.();
-    cancelRef.current = null;
+    const audio = audioRef.current;
+    if (audio) {
+      audio.pause();
+      audio.onended = null;
+      audio.onerror = null;
+    }
     setSpeaking(false);
   }, []);
 
   const speak = useCallback(
     async (text: string, opts: { slow?: boolean; voice?: string } = {}) => {
       stop();
+      const myToken = tokenRef.current;
       if (!text.trim()) return;
-      const fallback = () => {
-        if (!browserSpeak(text, opts.slow ? Math.min(speed, 0.8) : speed, setSpeaking)) {
-          throw new EnglishClientError('Synthèse vocale indisponible', 'unavailable');
-        }
-        return browserSpeak.last;
+
+      // Doit s'exécuter avant tout await : on est encore dans le geste (clic) de l'utilisateur.
+      if (!audioRef.current) audioRef.current = new Audio();
+      const audio = audioRef.current;
+      audio.src = SILENCE;
+      const unlocked = audio.play().catch(() => undefined);
+
+      const playBlob = async (blob: Blob) => {
+        await unlocked;
+        if (tokenRef.current !== myToken) return;
+        if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+        urlRef.current = URL.createObjectURL(blob);
+        audio.src = urlRef.current;
+        setSpeaking(true);
+        await new Promise<void>((resolve, reject) => {
+          audio.onended = () => resolve();
+          audio.onerror = () => reject(new Error('audio-playback'));
+          audio.play().catch(reject);
+        }).finally(() => {
+          if (tokenRef.current === myToken) setSpeaking(false);
+        });
       };
+
+      const browserFallback = async (reason: string) => {
+        if (!browserSpeak(text, opts.slow ? Math.min(speed, 0.8) : speed, setSpeaking)) {
+          throw new EnglishClientError(`Lecture impossible (${reason}). Vérifiez que le téléphone n'est pas en mode silencieux et réessayez.`, 'unavailable');
+        }
+        await browserSpeak.last;
+      };
+
+      const key = await cacheKey(text, opts.voice || 'default', Boolean(opts.slow));
+      const cached = await cacheGet(key);
       try {
+        if (cached) return await playBlob(cached);
         const res = await fetch('/api/english/tts', {
           method: 'POST',
           headers: await getAuthHeaders(true),
-          body: JSON.stringify({ text, voice: opts.voice }),
+          body: JSON.stringify({ text, voice: opts.voice, slow: Boolean(opts.slow) }),
         });
         if (res.status === 402 || res.status === 429) {
           const json = await res.json().catch(() => ({}));
           throw new EnglishClientError(json.error || 'Limite atteinte', json.code, res.status);
         }
-        if (!res.ok) return await fallback();
-        const { value } = (await res.json()) as { value: string };
-        if (typeof RTCPeerConnection === 'undefined') return await fallback();
-        let speaker = speakerRef.current;
-        if (!speaker || speaker.pc.connectionState === 'failed' || speaker.pc.connectionState === 'closed' || speaker.dc.readyState !== 'open') {
-          speaker?.pc.close();
-          speaker = speakerRef.current = await openSpeaker(value);
-        }
-        setSpeaking(true);
-        try {
-          await readAloud(speaker, text, Boolean(opts.slow), (cancel) => {
-            cancelRef.current = cancel;
-          });
-        } finally {
-          cancelRef.current = null;
-          setSpeaking(false);
-        }
+        if (!res.ok) return await browserFallback(`serveur ${res.status}`);
+        const blob = await res.blob();
+        void cachePut(key, blob);
+        return await playBlob(blob);
       } catch (e) {
         if (e instanceof EnglishClientError) throw e;
-        speakerRef.current?.pc.close();
-        speakerRef.current = null;
-        return fallback();
+        if (tokenRef.current !== myToken) return;
+        return browserFallback(e instanceof Error && e.message === 'audio-playback' ? 'lecture audio bloquée' : 'réseau');
       }
     },
     [speed, stop]
@@ -195,8 +187,7 @@ export function useSpeech(speed: number) {
   useEffect(
     () => () => {
       stop();
-      speakerRef.current?.pc.close();
-      speakerRef.current = null;
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
     },
     [stop]
   );

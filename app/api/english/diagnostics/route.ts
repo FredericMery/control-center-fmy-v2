@@ -1,7 +1,8 @@
 import { NextRequest } from 'next/server';
 import { handle } from '@/lib/english/api';
 import { ENGLISH_MODELS } from '@/lib/english/config';
-import { rateLimit } from '@/lib/english/openai';
+import { rateLimit, synthesizeSpeech } from '@/lib/english/openai';
+import { getSettings } from '@/lib/english/settings';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -38,7 +39,14 @@ export async function POST(request: NextRequest) {
     const [chat, realtime, speech, stt] = await Promise.all([
       post('chat/completions', { model: ENGLISH_MODELS.chat, max_tokens: 5, messages: [{ role: 'user', content: 'Say OK' }] }),
       secret(ENGLISH_MODELS.realtime),
-      secret(ENGLISH_MODELS.tts),
+      (async () => {
+        try {
+          const wav = await synthesizeSpeech(userId, 'Hello.', (await getSettings(userId)).voice);
+          return { ok: true, detail: `Audio généré (${Math.round(wav.length / 1024)} Ko)` };
+        } catch (e) {
+          return { ok: false, detail: e instanceof Error ? e.message.slice(0, 200) : 'Échec' };
+        }
+      })(),
       secret(ENGLISH_MODELS.realtime, { model: ENGLISH_MODELS.stt, languages: ['en'] }),
     ]);
     const checks: Check[] = [
