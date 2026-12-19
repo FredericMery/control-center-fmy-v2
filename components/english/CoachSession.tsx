@@ -604,7 +604,7 @@ export default function CoachSession(props: Props) {
         comparison={comparison}
         title={session?.title || ''}
         onClose={() => router.push('/dashboard/english')}
-        speak={(t, o) => speak(t, { slow: o?.slow })}
+        speak={(t, o) => speak(t, o)}
       />
       </>
     );

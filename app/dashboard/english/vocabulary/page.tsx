@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { eapi, useSpeech } from '@/components/english/client';
+import ListenButton from '@/components/english/ListenButton';
 import { VOCAB_CATEGORIES, VOCAB_CATEGORY_LABELS } from '@/lib/english/config';
 
 type Item = {
@@ -103,7 +104,7 @@ export default function VocabularyPage() {
               <div className="text-sm text-white/60">{it.translation}</div>
               {it.example && <div className="text-xs italic text-white/40">{it.example}</div>}
             </div>
-            <button onClick={() => speak(it.term).catch((e) => setError(e.message))} className="rounded-lg bg-white/10 px-2 py-1 text-sm" aria-label="Écouter">🔊</button>
+            <ListenButton text={it.term} speak={speak} />
           </div>
           <div className="flex items-center gap-2 text-xs text-white/50">
             <div className="h-1.5 flex-1 rounded-full bg-white/10"><div className="h-full rounded-full bg-emerald-500" style={{ width: `${it.mastery}%` }} /></div>
@@ -201,7 +202,7 @@ function Flashcards({ cards, onDone }: { cards: Item[]; onDone: () => void }) {
           <div className="space-y-1">
             <div className="text-lg text-emerald-300">{card.term}</div>
             {card.example && <div className="text-xs italic text-white/50">{card.example}</div>}
-            <button onClick={() => speak(card.term).catch(() => null)} className="rounded-lg bg-white/10 px-3 py-1 text-sm">🔊 Écouter</button>
+            <ListenButton text={card.term} speak={speak} label="Écouter" />
           </div>
         )}
         {result && <div className={`text-sm ${result.ok ? 'text-emerald-300' : 'text-amber-300'}`}>Entendu : « {result.said} » — {result.ok ? 'Bien !' : 'À retravailler'}</div>}

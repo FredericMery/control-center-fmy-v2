@@ -11,6 +11,7 @@ const TABS = [
   { href: '/dashboard/english/vocabulary', label: 'Mon vocabulaire', icon: '📖' },
   { href: '/dashboard/english/conjugation', label: 'Ma conjugaison', icon: '🔤' },
   { href: '/dashboard/english/mistakes', label: 'Mes erreurs', icon: '✏️' },
+  { href: '/dashboard/english/history', label: 'Mes bilans', icon: '🧾' },
   { href: '/dashboard/english/program', label: 'Mon programme', icon: '🗓️' },
   { href: '/dashboard/english/progress', label: 'Ma progression', icon: '📈' },
   { href: '/dashboard/english/context', label: 'Mon univers pro', icon: '💼' },

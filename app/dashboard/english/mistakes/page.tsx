@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { eapi, useSpeech } from '@/components/english/client';
+import ListenButton from '@/components/english/ListenButton';
 
 type Mistake = {
   id: string;
@@ -54,7 +55,9 @@ export default function MistakesPage() {
           {m.natural_version && <div className="text-xs text-sky-300">Plus naturel : {m.natural_version}</div>}
           {m.explanation_fr && <div className="text-xs text-white/70">{m.explanation_fr}</div>}
           <div className="flex gap-2 pt-1">
-            <button onClick={() => speak(m.corrected).catch((e) => setError(e.message))} className="rounded-lg bg-white/10 px-2 py-1 text-xs">🔊 Écouter</button>
+            <ListenButton text={m.corrected} speak={speak} label="Écouter" />
+            <ListenButton text={m.corrected} speak={speak} slow label="Lent" />
+            {m.natural_version && <ListenButton text={m.natural_version} speak={speak} label="Naturel" />}
             <button onClick={async () => { await eapi('mistakes', { method: 'PATCH', body: { id: m.id, resolved: !resolved } }); void load(); }} className="rounded-lg bg-white/10 px-2 py-1 text-xs">
               {resolved ? 'Rouvrir' : 'Marquer comme acquise'}
             </button>

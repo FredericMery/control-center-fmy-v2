@@ -53,6 +53,9 @@ const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+A
 const CACHE_DB = 'english-tts-cache';
 const CACHE_MAX = 300;
 
+const withTimeout = <T,>(promise: Promise<T>, fallback: T, ms = 1500): Promise<T> =>
+  Promise.race([promise, new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))]);
+
 function openCache(): Promise<IDBDatabase | null> {
   return new Promise((resolve) => {
     if (typeof indexedDB === 'undefined') return resolve(null);
@@ -60,6 +63,7 @@ function openCache(): Promise<IDBDatabase | null> {
     req.onupgradeneeded = () => req.result.createObjectStore('audio');
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => resolve(null);
+    req.onblocked = () => resolve(null);
   });
 }
 
@@ -74,19 +78,19 @@ async function cacheKey(text: string, voice: string, slow: boolean) {
 }
 
 async function cacheGet(key: string): Promise<Blob | null> {
-  const db = await openCache();
+  const db = await withTimeout(openCache(), null);
   if (!db) return null;
-  return new Promise((resolve) => {
+  return withTimeout(new Promise<Blob | null>((resolve) => {
     const req = db.transaction('audio').objectStore('audio').get(key);
     req.onsuccess = () => resolve(req.result?.blob || null);
     req.onerror = () => resolve(null);
-  });
+  }), null);
 }
 
 async function cachePut(key: string, blob: Blob) {
-  const db = await openCache();
+  const db = await withTimeout(openCache(), null);
   if (!db) return;
-  await new Promise<void>((resolve) => {
+  await withTimeout(new Promise<void>((resolve) => {
     const tx = db.transaction('audio', 'readwrite');
     const store = tx.objectStore('audio');
     store.put({ blob, at: Date.now() }, key);
@@ -101,7 +105,7 @@ async function cachePut(key: string, blob: Blob) {
     };
     tx.oncomplete = () => resolve();
     tx.onerror = () => resolve();
-  });
+  }), undefined);
 }
 
 // Lecture vocale : audio généré par OpenAI (gpt-realtime-2.1-mini, côté serveur), mis en cache sur l'appareil, puis voix du navigateur en secours.
@@ -124,7 +128,7 @@ export function useSpeech(speed: number) {
   }, []);
 
   const speak = useCallback(
-    async (text: string, opts: { slow?: boolean; voice?: string } = {}) => {
+    async (text: string, opts: { slow?: boolean; voice?: string; onPlaying?: () => void } = {}) => {
       stop();
       const myToken = tokenRef.current;
       if (!text.trim()) return;
@@ -142,6 +146,7 @@ export function useSpeech(speed: number) {
         urlRef.current = URL.createObjectURL(blob);
         audio.src = urlRef.current;
         setSpeaking(true);
+        opts.onPlaying?.();
         await new Promise<void>((resolve, reject) => {
           audio.onended = () => resolve();
           audio.onerror = () => reject(new Error('audio-playback'));
@@ -155,6 +160,7 @@ export function useSpeech(speed: number) {
         if (!browserSpeak(text, opts.slow ? Math.min(speed, 0.8) : speed, setSpeaking)) {
           throw new EnglishClientError(`Lecture impossible (${reason}). Vérifiez que le téléphone n'est pas en mode silencieux et réessayez.`, 'unavailable');
         }
+        opts.onPlaying?.();
         await browserSpeak.last;
       };
 
