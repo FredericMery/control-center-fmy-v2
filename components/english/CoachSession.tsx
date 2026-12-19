@@ -207,10 +207,11 @@ export default function CoachSession(props: Props) {
     const stale = () => genRef.current !== gen;
     (async () => {
       try {
-        const stored = typeof window !== 'undefined' ? window.localStorage.getItem('english-voice-mode') : null;
+        const stored = typeof window !== 'undefined' ? window.localStorage.getItem('english-voice-mode-v2') : null;
         const wantsRealtime =
           (stored ? stored === 'realtime' : props.autoRealtime ?? REALTIME_KINDS.includes(props.kind || '')) &&
           typeof RTCPeerConnection !== 'undefined';
+        diag('state', `mode : ${wantsRealtime ? 'temps réel' : 'standard'} (préférence mémorisée : ${stored ?? 'aucune'})`);
         const res = await eapi<{ session: SessionData; resumed: boolean }>('session', {
           body: { action: 'start', ...props, mode: wantsRealtime ? 'realtime' : 'turn' },
         });
@@ -577,7 +578,7 @@ export default function CoachSession(props: Props) {
     closeRealtime();
     setRealtime(false);
     setError(message);
-    window.localStorage.setItem('english-voice-mode', 'turn');
+    // Repli ponctuel : on ne mémorise pas le mode standard, pour que la prochaine session retente le temps réel.
     const target = s || session;
     if (target && messagesRef.current.length === 0) {
       await doTurn(undefined, target);
@@ -649,11 +650,11 @@ export default function CoachSession(props: Props) {
   async function switchMode() {
     if (!session) return;
     if (realtime) {
-      window.localStorage.setItem('english-voice-mode', 'turn');
+      window.localStorage.setItem('english-voice-mode-v2', 'turn');
       closeRealtime();
       setRealtime(false);
     } else {
-      window.localStorage.setItem('english-voice-mode', 'realtime');
+      window.localStorage.setItem('english-voice-mode-v2', 'realtime');
       setRealtime(true);
       await startRealtime(session);
     }
