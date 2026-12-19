@@ -1,4 +1,4 @@
-export type DashboardModuleId = 'pro' | 'perso' | 'memoire' | 'expenses' | 'planning' | 'courrier' | 'emails' | 'reunions';
+export type DashboardModuleId = 'pro' | 'perso' | 'memoire' | 'expenses' | 'planning' | 'courrier' | 'emails' | 'reunions' | 'english';
 
 export type DashboardModule = {
   id: DashboardModuleId;
@@ -73,6 +73,14 @@ export const DASHBOARD_MODULES: DashboardModule[] = [
     bgColor: 'bg-cyan-600/10',
     textColor: 'text-cyan-300',
     link: '/dashboard/reunions',
+  },
+  {
+    id: 'english',
+    title: 'English',
+    icon: '🇬🇧',
+    bgColor: 'bg-violet-600/10',
+    textColor: 'text-violet-300',
+    link: '/dashboard/english',
   },
 ];
 

@@ -1,0 +1,25 @@
+'use client';
+
+import { Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
+import CoachSession from '@/components/english/CoachSession';
+import { SESSION_KINDS } from '@/lib/english/config';
+
+function Inner() {
+  const params = useSearchParams();
+  const kindParam = params.get('kind') || 'conversation';
+  const kind = (SESSION_KINDS as readonly string[]).includes(kindParam) ? kindParam : 'conversation';
+  const scenarioId = params.get('scenario') || undefined;
+  const minutes = Number(params.get('minutes')) || undefined;
+  const topic = params.get('topic') || undefined;
+  const key = `${kind}-${scenarioId}-${minutes}-${topic}`;
+  return <CoachSession key={key} kind={scenarioId ? 'scenario' : kind} scenarioId={scenarioId} minutes={minutes} topic={topic} />;
+}
+
+export default function CoachPage() {
+  return (
+    <Suspense fallback={<div className="animate-pulse text-white/50">Chargement…</div>}>
+      <Inner />
+    </Suspense>
+  );
+}

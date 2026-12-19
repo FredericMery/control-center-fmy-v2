@@ -1521,6 +1521,7 @@ export default function DashboardPage() {
       planning: { id: 'planning', label: 'Agenda', icon: '📅', link: '/dashboard/agenda/pro' },
       expenses: { id: 'expenses', label: 'Depense', icon: '💰', link: '/dashboard/expenses' },
       reunions: { id: 'reunion', label: 'Reunion', icon: '🎙️', link: '/dashboard/reunions' },
+      english: { id: 'english', label: 'English Coach', icon: '🇬🇧', link: '/dashboard/english' },
     };
 
     return cards
