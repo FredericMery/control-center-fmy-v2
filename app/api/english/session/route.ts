@@ -7,7 +7,9 @@ import { buildRealtimeInstructions } from '@/lib/english/prompts';
 import { buildPedagogicalContext } from '@/lib/english/context';
 import { getScenario } from '@/lib/english/curriculum';
 import { getSettings } from '@/lib/english/settings';
-import { createRealtimeSecret, rateLimit, trackRealtimeMinutes } from '@/lib/english/openai';
+import { createRealtimeSecret, rateLimit, reserveRealtime, settleRealtime } from '@/lib/english/openai';
+import { realtimeMaxPlausibleUsd, realtimeReserveUsd, sumUsageCost, type RealtimeUsage } from '@/lib/english/billing';
+import { realtimeModelForKind } from '@/lib/english/config';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -27,7 +29,7 @@ export async function GET(request: NextRequest) {
   });
 }
 
-const realtimeBudgetSeconds = (targetMinutes: number) => Math.min(Math.max(targetMinutes, 1) + 2, 25) * 60;
+const reserveMinutes = (targetMinutes: number) => Math.min(Math.max(targetMinutes, 1) + 1, 25);
 
 type Body = {
   action?: 'start' | 'append' | 'end' | 'skip' | 'snooze' | 'realtime-token' | 'realtime-usage';
@@ -42,6 +44,7 @@ type Body = {
   durationSec?: number;
   speakingSec?: number;
   abandon?: boolean;
+  usages?: RealtimeUsage[];
   snoozeMinutes?: number;
 };
 
@@ -98,6 +101,12 @@ export async function POST(request: NextRequest) {
         if (!body.sessionId) badRequest('sessionId requis');
         rateLimit(userId, 'english-realtime', 6);
         const session = await loadSession(userId, body.sessionId);
+        if (session.status === 'completed' || session.status === 'skipped') badRequest('Session déjà terminée.');
+        // Sécurité serveur : pas de nouvelle connexion vocale une fois la durée largement dépassée.
+        const startedAt = session.started_at ? new Date(session.started_at).getTime() : Date.now();
+        if (Date.now() - startedAt > (session.target_minutes + 3) * 60_000) badRequest('Durée de session dépassée : terminez la session pour obtenir le bilan.');
+        const model = realtimeModelForKind(session.kind);
+        const reserve = realtimeReserveUsd(model, reserveMinutes(session.target_minutes));
         const settings = await getSettings(userId);
         const ctx = await buildPedagogicalContext(userId, settings, { includeDocuments: true });
         const instructions = buildRealtimeInstructions({
@@ -107,17 +116,23 @@ export async function POST(request: NextRequest) {
           targetMinutes: session.target_minutes,
           objective: session.objective,
         });
-        // Le flux audio passe directement navigateur ↔ OpenAI : la durée prévue est donc facturée dès l'émission du jeton.
-        const secret = await createRealtimeSecret(userId, instructions, settings.voice);
-        await trackRealtimeMinutes(userId, realtimeBudgetSeconds(session.target_minutes));
+        // Le budget restant doit couvrir la réservation (une seule par session, régularisée à la clôture).
+        const secret = await createRealtimeSecret(userId, instructions, settings.voice, model, reserve);
+        await reserveRealtime(userId, session.id, reserve);
         return secret;
       }
       case 'realtime-usage': {
         if (!body.sessionId) badRequest('sessionId requis');
         const session = await loadSession(userId, body.sessionId);
-        const overage = Math.min(Number(body.durationSec) || 0, 3600) - realtimeBudgetSeconds(session.target_minutes);
-        if (overage > 0) await trackRealtimeMinutes(userId, overage);
-        return { ok: true };
+        const model = realtimeModelForKind(session.kind);
+        const duration = Math.min(Math.max(Number(body.durationSec) || 0, 0), 3600);
+        const usages = Array.isArray(body.usages) ? body.usages.slice(0, 300) : [];
+        const reported = sumUsageCost(model, usages);
+        // Coût réel d'après `usage` d'OpenAI ; repli sur une estimation durée si le client n'en a rien remonté.
+        const actual = usages.length
+          ? Math.min(reported, realtimeMaxPlausibleUsd(model, duration))
+          : realtimeReserveUsd(model, Math.min(duration, session.target_minutes * 60 + 120) / 60);
+        return { ok: true, settlement: await settleRealtime(userId, session.id, actual) };
       }
       default:
         badRequest('Action inconnue');

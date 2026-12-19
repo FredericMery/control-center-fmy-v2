@@ -269,6 +269,7 @@ async function finishSession(
           { role: 'system', content: buildAssessmentPrompt(text, session.kind === 'assessment' ? 'initial' : 'final', initial ? JSON.stringify(initial) : undefined) },
         ],
         schema: AssessmentResultSchema,
+        essential: true,
         maxTokens: 1400,
         temperature: 0.2,
       });
@@ -291,6 +292,7 @@ async function finishSession(
         service: 'report',
         messages: [{ role: 'system', content: buildReportPrompt({ kind: session.kind, objective: session.objective, context: ctx.text, transcript: text }) }],
         schema: SessionReportSchema,
+        essential: true,
         maxTokens: 1500,
         temperature: 0.2,
       });

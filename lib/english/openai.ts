@@ -74,10 +74,13 @@ async function assertNotFlooded(userId: string) {
   }
 }
 
-export async function assertBudget(userId: string): Promise<void> {
+// `reserveUsd` : budget restant minimal exigé (ex. avant une session vocale).
+// `essential` : opérations peu coûteuses indispensables (bilan de session) autorisées jusqu'à 3x le budget, pour ne jamais perdre une session.
+export async function assertBudget(userId: string, opts: { reserveUsd?: number; essential?: boolean } = {}): Promise<void> {
   await assertNotFlooded(userId);
   const [spent, budget] = await Promise.all([getTodaySpendUsd(userId), getBudgetUsd(userId)]);
-  if (spent >= budget) {
+  const limit = opts.essential ? Math.max(budget * 3, budget + 1) : budget;
+  if (spent + (opts.reserveUsd || 0) > limit || spent >= limit) {
     throw new EnglishApiError(
       `Budget quotidien atteint (${spent.toFixed(2)} / ${budget.toFixed(2)} USD). Ajustez-le dans les paramètres.`,
       402,
@@ -107,9 +110,10 @@ export async function chatJson<T>(
     model?: string;
     maxTokens?: number;
     temperature?: number;
+    essential?: boolean;
   }
 ): Promise<T> {
-  await assertBudget(userId);
+  await assertBudget(userId, { essential: opts.essential });
   let lastError = 'invalid_output';
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -213,8 +217,10 @@ export async function createSpeechSecret(userId: string, text: string, voice: st
 }
 
 // Jeton éphémère pour une connexion WebRTC temps réel : la clé permanente reste côté serveur.
-export async function createRealtimeSecret(userId: string, instructions: string, voice: string) {
-  await assertBudget(userId);
+// Tours de parole : détection sémantique peu réactive (laisse réfléchir un apprenant), réduction de bruit (écho haut-parleur),
+// réponses courtes (max_output_tokens) pour éviter les monologues et limiter le coût.
+export async function createRealtimeSecret(userId: string, instructions: string, voice: string, model: string, reserveUsd: number) {
+  await assertBudget(userId, { reserveUsd });
   // Modèle de transcription d'abord (gpt-transcribe), puis repli sur le modèle historique si refusé.
   const transcriptions = [
     { model: ENGLISH_MODELS.stt, ...(ENGLISH_MODELS.stt.startsWith('gpt-transcribe') ? { languages: ['en'] } : { language: 'en' }) },
@@ -231,9 +237,17 @@ export async function createRealtimeSecret(userId: string, instructions: string,
           expires_after: { anchor: 'created_at', seconds: 600 },
           session: {
             type: 'realtime',
-            model: ENGLISH_MODELS.realtime,
+            model,
             instructions,
-            audio: { input: { transcription }, output: { voice } },
+            max_output_tokens: 220,
+            audio: {
+              input: {
+                transcription,
+                noise_reduction: { type: 'near_field' },
+                turn_detection: { type: 'semantic_vad', eagerness: 'low', create_response: true, interrupt_response: true },
+              },
+              output: { voice },
+            },
           },
         }),
       });
@@ -242,13 +256,39 @@ export async function createRealtimeSecret(userId: string, instructions: string,
     }
     const json = await response.json().catch(() => ({}));
     const value = json?.value || json?.client_secret?.value;
-    if (response.ok && value) return { value: String(value), model: ENGLISH_MODELS.realtime };
+    if (response.ok && value) return { value: String(value), model };
     lastMessage = json?.error?.message || lastMessage;
     if (response.status >= 500 || response.status === 401 || response.status === 403 || response.status === 429) break;
   }
   throw new EnglishApiError(lastMessage, 502, 'unavailable');
 }
 
-export async function trackRealtimeMinutes(userId: string, seconds: number) {
-  await track(userId, 'realtime', 0, (seconds / 60) * ENGLISH_COSTS.realtimePerMinute);
+async function usageRowExists(userId: string, service: string): Promise<boolean> {
+  const { count } = await getSupabaseAdminClient()
+    .from('ai_usage_logs')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .eq('service', `${ENGLISH_SERVICE_PREFIX}${service}`);
+  return (count || 0) > 0;
+}
+
+// Réservation budgétaire unique par session (ligne `rt-reserve:<session>`), régularisée à la clôture par `rt-settle:<session>`.
+export async function reserveRealtime(userId: string, sessionId: string, usd: number) {
+  if (await usageRowExists(userId, `rt-reserve:${sessionId}`)) return;
+  await track(userId, `rt-reserve:${sessionId}`, 0, usd);
+}
+
+// Régularisation : remplace la réservation par la consommation réelle (ajustement positif ou négatif), une seule fois par session.
+export async function settleRealtime(userId: string, sessionId: string, actualUsd: number) {
+  if (!(await usageRowExists(userId, `rt-reserve:${sessionId}`))) return null;
+  if (await usageRowExists(userId, `rt-settle:${sessionId}`)) return null;
+  const { data } = await getSupabaseAdminClient()
+    .from('ai_usage_logs')
+    .select('cost_estimate')
+    .eq('user_id', userId)
+    .eq('service', `${ENGLISH_SERVICE_PREFIX}rt-reserve:${sessionId}`)
+    .limit(1);
+  const reserved = Number(data?.[0]?.cost_estimate || 0);
+  await track(userId, `rt-settle:${sessionId}`, 0, actualUsd - reserved);
+  return { reserved, actual: actualUsd };
 }

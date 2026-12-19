@@ -28,3 +28,12 @@ Domaine d'apprentissage de l'anglais professionnel intégré à « + » (`/dashb
 - Retour arrière : `migrations/english-coach-rollback.sql`. Test d'accès aux modèles : Réglages English → « Tester maintenant ».
 - Le module apparaît par défaut dans le tableau de bord ; s'il a déjà personnalisé ses modules, l'activer dans les paramètres.
 - Les documents professionnels se collent en texte (pas d'import PDF).
+
+## Conversation vocale : tours de parole, durée, budget
+
+- VAD : `semantic_vad` (eagerness `low`), réduction de bruit `near_field`, AEC/NS/AGC côté navigateur, `max_output_tokens` 220, consignes strictes (une question puis silence).
+- Modèles : `gpt-realtime-2.1-mini` par défaut (conversation, bilan du jour), `gpt-realtime-2.1` pour les jeux de rôle (`ENGLISH_MODEL_REALTIME`, `ENGLISH_MODEL_REALTIME_LIGHT`).
+- Budget : réservation unique par session (`english:rt-reserve:<id>`), régularisée à la clôture (`english:rt-settle:<id>`) avec le coût réel calculé depuis `usage` de `response.done` (`lib/english/billing.ts`). Une nouvelle session est refusée si le budget restant < réservation. Le bilan (appel essentiel) reste possible jusqu'à 3x le budget.
+- Durée : compte à rebours, phrase de conclusion à l'échéance, coupure + bilan automatique à +30 s, jeton refusé après cible+3 min.
+- Limite technique : le flux audio va directement navigateur ↔ OpenAI ; le serveur ne peut pas couper l'appel (pas de timer en serverless). Garde-fous : jeton 10 min, réservation, refus des nouveaux jetons, `max_output_tokens`.
+- Bilan : relançable (`Relancer le bilan`) sans rouvrir la voix ; les échanges sont sauvegardés au fil de l'eau.

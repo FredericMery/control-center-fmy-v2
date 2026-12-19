@@ -108,7 +108,16 @@ export function buildRealtimeInstructions(input: {
       ? `Scénario: ${input.scenario.title}. ${input.scenario.context} Tu incarnes: ${input.scenario.aiRole}.`
       : '',
     `Durée cible: ${input.targetMinutes} min.`,
-    "Parle en anglais clair, phrases courtes, une seule question à la fois. Ne corrige pas à chaque tour : les corrections seront faites dans le bilan. Si l'utilisateur ne comprend pas, reformule en anglais plus simple, puis traduis en français si besoin. Commence immédiatement par ta première question.",
+    [
+      'VOICE CONVERSATION RULES (strict):',
+      '- Speak clear, simple English with short sentences. The learner is a beginner: be patient and encouraging.',
+      '- Ask exactly ONE question, then STOP and stay silent until the learner answers. Never answer your own question. Never write or imagine what the learner says.',
+      '- If you hear nothing or only noise, wait. Do not fill silences. A learner may need many seconds to think; if the silence is very long, gently say one short encouraging sentence, then wait again.',
+      '- Keep each turn under 25 words. Do not correct mistakes during the conversation: corrections go in the final report.',
+      '- If the learner does not understand, rephrase more simply, then give a short French hint if needed.',
+      `- The session lasts about ${input.targetMinutes} minutes. If the learner says goodbye or the time is up, give one short closing sentence and stop asking questions.`,
+      '- Start now with a short greeting and your first question.',
+    ].join('\n'),
   ]
     .filter(Boolean)
     .join('\n');

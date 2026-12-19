@@ -64,6 +64,7 @@ export default function CoachSession(props: Props) {
   const [assessment, setAssessment] = useState<Record<string, unknown> | null>(null);
   const [comparison, setComparison] = useState<{ initial: Record<string, unknown>; final: Record<string, unknown> } | null>(null);
   const [ending, setEnding] = useState(false);
+  const [reportFailed, setReportFailed] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [realtime, setRealtime] = useState(false);
   const [realtimeLive, setRealtimeLive] = useState(false);
@@ -76,6 +77,10 @@ export default function CoachSession(props: Props) {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const recStartRef = useRef(0);
   const pcRef = useRef<RTCPeerConnection | null>(null);
+  const dcRef = useRef<RTCDataChannel | null>(null);
+  const usagesRef = useRef<Record<string, unknown>[]>([]);
+  const wrapUpRef = useRef(false);
+  const autoFinishRef = useRef(false);
   const streamRef = useRef<MediaStream | null>(null);
   const rtStartRef = useRef(0);
   const genRef = useRef(0);
@@ -191,7 +196,7 @@ export default function CoachSession(props: Props) {
       if (rtStartRef.current) {
         const seconds = Math.round((Date.now() - rtStartRef.current) / 1000);
         rtStartRef.current = 0;
-        if (sessionIdRef.current) void eapi('session', { body: { action: 'realtime-usage', sessionId: sessionIdRef.current, durationSec: seconds } }).catch(() => undefined);
+        if (sessionIdRef.current) void eapi('session', { body: { action: 'realtime-usage', sessionId: sessionIdRef.current, durationSec: seconds, usages: usagesRef.current } }).catch(() => undefined);
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -207,7 +212,7 @@ export default function CoachSession(props: Props) {
     }
     setError(null);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
       recStreamRef.current = stream;
       const mime = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4';
       const rec = new MediaRecorder(stream, { mimeType: mime });
@@ -282,6 +287,7 @@ export default function CoachSession(props: Props) {
       dc.onopen = () => {
         setRealtimeLive(true);
         setPhase('listening');
+        dcRef.current = dc;
         dc.send(JSON.stringify({ type: 'response.create' }));
       };
       dc.onmessage = (event) => {
@@ -291,9 +297,12 @@ export default function CoachSession(props: Props) {
             pushRealtimeMessage(s.id, 'user', ev.transcript.trim());
           } else if (ev.type === 'response.output_audio_transcript.done' && ev.transcript?.trim()) {
             pushRealtimeMessage(s.id, 'assistant', ev.transcript.trim());
+          } else if (ev.type === 'response.done') {
+            if (ev.response?.usage) usagesRef.current.push(ev.response.usage);
+            setPhase('listening');
           } else if (ev.type === 'output_audio_buffer.started' || ev.type === 'response.created') {
             setPhase('speaking');
-          } else if (ev.type === 'output_audio_buffer.stopped' || ev.type === 'response.done') {
+          } else if (ev.type === 'output_audio_buffer.stopped') {
             setPhase('listening');
           } else if (ev.type === 'input_audio_buffer.speech_started') {
             setPhase('listening');
@@ -341,22 +350,34 @@ export default function CoachSession(props: Props) {
     appendQueueRef.current = appendQueueRef.current.then(() => eapi('session', { body }).catch(() => undefined));
   }
 
-  async function closeRealtime() {
+  // Fermeture immédiate et synchrone du micro, du canal et de la connexion ; l'envoi de la consommation se fait ensuite sans bloquer le bilan.
+  function closeRealtime() {
     const pc = pcRef.current;
     if (!pc) return;
+    try {
+      dcRef.current?.close();
+    } catch {
+      /* déjà fermé */
+    }
+    dcRef.current = null;
+    pc.getSenders().forEach((sender) => sender.track?.stop());
     pc.close();
     pcRef.current = null;
     streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
     setRealtimeLive(false);
+    setPhase('idle');
     const seconds = rtStartRef.current ? (Date.now() - rtStartRef.current) / 1000 : 0;
-    if (session && seconds > 0) {
-      await eapi('session', { body: { action: 'realtime-usage', sessionId: session.id, durationSec: Math.round(seconds) } }).catch(() => undefined);
-    }
+    const usages = usagesRef.current;
+    usagesRef.current = [];
     rtStartRef.current = 0;
+    if (session && seconds > 0) {
+      void eapi('session', { body: { action: 'realtime-usage', sessionId: session.id, durationSec: Math.round(seconds), usages } }).catch(() => undefined);
+    }
   }
 
   async function fallbackToTurn(message: string, s?: SessionData) {
-    await closeRealtime();
+    closeRealtime();
     setRealtime(false);
     setError(message);
     window.localStorage.setItem('english-voice-mode', 'turn');
@@ -364,12 +385,26 @@ export default function CoachSession(props: Props) {
     if (target && messagesRef.current.length === 0) await doTurn(undefined, target);
   }
 
-  // Arrêt automatique du temps réel après la durée cible + 2 min (maîtrise des coûts).
+  // Fin de temps : à l'échéance le coach conclut en une phrase, puis à +30 s la voix est coupée et le bilan se lance seul.
   useEffect(() => {
-    if (!realtimeLive || !session) return;
-    if (elapsed > (session.target_minutes + 2) * 60) {
-      void closeRealtime();
-      setError('Durée cible dépassée : la conversation vocale a été arrêtée. Terminez la session pour le bilan.');
+    if (!session || !realtimeLive) return;
+    const target = session.target_minutes * 60;
+    if (elapsed >= target && !wrapUpRef.current) {
+      wrapUpRef.current = true;
+      try {
+        dcRef.current?.send(
+          JSON.stringify({
+            type: 'response.create',
+            response: { instructions: 'Time is up. Say one short closing sentence (max 15 words), thank the learner, and do not ask any question.' },
+          })
+        );
+      } catch {
+        /* canal fermé */
+      }
+    }
+    if (elapsed >= target + 30 && !autoFinishRef.current) {
+      autoFinishRef.current = true;
+      void finish(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [elapsed, realtimeLive]);
@@ -378,7 +413,7 @@ export default function CoachSession(props: Props) {
     if (!session) return;
     if (realtime) {
       window.localStorage.setItem('english-voice-mode', 'turn');
-      await closeRealtime();
+      closeRealtime();
       setRealtime(false);
     } else {
       window.localStorage.setItem('english-voice-mode', 'realtime');
@@ -391,9 +426,11 @@ export default function CoachSession(props: Props) {
   async function finish(abandon = false) {
     if (!session) return;
     setEnding(true);
+    setReportFailed(false);
+    setError(null);
     stopSpeech();
     if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
-    await closeRealtime();
+    closeRealtime();
     await appendQueueRef.current;
     try {
       const res = await eapi<{ report: ReportData; assessment?: Record<string, unknown> | null; comparison?: { initial: Record<string, unknown>; final: Record<string, unknown> } | null }>('session', {
@@ -409,7 +446,9 @@ export default function CoachSession(props: Props) {
       setAssessment(res.assessment || null);
       setComparison(res.comparison || null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Bilan impossible');
+      setError((e instanceof Error ? e.message : 'Bilan impossible') + ' Vos échanges sont sauvegardés : relancez le bilan.');
+      setReportFailed(true);
+      autoFinishRef.current = false;
     } finally {
       setEnding(false);
     }
@@ -449,12 +488,15 @@ export default function CoachSession(props: Props) {
         <div className="min-w-0">
           <div className="text-sm font-semibold truncate">{session?.title || 'Chargement…'}</div>
           <div className="text-xs text-white/50">
-            {formatDuration(elapsed)} · reste ~{formatDuration(remaining)}
+            {formatDuration(elapsed)} · temps restant {formatDuration(remaining)}
             {realtime && realtimeLive ? ' · temps réel' : ''}
           </div>
         </div>
+        <div className={`shrink-0 font-mono text-lg font-semibold tabular-nums ${remaining <= 30 ? 'text-rose-300' : 'text-white'}`} aria-label="Temps restant">
+          {formatDuration(remaining)}
+        </div>
         <button onClick={() => finish(false)} disabled={ending || !session} className="shrink-0 rounded-xl bg-rose-500/20 text-rose-200 px-3 py-2 text-sm font-medium disabled:opacity-40">
-          {ending ? 'Bilan…' : 'Terminer'}
+          {ending ? 'Bilan…' : reportFailed ? 'Relancer le bilan' : 'Terminer'}
         </button>
       </div>
 

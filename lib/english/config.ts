@@ -6,8 +6,26 @@ export const ENGLISH_MODELS = {
   analysis: process.env.ENGLISH_MODEL_ANALYSIS || process.env.ENGLISH_MODEL_CHAT || 'gpt-4.1-mini',
   stt: process.env.ENGLISH_MODEL_STT || 'gpt-transcribe',
   tts: process.env.ENGLISH_MODEL_TTS || 'gpt-realtime-2.1-mini',
+  // Modèle complet (jeux de rôle) et modèle léger (conversations courantes, ~3x moins cher en audio).
   realtime: process.env.ENGLISH_MODEL_REALTIME || 'gpt-realtime-2.1',
+  realtimeLight: process.env.ENGLISH_MODEL_REALTIME_LIGHT || 'gpt-realtime-2.1-mini',
 } as const;
+
+export function realtimeModelForKind(kind: string): string {
+  return kind === 'scenario' ? ENGLISH_MODELS.realtime : ENGLISH_MODELS.realtimeLight;
+}
+
+// Tarifs officiels OpenAI (USD par million de tokens, vérifiés le 2026-12-19) pour le calcul de la consommation réelle.
+export const REALTIME_PRICING: Record<string, { audioIn: number; audioCachedIn: number; audioOut: number; textIn: number; textCachedIn: number; textOut: number }> = {
+  'gpt-realtime-2.1': { audioIn: 32, audioCachedIn: 0.4, audioOut: 64, textIn: 4, textCachedIn: 0.4, textOut: 24 },
+  'gpt-realtime-2.1-mini': { audioIn: 10, audioCachedIn: 0.4, audioOut: 20, textIn: 0.6, textCachedIn: 0.06, textOut: 2.4 },
+};
+
+// Estimation prudente par minute, utilisée uniquement pour réserver du budget avant la session.
+export const REALTIME_RESERVE_PER_MINUTE: Record<string, number> = {
+  'gpt-realtime-2.1': 0.2,
+  'gpt-realtime-2.1-mini': 0.07,
+};
 
 export const ENGLISH_VOICES = ['alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse'] as const;
 
@@ -16,7 +34,6 @@ export const ENGLISH_COSTS = {
   chatPer1kTokens: Number(process.env.ENGLISH_COST_CHAT_PER_1K || 0.001),
   sttPerMinute: Number(process.env.ENGLISH_COST_STT_PER_MIN || 0.003),
   ttsPer1kChars: Number(process.env.ENGLISH_COST_TTS_PER_1K_CHARS || 0.03),
-  realtimePerMinute: Number(process.env.ENGLISH_COST_REALTIME_PER_MIN || 0.15),
 };
 
 export const ENGLISH_SERVICE_PREFIX = 'english:';
