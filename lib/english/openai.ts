@@ -306,8 +306,9 @@ export async function createRealtimeSecret(userId: string, instructions: string,
               input: {
                 transcription,
                 noise_reduction: { type: 'near_field' },
-                // Détection native OpenAI : fin de tour, réponse et interruption gérées côté serveur (eagerness basse : laisse réfléchir un débutant).
-                turn_detection: { type: 'semantic_vad', eagerness: 'low', create_response: true, interrupt_response: true },
+                // Détection native OpenAI : fin de tour et réponse gérées côté serveur (eagerness basse : laisse réfléchir un débutant).
+                // interrupt_response:false : un bruit ambiant ou l'écho ne coupe plus le coach ; le bouton « Interrompre » reste disponible.
+                turn_detection: { type: 'semantic_vad', eagerness: 'low', create_response: true, interrupt_response: false },
               },
               output: { voice },
             },

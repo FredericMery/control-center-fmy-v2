@@ -40,7 +40,7 @@ Domaine d'apprentissage de l'anglais professionnel intégré à « + » (`/dashb
 
 ## Moteur conversationnel temps réel (v2)
 
-- Détection de parole, fin de tour, réponse et interruption : **natifs OpenAI** (`semantic_vad`, `eagerness: low`, `create_response: true`, `interrupt_response: true`). Plus de filtre d'écho, de coupure du micro ni de `response.create` manuel (hors message d'accueil, relance de secours et clôture).
+- Détection de parole, fin de tour, réponse et interruption : **natifs OpenAI** (`semantic_vad`, `eagerness: low`, `create_response: true`, `interrupt_response: false` (le bruit ne coupe pas le coach ; bouton Interrompre)). Plus de filtre d'écho, de coupure du micro ni de `response.create` manuel (hors message d'accueil, relance de secours et clôture).
 - `lib/english/conversationMachine.ts` : machine à états pure (connexion, coach parle, attente utilisateur, utilisateur parle, analyse, fin, erreur) avec délais de sécurité (relance de réponse limitée à 2 fois, retour à l'écoute, clôture manuelle d'un tour bruité). Un silence n'est jamais interprété comme une réponse.
 - Diagnostic réservé aux déploiements Preview (bouton « Diagnostic » : journal horodaté, copie du rapport sans clé ni secret).
 - Tests : `npm run test:english` (node:test, sans dépendance).
