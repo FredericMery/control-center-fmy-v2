@@ -115,6 +115,7 @@ export default function CoachSession(props: Props) {
   const dcRef = useRef<RTCDataChannel | null>(null);
   const usagesRef = useRef<Record<string, unknown>[]>([]);
   const wrapUpRef = useRef(false);
+  const wrapUpAtRef = useRef(0);
   const convRef = useRef<ConvModel>(initialModel(Date.now()));
   const [conv, setConv] = useState<ConvModel>(convRef.current);
   const diagRef = useRef<DiagEntry[]>([]);
@@ -395,6 +396,7 @@ export default function CoachSession(props: Props) {
             dispatch({ type: 'audio_stopped', now });
             break;
           case 'input_audio_buffer.speech_started':
+            if (convRef.current.state === 'coach_speaking') diag('error', 'parole détectée PENDANT que le coach parle (écho ou interruption)');
             dispatch({ type: 'speech_started', now });
             break;
           case 'input_audio_buffer.speech_stopped':
@@ -597,14 +599,19 @@ export default function CoachSession(props: Props) {
     const connected = rtStartRef.current ? (Date.now() - rtStartRef.current) / 1000 : 0;
     if (sinceStart >= target && !wrapUpRef.current) {
       wrapUpRef.current = true;
+      wrapUpAtRef.current = Date.now();
+      diag('effect', `fin de temps (${Math.round(sinceStart)} s) : phrase de clôture demandée`);
       if (convRef.current.responseActive) sendRt({ type: 'response.cancel' });
       sendRt({
         type: 'response.create',
         response: { instructions: 'Time is up. Say one short closing sentence (max 15 words), thank the learner, and do not ask any question.' },
       });
     }
-    if ((sinceStart >= target + 30 || connected >= target + 60) && !autoFinishRef.current) {
+    // Arrêt dès que la phrase de clôture est terminée, au plus tard 30 s après l'échéance.
+    const closingDone = wrapUpRef.current && Date.now() - wrapUpAtRef.current > 4000 && !convRef.current.responseActive && convRef.current.state !== 'coach_speaking';
+    if ((closingDone || sinceStart >= target + 30 || connected >= target + 60) && !autoFinishRef.current) {
       autoFinishRef.current = true;
+      diag('effect', `arrêt automatique (${Math.round(sinceStart)} s)`);
       void finish(false);
     }
   };

@@ -130,6 +130,10 @@ export function sanitizeEvent(ev: unknown): string {
   for (const k of SAFE_KEYS) if (typeof o[k] === 'string' || typeof o[k] === 'number') parts.push(`${k}=${String(o[k]).slice(0, 40)}`);
   const response = o.response as Record<string, unknown> | undefined;
   if (response && typeof response.status === 'string') parts.push(`status=${response.status}`);
+  const reason = (response?.status_details as Record<string, unknown> | undefined)?.reason;
+  if (typeof reason === 'string') parts.push(`raison=${reason.slice(0, 60)}`);
+  const usage = response?.usage as { output_tokens?: number } | undefined;
+  if (typeof usage?.output_tokens === 'number') parts.push(`tokens_sortie=${usage.output_tokens}`);
   const detail = (o.error as Record<string, unknown> | undefined)?.message;
   if (typeof detail === 'string') parts.push(`error="${detail.slice(0, 120)}"`);
   if (typeof o.transcript === 'string') parts.push(`texte="${o.transcript.slice(0, 120)}"`);
