@@ -137,7 +137,9 @@ export function useSpeech(speed: number) {
       if (!audioRef.current) audioRef.current = new Audio();
       const audio = audioRef.current;
       audio.src = SILENCE;
-      const unlocked = audio.play().catch(() => undefined);
+      const unlocked = withTimeout(audio.play().catch(() => undefined), undefined, 1000);
+      let stage = 'cache';
+      const trace = (info: string) => console.info(`[english-tts] ${info}`);
 
       const playBlob = async (blob: Blob) => {
         await unlocked;
@@ -164,27 +166,48 @@ export function useSpeech(speed: number) {
         await browserSpeak.last;
       };
 
-      const key = await cacheKey(text, opts.voice || 'default', Boolean(opts.slow));
+      const key = await withTimeout(cacheKey(text, opts.voice || 'default', Boolean(opts.slow)), `${text}|${opts.slow ? 1 : 0}`, 1500);
       const cached = await cacheGet(key);
+      trace(cached ? 'cache hit' : 'cache miss');
+      // Délai maximal de génération : 15 s, quoi qu'il arrive côté réseau ou serveur.
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15_000);
       try {
         if (cached) return await playBlob(cached);
+        stage = 'auth';
+        const headers = await withTimeout(getAuthHeaders(true), null, 3000);
+        if (!headers) throw new Error('auth-timeout');
+        stage = 'serveur';
+        const t0 = Date.now();
         const res = await fetch('/api/english/tts', {
           method: 'POST',
-          headers: await getAuthHeaders(true),
+          headers,
+          signal: controller.signal,
           body: JSON.stringify({ text, voice: opts.voice, slow: Boolean(opts.slow) }),
         });
+        trace(`réponse ${res.status} en ${Date.now() - t0} ms`);
         if (res.status === 402 || res.status === 429) {
           const json = await res.json().catch(() => ({}));
           throw new EnglishClientError(json.error || 'Limite atteinte', json.code, res.status);
         }
         if (!res.ok) return await browserFallback(`serveur ${res.status}`);
+        stage = 'réception';
         const blob = await res.blob();
+        trace(`audio reçu ${blob.size} octets (${blob.type})`);
+        if (blob.size < 100) throw new Error('empty-audio');
         void cachePut(key, blob);
+        stage = 'lecture';
         return await playBlob(blob);
       } catch (e) {
         if (e instanceof EnglishClientError) throw e;
         if (tokenRef.current !== myToken) return;
-        return browserFallback(e instanceof Error && e.message === 'audio-playback' ? 'lecture audio bloquée' : 'réseau');
+        const aborted = controller.signal.aborted;
+        trace(`échec à l'étape ${stage}: ${e instanceof Error ? e.message : e}`);
+        return browserFallback(
+          aborted ? 'génération trop lente (15 s)' : e instanceof Error && e.message === 'audio-playback' ? 'lecture audio bloquée' : `échec à l'étape ${stage}`
+        );
+      } finally {
+        clearTimeout(timer);
       }
     },
     [speed, stop]

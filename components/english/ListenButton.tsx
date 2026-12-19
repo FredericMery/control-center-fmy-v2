@@ -14,7 +14,16 @@ export default function ListenButton({ text, speak, slow = false, label }: { tex
     setState('loading');
     setMessage('');
     try {
-      await speak(text, { slow, onPlaying: () => setState('playing') });
+      // Garde-fou : on ne reste jamais bloqué sur « Génération… ».
+      let guard: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<never>((_, reject) => {
+        guard = setTimeout(() => reject(new Error('Génération trop longue (plus de 20 s). Touchez ↻ pour réessayer.')), 20_000);
+      });
+      try {
+        await Promise.race([speak(text, { slow, onPlaying: () => setState('playing') }), timeout]);
+      } finally {
+        clearTimeout(guard);
+      }
       setState('idle');
     } catch (e) {
       setState('error');
@@ -28,13 +37,17 @@ export default function ListenButton({ text, speak, slow = false, label }: { tex
     <span className="inline-flex flex-col items-start gap-1">
       <button
         onClick={play}
-        disabled={state === 'loading'}
-        aria-label={`Écouter : ${text}`}
+                aria-label={`Écouter : ${text}`}
         className={`rounded-lg px-2 py-1 text-xs transition ${state === 'playing' ? 'bg-emerald-600/50 animate-pulse' : state === 'error' ? 'bg-rose-600/40' : 'bg-white/10'} disabled:opacity-70`}
       >
         {icon} {status}
       </button>
-      {state === 'error' && <span className="max-w-[16rem] text-xs text-rose-300">{message}</span>}
+      {state === 'error' && (
+        <span className="max-w-[16rem] text-xs text-rose-300">
+          {message}{' '}
+          <button onClick={play} className="underline">↻ Réessayer</button>
+        </span>
+      )}
     </span>
   );
 }

@@ -21,9 +21,12 @@ export async function POST(request: NextRequest) {
 
     const settings = await getSettings(userId);
     const voice = (ENGLISH_VOICES as readonly string[]).includes(body.voice || '') ? (body.voice as string) : settings.voice;
+    const t0 = Date.now();
     const wav = await synthesizeSpeech(userId, text, voice, Boolean(body.slow));
+    console.info(`[english-tts] ok ${wav.length} octets en ${Date.now() - t0} ms`);
     return new Response(new Uint8Array(wav), { headers: { 'Content-Type': 'audio/wav', 'Cache-Control': 'private, max-age=31536000, immutable' } });
   } catch (error) {
+    console.error('[english-tts] échec', error instanceof Error ? error.message : error);
     if (error instanceof EnglishApiError) {
       return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
     }

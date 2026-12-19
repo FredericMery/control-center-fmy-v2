@@ -212,7 +212,7 @@ export async function synthesizeSpeech(userId: string, text: string, voice: stri
       if (error) reject(error);
       else resolve({ pcm: Buffer.concat(chunks), usage });
     };
-    const timer = setTimeout(() => end(new EnglishApiError('Synthèse vocale trop lente.', 504, 'unavailable')), 30_000);
+    const timer = setTimeout(() => end(new EnglishApiError('Synthèse vocale trop lente.', 504, 'unavailable')), 12_000);
     ws.on('error', () => end(new EnglishApiError('Synthèse vocale injoignable.', 503, 'unavailable')));
     ws.on('close', () => end(new EnglishApiError('Synthèse vocale interrompue.', 502, 'unavailable')));
     ws.on('open', () => {
