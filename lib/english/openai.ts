@@ -306,8 +306,8 @@ export async function createRealtimeSecret(userId: string, instructions: string,
               input: {
                 transcription,
                 noise_reduction: { type: 'near_field' },
-                // create_response:false : la réponse est déclenchée par le client uniquement sur une vraie parole (anti-écho, anti-bruit).
-                turn_detection: { type: 'semantic_vad', eagerness: 'low', create_response: false, interrupt_response: true },
+                // Détection native OpenAI : fin de tour, réponse et interruption gérées côté serveur (eagerness basse : laisse réfléchir un débutant).
+                turn_detection: { type: 'semantic_vad', eagerness: 'low', create_response: true, interrupt_response: true },
               },
               output: { voice },
             },

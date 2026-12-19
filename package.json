@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "test:english": "node --test tests/english/",
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "start": "next start",

@@ -51,7 +51,7 @@ type Props = {
   assessment?: Record<string, unknown> | null;
   comparison?: { initial: Record<string, unknown>; final: Record<string, unknown> } | null;
   onClose: () => void;
-  speak: (text: string, opts?: { slow?: boolean; onPlaying?: () => void }) => Promise<void>;
+  speak: (text: string, opts?: { slow?: boolean; onPlaying?: () => void; onSource?: (source: 'cache' | 'openai' | 'navigateur') => void }) => Promise<void>;
 };
 
 export default function SessionReportView({ report, title, assessment, comparison, onClose, speak }: Props) {

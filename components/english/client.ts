@@ -109,6 +109,8 @@ async function cachePut(key: string, blob: Blob) {
 }
 
 // Lecture vocale : audio généré par OpenAI (gpt-realtime-2.1-mini, côté serveur), mis en cache sur l'appareil, puis voix du navigateur en secours.
+export type SpeechSource = 'cache' | 'openai' | 'navigateur';
+
 export function useSpeech(speed: number) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const urlRef = useRef<string | null>(null);
@@ -128,7 +130,7 @@ export function useSpeech(speed: number) {
   }, []);
 
   const speak = useCallback(
-    async (text: string, opts: { slow?: boolean; voice?: string; onPlaying?: () => void } = {}) => {
+    async (text: string, opts: { slow?: boolean; voice?: string; onPlaying?: () => void; onSource?: (source: SpeechSource) => void } = {}) => {
       stop();
       const myToken = tokenRef.current;
       if (!text.trim()) return;
@@ -162,6 +164,7 @@ export function useSpeech(speed: number) {
         if (!browserSpeak(text, opts.slow ? Math.min(speed, 0.8) : speed, setSpeaking)) {
           throw new EnglishClientError(`Lecture impossible (${reason}). Vérifiez que le téléphone n'est pas en mode silencieux et réessayez.`, 'unavailable');
         }
+        opts.onSource?.('navigateur');
         opts.onPlaying?.();
         await browserSpeak.last;
       };
@@ -173,7 +176,10 @@ export function useSpeech(speed: number) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 15_000);
       try {
-        if (cached) return await playBlob(cached);
+        if (cached) {
+          opts.onSource?.('cache');
+          return await playBlob(cached);
+        }
         stage = 'auth';
         const headers = await withTimeout(getAuthHeaders(true), null, 3000);
         if (!headers) throw new Error('auth-timeout');
@@ -197,6 +203,7 @@ export function useSpeech(speed: number) {
         if (blob.size < 100) throw new Error('empty-audio');
         void cachePut(key, blob);
         stage = 'lecture';
+        opts.onSource?.('openai');
         return await playBlob(blob);
       } catch (e) {
         if (e instanceof EnglishClientError) throw e;

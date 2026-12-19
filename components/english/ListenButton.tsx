@@ -1,13 +1,15 @@
 'use client';
 
 import { useState } from 'react';
+import type { SpeechSource } from './client';
 
-export type SpeakFn = (text: string, opts?: { slow?: boolean; onPlaying?: () => void }) => Promise<void>;
+export type SpeakFn = (text: string, opts?: { slow?: boolean; onPlaying?: () => void; onSource?: (source: SpeechSource) => void }) => Promise<void>;
 
 // Bouton d'écoute avec retour visuel systématique : génération → lecture → terminé, ou message d'erreur explicite.
 export default function ListenButton({ text, speak, slow = false, label }: { text: string; speak: SpeakFn; slow?: boolean; label?: string }) {
   const [state, setState] = useState<'idle' | 'loading' | 'playing' | 'error'>('idle');
   const [message, setMessage] = useState('');
+  const [source, setSource] = useState<SpeechSource | null>(null);
 
   async function play() {
     if (state === 'loading') return;
@@ -20,7 +22,7 @@ export default function ListenButton({ text, speak, slow = false, label }: { tex
         guard = setTimeout(() => reject(new Error('Génération trop longue (plus de 20 s). Touchez ↻ pour réessayer.')), 20_000);
       });
       try {
-        await Promise.race([speak(text, { slow, onPlaying: () => setState('playing') }), timeout]);
+        await Promise.race([speak(text, { slow, onPlaying: () => setState('playing'), onSource: setSource }), timeout]);
       } finally {
         clearTimeout(guard);
       }
@@ -42,6 +44,7 @@ export default function ListenButton({ text, speak, slow = false, label }: { tex
       >
         {icon} {status}
       </button>
+      {source && state !== 'error' && <span className="text-[10px] text-white/40">source : {source}</span>}
       {state === 'error' && (
         <span className="max-w-[16rem] text-xs text-rose-300">
           {message}{' '}
