@@ -137,7 +137,7 @@ export default function SettingsPage() {
       </Card>
 
       <Card title="Budget et confidentialité">
-        <Row label="Budget IA quotidien (USD)"><input type="number" min={0.1} step={0.5} value={s.daily_budget_usd} onChange={(e) => set({ daily_budget_usd: Number(e.target.value) })} className={inp} /></Row>
+        <Row label="Budget IA quotidien (USD)"><input type="number" min={0.1} step={0.5} value={s.daily_budget_usd} onChange={(e) => set({ daily_budget_usd: Number(e.target.value) })} onBlur={() => save({ daily_budget_usd: s.daily_budget_usd })} className={inp} /></Row>
         <Toggle label="Conserver les conversations" checked={s.retain_conversations} onChange={(v) => set({ retain_conversations: v })} />
         <Row label="Conservation (jours)"><input type="number" min={1} max={3650} value={s.retention_days} onChange={(e) => set({ retention_days: Number(e.target.value) })} className={inp} /></Row>
         <p className="text-xs text-white/40">Les enregistrements audio ne sont jamais conservés : ils sont transcrits puis abandonnés.</p>

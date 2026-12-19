@@ -107,7 +107,14 @@ export async function startSession(
     .gte('created_at', new Date(Date.now() - 2 * 3_600_000).toISOString());
   openQuery = scenario ? openQuery.eq('scenario_id', scenario.id) : openQuery.is('scenario_id', null);
   const { data: open } = await openQuery.order('created_at', { ascending: false }).limit(1).maybeSingle();
-  if (open) return { session: open as SessionRow, resumed: (open.transcript?.length || 0) > 0 };
+  if (open) {
+    // Une durée demandée explicitement (ex. ?minutes=2) prévaut sur celle de la session reprise.
+    if (input.minutes && minutes !== open.target_minutes) {
+      await supabase.from('english_sessions').update({ target_minutes: minutes }).eq('id', open.id).eq('user_id', userId);
+      open.target_minutes = minutes;
+    }
+    return { session: open as SessionRow, resumed: (open.transcript?.length || 0) > 0 };
+  }
 
   const { data, error } = await supabase
     .from('english_sessions')
