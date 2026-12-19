@@ -279,7 +279,7 @@ export async function reserveRealtime(userId: string, sessionId: string, usd: nu
 }
 
 // Régularisation : remplace la réservation par la consommation réelle (ajustement positif ou négatif), une seule fois par session.
-export async function settleRealtime(userId: string, sessionId: string, actualUsd: number) {
+export async function settleRealtime(userId: string, sessionId: string, actualUsd: number, tokens = 0) {
   if (!(await usageRowExists(userId, `rt-reserve:${sessionId}`))) return null;
   if (await usageRowExists(userId, `rt-settle:${sessionId}`)) return null;
   const { data } = await getSupabaseAdminClient()
@@ -289,6 +289,6 @@ export async function settleRealtime(userId: string, sessionId: string, actualUs
     .eq('service', `${ENGLISH_SERVICE_PREFIX}rt-reserve:${sessionId}`)
     .limit(1);
   const reserved = Number(data?.[0]?.cost_estimate || 0);
-  await track(userId, `rt-settle:${sessionId}`, 0, actualUsd - reserved);
+  await track(userId, `rt-settle:${sessionId}`, tokens, actualUsd - reserved);
   return { reserved, actual: actualUsd };
 }

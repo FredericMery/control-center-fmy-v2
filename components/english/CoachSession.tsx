@@ -48,6 +48,35 @@ const TEXT_ONLY_KINDS = ['writing'];
 
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
 
+type RtUsageResult = {
+  model: string;
+  source: string;
+  breakdown: { responses: number; audioIn: number; audioOut: number; textIn: number; textOut: number; cachedIn: number; costUsd: number };
+};
+type CostInfo = { conversationUsd: number; reportUsd: number; totalUsd: number; settled: boolean; rt: RtUsageResult | null; connectedSec: number };
+
+const usd = (v: number) => `${v.toFixed(4)} USD`;
+
+function CostPanel({ info }: { info: CostInfo }) {
+  const b = info.rt?.breakdown;
+  return (
+    <div className="mb-3 rounded-2xl border border-white/10 bg-white/5 p-3 text-xs space-y-1">
+      <div className="font-semibold text-sm">Coûts de la session</div>
+      <div>Connexion vocale : {Math.floor(info.connectedSec / 60)} min {info.connectedSec % 60} s{info.rt ? ` · ${info.rt.model}` : ''}</div>
+      {b && (
+        <>
+          <div>Audio : {b.audioIn} tokens entrants · {b.audioOut} sortants</div>
+          <div>Texte : {b.textIn} entrants · {b.textOut} sortants · {b.cachedIn} en cache (inclus dans les entrants)</div>
+          <div>{b.responses} réponses · source : {info.rt?.source}</div>
+        </>
+      )}
+      <div>Conversation : {usd(info.conversationUsd)}{info.settled ? '' : ' (réservation, non régularisée)'}</div>
+      <div>Bilan : {usd(info.reportUsd)}</div>
+      <div className="font-semibold">Total session : {usd(info.totalUsd)}</div>
+    </div>
+  );
+}
+
 export default function CoachSession(props: Props) {
   const router = useRouter();
   const [session, setSession] = useState<SessionData | null>(null);
@@ -65,6 +94,9 @@ export default function CoachSession(props: Props) {
   const [comparison, setComparison] = useState<{ initial: Record<string, unknown>; final: Record<string, unknown> } | null>(null);
   const [ending, setEnding] = useState(false);
   const [reportFailed, setReportFailed] = useState(false);
+  const [costInfo, setCostInfo] = useState<CostInfo | null>(null);
+  const usagePromiseRef = useRef<Promise<RtUsageResult | null>>(Promise.resolve(null));
+  const connectedSecRef = useRef(0);
   const [elapsed, setElapsed] = useState(0);
   const [realtime, setRealtime] = useState(false);
   const [realtimeLive, setRealtimeLive] = useState(false);
@@ -372,7 +404,8 @@ export default function CoachSession(props: Props) {
     usagesRef.current = [];
     rtStartRef.current = 0;
     if (session && seconds > 0) {
-      void eapi('session', { body: { action: 'realtime-usage', sessionId: session.id, durationSec: Math.round(seconds), usages } }).catch(() => undefined);
+      connectedSecRef.current += Math.round(seconds);
+      usagePromiseRef.current = eapi<RtUsageResult>('session', { body: { action: 'realtime-usage', sessionId: session.id, durationSec: Math.round(seconds), usages } }).catch(() => null);
     }
   }
 
@@ -443,6 +476,7 @@ export default function CoachSession(props: Props) {
         },
       });
       setReport(res.report);
+      void loadCost(session.id);
       setAssessment(res.assessment || null);
       setComparison(res.comparison || null);
     } catch (e) {
@@ -452,6 +486,12 @@ export default function CoachSession(props: Props) {
     } finally {
       setEnding(false);
     }
+  }
+
+  async function loadCost(sessionId: string) {
+    const rt = await usagePromiseRef.current;
+    const db = await eapi<{ conversationUsd: number; reportUsd: number; totalUsd: number; settled: boolean }>('session', { body: { action: 'cost', sessionId } }).catch(() => null);
+    if (db) setCostInfo({ ...db, rt, connectedSec: connectedSecRef.current });
   }
 
   async function sendText() {
@@ -467,6 +507,8 @@ export default function CoachSession(props: Props) {
 
   if (report) {
     return (
+      <>
+      {costInfo && <CostPanel info={costInfo} />}
       <SessionReportView
         report={report}
         assessment={assessment}
@@ -475,6 +517,7 @@ export default function CoachSession(props: Props) {
         onClose={() => router.push('/dashboard/english')}
         speak={(t) => speak(t)}
       />
+      </>
     );
   }
 

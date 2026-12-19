@@ -8,7 +8,7 @@ import { buildPedagogicalContext } from '@/lib/english/context';
 import { getScenario } from '@/lib/english/curriculum';
 import { getSettings } from '@/lib/english/settings';
 import { createRealtimeSecret, rateLimit, reserveRealtime, settleRealtime } from '@/lib/english/openai';
-import { realtimeMaxPlausibleUsd, realtimeReserveUsd, sumUsageCost, type RealtimeUsage } from '@/lib/english/billing';
+import { realtimeMaxPlausibleUsd, realtimeReserveUsd, summarizeRealtimeUsage, sumUsageCost, type RealtimeUsage } from '@/lib/english/billing';
 import { realtimeModelForKind } from '@/lib/english/config';
 
 export const dynamic = 'force-dynamic';
@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
 const reserveMinutes = (targetMinutes: number) => Math.min(Math.max(targetMinutes, 1) + 1, 25);
 
 type Body = {
-  action?: 'start' | 'append' | 'end' | 'skip' | 'snooze' | 'realtime-token' | 'realtime-usage';
+  action?: 'start' | 'append' | 'end' | 'skip' | 'snooze' | 'realtime-token' | 'realtime-usage' | 'cost';
   sessionId?: string;
   kind?: string;
   scenarioId?: string;
@@ -132,7 +132,28 @@ export async function POST(request: NextRequest) {
         const actual = usages.length
           ? Math.min(reported, realtimeMaxPlausibleUsd(model, duration))
           : realtimeReserveUsd(model, Math.min(duration, session.target_minutes * 60 + 120) / 60);
-        return { ok: true, settlement: await settleRealtime(userId, session.id, actual) };
+        const breakdown = summarizeRealtimeUsage(model, usages);
+        const tokens = breakdown.audioIn + breakdown.audioOut + breakdown.textIn + breakdown.textOut;
+        return {
+          ok: true,
+          model,
+          durationSec: duration,
+          source: usages.length ? 'usage-openai' : 'estimation-durée',
+          breakdown,
+          settlement: await settleRealtime(userId, session.id, actual, tokens),
+        };
+      }
+      case 'cost': {
+        if (!body.sessionId) badRequest('sessionId requis');
+        const { data } = await supabase
+          .from('ai_usage_logs')
+          .select('service,cost_estimate,tokens_used')
+          .eq('user_id', userId)
+          .like('service', `english:%:${body.sessionId}`);
+        const sum = (prefix: string) => (data || []).filter((r) => r.service.startsWith(`english:${prefix}`)).reduce((t, r) => t + Number(r.cost_estimate || 0), 0);
+        const conversation = sum('rt-reserve') + sum('rt-settle') + sum('chat');
+        const report = sum('report') + sum('assessment');
+        return { conversationUsd: conversation, reportUsd: report, totalUsd: conversation + report, settled: (data || []).some((r) => r.service.startsWith('english:rt-settle')) };
       }
       default:
         badRequest('Action inconnue');

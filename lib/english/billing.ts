@@ -47,3 +47,26 @@ export function realtimeReserveUsd(model: string, minutes: number): number {
 export function realtimeMaxPlausibleUsd(model: string, durationSec: number): number {
   return realtimeReserveUsd(model, Math.max(durationSec, 30) / 60) * 3;
 }
+
+export type RealtimeBreakdown = {
+  responses: number;
+  audioIn: number;
+  audioOut: number;
+  textIn: number;
+  textOut: number;
+  cachedIn: number;
+  costUsd: number;
+};
+
+// Détail des tokens (audio/texte/cache) cumulés sur la session, pour comparer au tableau de bord OpenAI.
+export function summarizeRealtimeUsage(model: string, usages: RealtimeUsage[]): RealtimeBreakdown {
+  const b: RealtimeBreakdown = { responses: usages.length, audioIn: 0, audioOut: 0, textIn: 0, textOut: 0, cachedIn: 0, costUsd: sumUsageCost(model, usages) };
+  for (const u of usages) {
+    b.audioIn += n(u.input_token_details?.audio_tokens);
+    b.textIn += n(u.input_token_details?.text_tokens);
+    b.cachedIn += n(u.input_token_details?.cached_tokens);
+    b.audioOut += n(u.output_token_details?.audio_tokens);
+    b.textOut += n(u.output_token_details?.text_tokens);
+  }
+  return b;
+}

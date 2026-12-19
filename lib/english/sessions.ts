@@ -179,7 +179,7 @@ export async function chatTurn(
   ];
 
   const turn = await chatJson(userId, {
-    service: 'chat',
+    service: `chat:${session.id}`,
     messages,
     schema: ChatTurnSchema,
     maxTokens: 700,
@@ -264,7 +264,7 @@ async function finishSession(
     if (isAssessment) {
       const initial = session.kind === 'final_assessment' ? await getInitialAssessment(userId) : null;
       assessment = await chatJson(userId, {
-        service: 'assessment',
+        service: `assessment:${sessionId}`,
         messages: [
           { role: 'system', content: buildAssessmentPrompt(text, session.kind === 'assessment' ? 'initial' : 'final', initial ? JSON.stringify(initial) : undefined) },
         ],
@@ -289,7 +289,7 @@ async function finishSession(
       });
     } else {
       report = await chatJson(userId, {
-        service: 'report',
+        service: `report:${sessionId}`,
         messages: [{ role: 'system', content: buildReportPrompt({ kind: session.kind, objective: session.objective, context: ctx.text, transcript: text }) }],
         schema: SessionReportSchema,
         essential: true,
