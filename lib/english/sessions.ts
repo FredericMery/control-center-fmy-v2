@@ -68,6 +68,7 @@ export async function startSession(
     objective?: string;
     minutes?: number;
     mode?: 'realtime' | 'turn';
+    fresh?: boolean;
   }
 ): Promise<{ session: SessionRow; resumed: boolean }> {
   const supabase = getSupabaseAdminClient();
@@ -106,7 +107,16 @@ export async function startSession(
     .is('slot_key', null)
     .gte('created_at', new Date(Date.now() - 2 * 3_600_000).toISOString());
   openQuery = scenario ? openQuery.eq('scenario_id', scenario.id) : openQuery.is('scenario_id', null);
-  const { data: open } = await openQuery.order('created_at', { ascending: false }).limit(1).maybeSingle();
+  const { data: candidate } = await openQuery.order('created_at', { ascending: false }).limit(1).maybeSingle();
+  // Une session ouverte n'est reprise que si elle est encore dans sa durée (le serveur refuse la voix au-delà de durée + 3 min) ;
+  // avec fresh, ou si elle est périmée, elle est écartée (échanges conservés) et une nouvelle session démarre.
+  const age = candidate?.started_at ? Date.now() - new Date(candidate.started_at).getTime() : 0;
+  const expired = candidate ? age > ((input.minutes && !input.fresh ? minutes : candidate.target_minutes) + 3) * 60_000 : false;
+  let open = candidate;
+  if (candidate && (input.fresh || expired)) {
+    await supabase.from('english_sessions').update({ status: 'skipped' }).eq('id', candidate.id).eq('user_id', userId);
+    open = null;
+  }
   if (open) {
     // Une durée demandée explicitement (ex. ?minutes=2) prévaut sur celle de la session reprise.
     if (input.minutes && minutes !== open.target_minutes) {

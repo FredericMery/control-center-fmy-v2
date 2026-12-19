@@ -40,6 +40,7 @@ type Body = {
   objective?: string;
   minutes?: number;
   mode?: 'realtime' | 'turn';
+  fresh?: boolean;
   messages?: { role: 'user' | 'assistant'; text: string }[];
   durationSec?: number;
   speakingSec?: number;
@@ -65,6 +66,7 @@ export async function POST(request: NextRequest) {
           objective: sanitizeText(body.objective, 300) || undefined,
           minutes: body.minutes,
           mode: body.mode,
+          fresh: Boolean(body.fresh),
         });
       }
       case 'append': {

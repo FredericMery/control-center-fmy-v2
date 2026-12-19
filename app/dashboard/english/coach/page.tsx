@@ -12,8 +12,9 @@ function Inner() {
   const scenarioId = params.get('scenario') || undefined;
   const minutes = Number(params.get('minutes')) || undefined;
   const topic = params.get('topic') || undefined;
-  const key = `${kind}-${scenarioId}-${minutes}-${topic}`;
-  return <CoachSession key={key} kind={scenarioId ? 'scenario' : kind} scenarioId={scenarioId} minutes={minutes} topic={topic} />;
+  const fresh = params.get('new') === '1';
+  const key = `${kind}-${scenarioId}-${minutes}-${topic}-${fresh}`;
+  return <CoachSession key={key} kind={scenarioId ? 'scenario' : kind} scenarioId={scenarioId} minutes={minutes} topic={topic} fresh={fresh} />;
 }
 
 export default function CoachPage() {

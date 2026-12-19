@@ -25,6 +25,7 @@ type SessionData = {
   target_minutes: number;
   duration_sec: number;
   scenario_id: string | null;
+  started_at?: string | null;
   transcript: Msg[];
   report?: ReportData | null;
 };
@@ -36,6 +37,7 @@ export type StartParams = {
   topic?: string;
   objective?: string;
   minutes?: number;
+  fresh?: boolean;
 };
 
 type Props = StartParams & {
@@ -216,7 +218,10 @@ export default function CoachSession(props: Props) {
         const s = res.session;
         setSession(s);
         sessionIdRef.current = s.id;
-        t0Ref.current = Date.now() - s.duration_sec * 1000;
+        diagStartRef.current = Date.now();
+        diag('state', `session ${s.id.slice(0, 8)} cible ${s.target_minutes} min, démarrée il y a ${s.started_at ? Math.round((Date.now() - new Date(s.started_at).getTime()) / 1000) : 0} s, ${res.resumed ? 'REPRISE' : 'nouvelle'}, ${(s.transcript || []).length} messages`);
+        // Même référence que le serveur (started_at) : le chronomètre et la limite serveur restent cohérents.
+        t0Ref.current = s.started_at ? new Date(s.started_at).getTime() : Date.now() - s.duration_sec * 1000;
         if (s.status === 'completed') {
           setReport(s.report || null);
           setMessages(s.transcript || []);
@@ -316,13 +321,12 @@ export default function CoachSession(props: Props) {
     const gen = genRef.current;
     const stale = () => genRef.current !== gen;
     try {
-      const token = await eapi<{ value: string }>('session', { body: { action: 'realtime-token', sessionId: s.id } });
-      if (stale()) return;
       convRef.current = initialModel(Date.now());
       setConv(convRef.current);
-      diagRef.current = [];
-      diagStartRef.current = Date.now();
-      diag('state', 'connecting');
+      diag('state', 'connecting : demande du jeton temps réel');
+      const token = await eapi<{ value: string }>('session', { body: { action: 'realtime-token', sessionId: s.id } });
+      diag('state', 'jeton reçu');
+      if (stale()) return;
       const pc = new RTCPeerConnection();
       pcRef.current = pc;
       const audioEl = new Audio();
@@ -417,6 +421,7 @@ export default function CoachSession(props: Props) {
       rtStartRef.current = Date.now();
     } catch (e) {
       if (stale()) return;
+      diag('error', `démarrage temps réel échoué : ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`);
       const denied = e instanceof DOMException && e.name === 'NotAllowedError';
       await fallbackToTurn(
         denied
@@ -568,7 +573,11 @@ export default function CoachSession(props: Props) {
     setError(message);
     window.localStorage.setItem('english-voice-mode', 'turn');
     const target = s || session;
-    if (target && messagesRef.current.length === 0) await doTurn(undefined, target);
+    if (target && messagesRef.current.length === 0) {
+      await doTurn(undefined, target);
+      // Lancée sans geste de l'utilisateur, la lecture automatique peut être bloquée par iOS.
+      setError(`${message} Si vous n'entendez rien, touchez 🔁 pour écouter la question.`);
+    }
   }
 
   // Fin de temps : à l'échéance le coach conclut en une phrase, puis à +30 s la voix est coupée et le bilan se lance seul.
@@ -852,7 +861,7 @@ export default function CoachSession(props: Props) {
           <Chip onClick={() => doTurn('Please explain that in French, briefly.')} disabled={realtime || phase === 'thinking'}>Explique-moi</Chip>
           {phase === 'speaking' && !realtime && <Chip onClick={stopSpeech}>Interrompre</Chip>}
           {realtime && realtimeLive && conv.state === 'coach_speaking' && <Chip onClick={interruptCoach}>Interrompre</Chip>}
-          {isPreview && realtime && <Chip active={showDiag} onClick={() => setShowDiag((v) => !v)}>Diagnostic</Chip>}
+          {isPreview && <Chip active={showDiag} onClick={() => setShowDiag((v) => !v)}>Diagnostic</Chip>}
           {!textOnly && <Chip onClick={switchMode}>{realtime ? 'Passer en mode standard' : 'Temps réel'}</Chip>}
           <label className="flex items-center gap-1 text-white/60">
             Vitesse
