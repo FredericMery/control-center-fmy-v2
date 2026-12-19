@@ -11,8 +11,10 @@ export const ENGLISH_MODELS = {
   realtimeLight: process.env.ENGLISH_MODEL_REALTIME_LIGHT || 'gpt-realtime-2.1-mini',
 } as const;
 
+// Toujours le modèle Mini, scénarios professionnels compris. Le modèle Premium n'est utilisable qu'avec l'autorisation explicite du propriétaire.
 export function realtimeModelForKind(kind: string): string {
-  return kind === 'scenario' ? ENGLISH_MODELS.realtime : ENGLISH_MODELS.realtimeLight;
+  void kind;
+  return ENGLISH_MODELS.realtimeLight;
 }
 
 // Tarifs officiels OpenAI (USD par million de tokens, vérifiés le 2026-12-19) pour le calcul de la consommation réelle.

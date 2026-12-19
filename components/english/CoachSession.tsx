@@ -38,6 +38,8 @@ export type StartParams = {
   objective?: string;
   minutes?: number;
   fresh?: boolean;
+  suggested?: boolean;
+  modality?: string;
 };
 
 type Props = StartParams & {

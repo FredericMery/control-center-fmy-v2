@@ -114,7 +114,7 @@ export default function SettingsPage() {
       <Card title="Programme et objectifs">
         <Row label="Durée du programme (jours)"><input type="number" min={5} max={60} value={s.program_days} onChange={(e) => set({ program_days: Number(e.target.value) })} className={inp} /></Row>
         <Row label="Objectif quotidien (min)"><input type="number" min={5} max={240} value={s.daily_goal_minutes} onChange={(e) => set({ daily_goal_minutes: Number(e.target.value) })} className={inp} /></Row>
-        <Row label="Part d'oral (%)"><input type="number" min={0} max={100} step={5} value={s.oral_ratio} onChange={(e) => set({ oral_ratio: Number(e.target.value) })} className={inp} /></Row>
+        <MixEditor value={s.practice_mix} onChange={(m) => set({ practice_mix: m })} />
         <Row label="Difficulté">
           <select value={s.difficulty} onChange={(e) => set({ difficulty: e.target.value })} className={inp}>
             <option value="adaptive">Adaptative</option><option value="easy">Facile</option><option value="medium">Moyenne</option><option value="hard">Avancée</option>
@@ -157,6 +157,34 @@ export default function SettingsPage() {
 
       <button onClick={() => save()} disabled={saving} className="sticky bottom-3 w-full rounded-2xl bg-indigo-600 py-3 font-semibold shadow-lg">{saving ? 'Enregistrement…' : 'Enregistrer'}</button>
       {message && <div className="text-center text-white/70">{message}</div>}
+    </div>
+  );
+}
+
+const MIX_FIELDS = [
+  ['speaking', 'Expression orale'],
+  ['listening', 'Compréhension orale'],
+  ['writing', 'Expression écrite'],
+  ['grammar', 'Grammaire et conjugaison'],
+] as const;
+const DEFAULT_MIX = { speaking: 50, listening: 30, writing: 10, grammar: 10 };
+
+// Répartition cible, mesurée en durée de pratique effective (pas en nombre de sessions). La somme doit faire 100.
+function MixEditor({ value, onChange }: { value?: typeof DEFAULT_MIX; onChange: (m: typeof DEFAULT_MIX) => void }) {
+  const mix = value || DEFAULT_MIX;
+  const sum = MIX_FIELDS.reduce((t, [k]) => t + (mix[k] || 0), 0);
+  return (
+    <div className="space-y-2 rounded-xl bg-white/5 p-2">
+      <div className="text-white/70">Répartition de la pratique (temps effectif)</div>
+      {MIX_FIELDS.map(([k, label]) => (
+        <Row key={k} label={`${label} (%)`}>
+          <input type="number" min={0} max={100} step={5} value={mix[k]} onChange={(e) => onChange({ ...mix, [k]: Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0))) })} className={inp} />
+        </Row>
+      ))}
+      <div className={`flex items-center justify-between text-xs ${sum === 100 ? 'text-emerald-300' : 'text-rose-300'}`}>
+        <span>Total : {sum} % {sum === 100 ? '' : '(doit faire 100)'}</span>
+        <button type="button" onClick={() => onChange({ ...DEFAULT_MIX })} className="rounded bg-white/10 px-2 py-1 text-white/70">Valeurs par défaut</button>
+      </div>
     </div>
   );
 }

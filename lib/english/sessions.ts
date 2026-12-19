@@ -14,6 +14,8 @@ import {
   type AssessmentResult,
   type SessionReport,
 } from './schemas';
+import { categoryOf, reviewObjectiveHint, type Category } from './selector';
+import { suggestNextExercise } from './selectorData';
 import { getSettings } from './settings';
 
 export type StoredMessage = {
@@ -70,6 +72,8 @@ export async function startSession(
     minutes?: number;
     mode?: 'realtime' | 'turn';
     fresh?: boolean;
+    suggested?: boolean;
+    modality?: string;
   }
 ): Promise<{ session: SessionRow; resumed: boolean }> {
   const supabase = getSupabaseAdminClient();
@@ -131,24 +135,36 @@ export async function startSession(
     return { session: open as SessionRow, resumed: (open.transcript?.length || 0) > 0 };
   }
 
-  const { data, error } = await supabase
-    .from('english_sessions')
-    .insert({
-      user_id: userId,
-      program_id: program?.id || null,
-      day_number: program ? currentDayNumber(program, settings.timezone) : null,
-      kind,
-      title: scenario?.title || SESSION_KIND_LABELS[kind],
-      objective: input.objective || scenario?.objective || '',
-      topic: input.topic || null,
-      scenario_id: scenario?.id || null,
-      target_minutes: minutes,
-      status: 'in_progress',
-      started_at: new Date().toISOString(),
-      mode: input.mode || null,
-    })
-    .select('*')
-    .single();
+  // Modalité d'une révision : seules les modalités réellement pratiquables sont acceptées.
+  const modality = (['speaking', 'listening', 'grammar'] as string[]).includes(input.modality || '') ? (input.modality as Category) : undefined;
+  let selectionReason: Record<string, unknown> = { source: 'manual', category: categoryOf(kind, modality) };
+  if (input.suggested) {
+    const pick = await suggestNextExercise(userId, settings);
+    if (pick.kind === kind) {
+      selectionReason = { source: pick.source, category: categoryOf(kind, modality || pick.reviewFocus), phase: pick.phase, reason: pick.reason };
+    }
+  }
+  const objective =
+    input.objective || scenario?.objective || '';
+  const row = {
+    user_id: userId,
+    program_id: program?.id || null,
+    day_number: program ? currentDayNumber(program, settings.timezone) : null,
+    kind,
+    title: scenario?.title || SESSION_KIND_LABELS[kind],
+    objective: kind === 'review' && modality ? `${objective} ${reviewObjectiveHint(modality)}`.trim() : objective,
+    topic: input.topic || null,
+    scenario_id: scenario?.id || null,
+    target_minutes: minutes,
+    status: 'in_progress',
+    started_at: new Date().toISOString(),
+    mode: input.mode || null,
+  };
+  let { data, error } = await supabase.from('english_sessions').insert({ ...row, selection_reason: selectionReason }).select('*').single();
+  // La migration de l'étape 1 peut ne pas être appliquée : on réessaie sans la colonne.
+  if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+    ({ data, error } = await supabase.from('english_sessions').insert(row).select('*').single());
+  }
   if (error || !data) throw new EnglishApiError(error?.message || 'Création de session impossible', 500);
   return { session: data as SessionRow, resumed: false };
 }

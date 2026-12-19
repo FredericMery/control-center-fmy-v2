@@ -22,6 +22,8 @@ export type EnglishSettings = {
   speech_speed: number;
   difficulty: string;
   oral_ratio: number;
+  // Présent après la migration de l'étape 1 ; valeur par défaut 50/30/10/10 sinon.
+  practice_mix?: { speaking: number; listening: number; writing: number; grammar: number };
   explain_lang: 'fr' | 'en';
   themes: string[];
   strictness: 'lenient' | 'balanced' | 'strict';

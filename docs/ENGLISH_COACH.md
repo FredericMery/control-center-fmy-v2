@@ -46,3 +46,25 @@ Domaine d'apprentissage de l'anglais professionnel intégré à « + » (`/dashb
 - Tests : `npm run test:english` (node:test, sans dépendance).
 - Point de restauration Git : tag `english-coach-before-realtime-rework`.
 - Lecture audio : l'indicateur « source » affiche cache, openai ou navigateur.
+
+## Étape 1 — sélecteur intelligent (« le code décide, l'IA rédige »)
+
+- `lib/english/selector.ts` (pur, sans IA) choisit l'exercice : répartition cible 50 % oral / 30 % écoute / 10 % écrit / 10 % grammaire, **mesurée en durée effective sur 7 jours** (réglable dans les réglages, `practice_mix`). Les révisions comptent dans la modalité réellement utilisée.
+- Priorités : déficit de répartition, grammaire fragile, erreurs récurrentes, écart écoute/oral, scénario du jour, expressions dues (≥ 3) et notions maîtrisées à revérifier (3, 7, 14, 30, 60 jours). Jamais deux fois le même exercice de suite. Dernier jour : évaluation finale.
+- Chaque session enregistre `selection_reason` (source, catégorie, phase, justification). Le tableau de bord affiche l'exercice recommandé avec « Pourquoi ? » (`GET /api/english/next`, lecture seule).
+- Secours : toute erreur du sélecteur bascule sur l'ancienne rotation (`pickSessionKind`). Le code tolère l'absence de la migration `migrations/english-coach-step1.sql`.
+- Tous les modèles temps réel sont Mini (scénarios compris). Le modèle Premium nécessite une autorisation explicite.
+- « Responsabilités » est désormais injecté dans le contexte du coach.
+
+## Cron — procédures (le cron n'est PAS activé)
+
+Ne jamais afficher la valeur du secret.
+
+1. **Vérifier le secret (noms seulement)** : `select name, created_at from vault.secrets where name = 'english_cron_secret';` et, dans Vercel > Settings > Environment Variables, la présence de `ENGLISH_CRON_SECRET` en Preview et Production.
+2. **Test manuel (aucun effet)** : appeler `POST /api/english/notifications/cron?user=<ton uuid>&dry=1` avec `Authorization: Bearer <secret>`. `user` limite le cron à un seul utilisateur (uuid validé) ; `dry=1` ne crée aucune session, n'envoie aucune notification, n'expire rien et ne fait aucun appel OpenAI : la réponse liste `planned`. 401 = secret différent ; 200 = secret identique.
+3. **Test réel ciblé** : même appel sans `dry=1` mais avec `user=<ton uuid>` (une notification pour toi uniquement, dans tes horaires).
+4. **Activation (uniquement avec accord)** : exécuter `migrations/english-coach-cron.sql` (planifie le cron toutes les 15 min). Commencer par une fréquence prudente dans les réglages.
+5. **Arrêt immédiat** : `select cron.unschedule('english-coach-notifications');`
+6. **Réception iPhone** : application ajoutée à l'écran d'accueil (domaine de production), notifications activées dans Réglages, un appel réel ciblé (3), puis vérifier la réception et les boutons Commencer/Reporter.
+
+Le cron respecte horaires, jours, pauses, indisponibilités, fréquence et budget (aucune session proposée si le budget restant ne couvre pas sa réservation) ; les sessions non ouvertes expirent au bout d'une heure (aucune accumulation) et ne déclenchent aucun appel OpenAI.

@@ -146,6 +146,14 @@ export const SettingsInputSchema = z
     speech_speed: z.coerce.number().min(0.6).max(1.4),
     difficulty: z.enum(['adaptive', 'easy', 'medium', 'hard']),
     oral_ratio: z.coerce.number().int().min(0).max(100),
+    practice_mix: z
+      .object({
+        speaking: z.number().int().min(0).max(100),
+        listening: z.number().int().min(0).max(100),
+        writing: z.number().int().min(0).max(100),
+        grammar: z.number().int().min(0).max(100),
+      })
+      .refine((m) => m.speaking + m.listening + m.writing + m.grammar === 100, 'La somme doit faire 100'),
     explain_lang: z.enum(['fr', 'en']),
     themes: z.array(z.string().max(60)).max(20),
     strictness: z.enum(['lenient', 'balanced', 'strict']),

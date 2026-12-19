@@ -13,8 +13,10 @@ function Inner() {
   const minutes = Number(params.get('minutes')) || undefined;
   const topic = params.get('topic') || undefined;
   const fresh = params.get('new') === '1';
-  const key = `${kind}-${scenarioId}-${minutes}-${topic}-${fresh}`;
-  return <CoachSession key={key} kind={scenarioId ? 'scenario' : kind} scenarioId={scenarioId} minutes={minutes} topic={topic} fresh={fresh} />;
+  const suggested = params.get('suggested') === '1';
+  const modality = params.get('modality') || undefined;
+  const key = `${kind}-${scenarioId}-${minutes}-${topic}-${fresh}-${suggested}-${modality}`;
+  return <CoachSession key={key} kind={scenarioId ? 'scenario' : kind} scenarioId={scenarioId} minutes={minutes} topic={topic} fresh={fresh} suggested={suggested} modality={modality} />;
 }
 
 export default function CoachPage() {

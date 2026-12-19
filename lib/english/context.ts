@@ -20,7 +20,7 @@ export async function buildPedagogicalContext(
   const supabase = getSupabaseAdminClient();
   const nowIso = new Date().toISOString();
 
-  const [profile, pro, due, weakGrammar, mistakes, program] = await Promise.all([
+  const [profile, pro, due, weakGrammar, mistakes, program, masteredDue] = await Promise.all([
     supabase.from('english_profiles').select('*').eq('user_id', userId).maybeSingle(),
     supabase.from('english_professional_context').select('*').eq('user_id', userId).maybeSingle(),
     supabase
@@ -45,6 +45,16 @@ export async function buildPedagogicalContext(
       .order('created_at', { ascending: false })
       .limit(5),
     getActiveProgram(userId),
+    // Notions maîtrisées arrivées à échéance (3, 7, 14, 30, 60 jours) : au plus 2, pour vérifier qu'elles tiennent dans le temps.
+    supabase
+      .from('english_vocabulary')
+      .select('term')
+      .eq('user_id', userId)
+      .gte('mastery', 80)
+      .gte('step', 3)
+      .lte('next_review_at', nowIso)
+      .order('next_review_at', { ascending: true })
+      .limit(2),
   ]);
 
   const lines: string[] = [];
@@ -74,6 +84,8 @@ export async function buildPedagogicalContext(
 
   const dueTerms = (due.data || []).map((v) => v.term as string);
   if (dueTerms.length) lines.push(`Expressions à réintroduire naturellement: ${dueTerms.join(' | ')}.`);
+  const verifyTerms = (masteredDue.data || []).map((v) => v.term as string).filter((t) => !dueTerms.includes(t));
+  if (verifyTerms.length) lines.push(`Notions maîtrisées à revérifier discrètement (sans insister): ${verifyTerms.join(' | ')}.`);
   if (weakGrammar.data?.length) lines.push(`Points fragiles: ${weakGrammar.data.map((g) => g.topic).join(', ')}.`);
   if (mistakes.data?.length) {
     const rules = [...new Set(mistakes.data.map((m) => clip(m.rule || m.category, 60)))];
@@ -89,6 +101,7 @@ export async function buildPedagogicalContext(
       ['Produits/services', c.products, 250],
       ['Clients', c.clients, 200],
       ['Interlocuteurs', c.interlocutors, 200],
+      ['Responsabilités', c.responsibilities, 250],
       ['Objectifs pro', c.objectives, 200],
       ['Réunions à venir', c.upcoming_meetings, 250],
       ['Vocabulaire métier', c.jargon, 250],

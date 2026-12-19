@@ -6,6 +6,7 @@ import { eapi, minutes } from '@/components/english/client';
 import { enablePushNotifications } from '@/components/english/push';
 import { LevelBars } from '@/components/english/SessionReportView';
 import { SESSION_KIND_LABELS } from '@/lib/english/config';
+import NextExerciseCard from '@/components/english/NextExerciseCard';
 
 type Dashboard = {
   onboardingNeeded: boolean;
@@ -66,9 +67,12 @@ export default function EnglishTodayPage() {
           <Link href="/dashboard/english/context" className="block text-center text-sm text-white/60 underline">Renseigner d&apos;abord mon univers professionnel</Link>
         </div>
       ) : (
+        <>
+        <NextExerciseCard />
         <Link href="/dashboard/english/coach" className="block rounded-2xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 py-5 text-center text-lg font-bold shadow-lg">
           🎙️ Parler avec mon coach
         </Link>
+        </>
       )}
 
       {data.pendingSession && !data.onboardingNeeded && (

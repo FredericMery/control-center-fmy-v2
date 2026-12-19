@@ -1,5 +1,5 @@
-// Répétition espacée : intervalles en minutes (30 min, 4 h, 1 j, 3 j, 7 j, 14 j).
-export const SRS_INTERVALS_MIN = [30, 240, 1440, 4320, 10080, 20160];
+// Répétition espacée : intervalles en minutes (30 min, 4 h, 1 j, 3 j, 7 j, 14 j, puis 30 j et 60 j pour vérifier l'assimilation durable).
+export const SRS_INTERVALS_MIN = [30, 240, 1440, 4320, 10080, 20160, 43200, 86400];
 
 export type SrsState = {
   step: number;

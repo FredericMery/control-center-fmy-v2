@@ -1,8 +1,13 @@
 import { SignJWT, jwtVerify } from 'jose';
 import * as webpush from 'web-push';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
-import { SESSION_KIND_LABELS, type SessionKind } from './config';
-import { getScenario, pickSessionKind } from './curriculum';
+import { realtimeModelForKind, SESSION_KIND_LABELS, type SessionKind } from './config';
+import { canProposePaidSession } from './budgetGate';
+import { realtimeReserveUsd } from './billing';
+import { getBudgetUsd, getTodaySpendUsd } from './openai';
+import { getScenario } from './curriculum';
+import { reviewObjectiveHint } from './selector';
+import { suggestNextExercise } from './selectorData';
 import { currentDayNumber, getActiveProgram, getDailyPlan, type ProgramRow } from './program';
 import { blockedReason, computeDueSlot, getLocalTime, toMinutes } from './scheduler';
 import type { EnglishSettings } from './settings';
@@ -122,16 +127,21 @@ async function pushSession(userId: string, session: { id: string; kind: SessionK
   return sent;
 }
 
-export type CronSummary = { users: number; created: number; renotified: number; skipped: Record<string, number> };
+export type CronPlanned = { userId: string; type: 'session' | 'renotify' | 'daily_summary'; kind?: string; title?: string };
+export type CronSummary = { users: number; created: number; renotified: number; skipped: Record<string, number>; planned: CronPlanned[]; dryRun: boolean };
+export type CronOptions = { userId?: string; dryRun?: boolean };
 
-export async function runNotificationCron(now = new Date()): Promise<CronSummary> {
+// `userId` limite l'exécution à un seul utilisateur ; `dryRun` n'écrit rien et n'envoie aucune notification.
+export async function runNotificationCron(now = new Date(), opts: CronOptions = {}): Promise<CronSummary> {
   const supabase = getSupabaseAdminClient();
-  const summary: CronSummary = { users: 0, created: 0, renotified: 0, skipped: {} };
+  const dry = Boolean(opts.dryRun);
+  const summary: CronSummary = { users: 0, created: 0, renotified: 0, skipped: {}, planned: [], dryRun: dry };
   const skip = (reason: string) => {
     summary.skipped[reason] = (summary.skipped[reason] || 0) + 1;
   };
 
-  const { data: subs } = await supabase.from('push_subscriptions').select('user_id');
+  const subsQuery = supabase.from('push_subscriptions').select('user_id');
+  const { data: subs } = await (opts.userId ? subsQuery.eq('user_id', opts.userId) : subsQuery);
   const subscribed = new Set((subs || []).map((s) => s.user_id as string));
   if (subscribed.size === 0) return summary;
 
@@ -166,19 +176,25 @@ export async function runNotificationCron(now = new Date()): Promise<CronSummary
         .limit(1);
       if (snoozed?.length) {
         const s = snoozed[0];
-        await pushSession(userId, { id: s.id, kind: s.kind as SessionKind, title: s.title }, s.objective || s.title);
+        if (dry) {
+          summary.planned.push({ userId, type: 'renotify', kind: s.kind, title: s.title });
+        } else {
+          await pushSession(userId, { id: s.id, kind: s.kind as SessionKind, title: s.title }, s.objective || s.title);
+        }
         summary.renotified += 1;
         continue;
       }
 
       // 2) Anti-accumulation : les sessions non ouvertes depuis plus d'une heure expirent.
       const staleBefore = new Date(now.getTime() - 60 * 60_000).toISOString();
-      await supabase
-        .from('english_sessions')
-        .update({ status: 'expired' })
-        .eq('user_id', userId)
-        .in('status', ['planned', 'notified'])
-        .lt('scheduled_at', staleBefore);
+      if (!dry) {
+        await supabase
+          .from('english_sessions')
+          .update({ status: 'expired' })
+          .eq('user_id', userId)
+          .in('status', ['planned', 'notified'])
+          .lt('scheduled_at', staleBefore);
+      }
 
       const { count: pending } = await supabase
         .from('english_sessions')
@@ -190,6 +206,10 @@ export async function runNotificationCron(now = new Date()): Promise<CronSummary
       // 3) Bilan de fin de journée, juste après l'heure de fin.
       const endMin = toMinutes(settings.end_time);
       if (!blockedReason(settings, now) && settings.days_of_week.includes(local.isoDow) && local.minutes > endMin && local.minutes <= endMin + 45) {
+        if (dry) {
+          summary.planned.push({ userId, type: 'daily_summary', kind: 'daily_summary', title: 'Bilan du jour' });
+          continue;
+        }
         await createAndPush(userId, program, settings, {
           kind: 'daily_summary',
           slotKey: `report-${local.date}`,
@@ -214,6 +234,13 @@ export async function runNotificationCron(now = new Date()): Promise<CronSummary
         continue;
       }
 
+      // Aucune session payante proposée si le budget du jour ne couvre plus la réservation d'une session.
+      const [spentToday, budgetUsd] = await Promise.all([getTodaySpendUsd(userId), getBudgetUsd(userId)]);
+      if (!canProposePaidSession(budgetUsd, spentToday, realtimeReserveUsd(realtimeModelForKind('conversation'), settings.session_minutes))) {
+        skip('budget');
+        continue;
+      }
+
       const todayStart = new Date(now.getTime() - 24 * 3_600_000).toISOString();
       const { data: todays } = await supabase
         .from('english_sessions')
@@ -231,23 +258,17 @@ export async function runNotificationCron(now = new Date()): Promise<CronSummary
       }
 
       const plan = await getDailyPlan(userId, program.id, day);
-      const { count: dueCount } = await supabase
-        .from('english_vocabulary')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', userId)
-        .lte('next_review_at', now.toISOString());
 
-      let kind: SessionKind = pickSessionKind(todaysRows.length, {
-        dueReview: (dueCount || 0) >= 3,
-        oralRatio: settings.oral_ratio,
-      });
+      // Le code décide (sélecteur déterministe, sans IA) ; en cas d'erreur, ancienne rotation en secours.
+      const pick = await suggestNextExercise(userId, settings, now, todaysRows.length);
+      let kind = pick.kind as SessionKind;
       if (program.kind === 'main' && day === program.days && !todaysRows.some((r) => r.kind === 'final_assessment')) {
         kind = 'final_assessment';
       }
 
-      const scenarioIds = plan?.focus?.scenarioIds || [];
-      const scenario = kind === 'scenario' ? getScenario(scenarioIds[todaysRows.length % Math.max(scenarioIds.length, 1)]) : undefined;
+      const scenario = kind === 'scenario' ? getScenario(pick.scenarioId) : undefined;
       if (kind === 'scenario' && !scenario) kind = 'conversation';
+      const reason = { source: pick.source, category: pick.category, phase: pick.phase, reason: pick.reason, ...(pick.reviewFocus ? { reviewFocus: pick.reviewFocus } : {}) };
 
       const theme = plan?.theme || '';
       let term: string | undefined;
@@ -263,13 +284,18 @@ export async function runNotificationCron(now = new Date()): Promise<CronSummary
       }
       const body = notificationCopy(kind, theme, { scenarioTitle: scenario?.title, term });
 
+      if (dry) {
+        summary.planned.push({ userId, type: 'session', kind, title: SESSION_KIND_LABELS[kind] });
+        continue;
+      }
       const created = await createAndPush(userId, program, settings, {
         kind,
         slotKey: decision.slotKey,
         day,
         title: SESSION_KIND_LABELS[kind],
-        objective: body,
+        objective: kind === 'review' && pick.reviewFocus ? `${body} ${reviewObjectiveHint(pick.reviewFocus)}` : body,
         body,
+        selectionReason: reason,
         scenarioId: scenario?.id,
         topic: theme,
         targetMinutes: kind === 'final_assessment' ? 18 : scenario ? scenario.defaultMinutes : settings.session_minutes,
@@ -298,13 +324,12 @@ async function createAndPush(
     scenarioId?: string;
     topic?: string;
     targetMinutes: number;
+    selectionReason?: Record<string, unknown>;
   }
 ): Promise<boolean> {
   const supabase = getSupabaseAdminClient();
   // L'index unique (user_id, slot_key) garantit l'absence de doublon même si le cron s'exécute deux fois.
-  const { data, error } = await supabase
-    .from('english_sessions')
-    .insert({
+  const row = {
       user_id: userId,
       program_id: program.id,
       day_number: input.day,
@@ -316,12 +341,19 @@ async function createAndPush(
       slot_key: input.slotKey,
       target_minutes: input.targetMinutes,
       status: 'planned',
-    })
+  };
+  let { data, error } = await supabase
+    .from('english_sessions')
+    .insert(input.selectionReason ? { ...row, selection_reason: input.selectionReason } : row)
     .select('id')
     .single();
-  if (error) {
-    if (error.code === '23505') return false;
-    throw new Error(error.message);
+  // La migration de l'étape 1 peut ne pas être appliquée : on réessaie sans la colonne.
+  if (error && (error.code === '42703' || error.code === 'PGRST204') && input.selectionReason) {
+    ({ data, error } = await supabase.from('english_sessions').insert(row).select('id').single());
+  }
+  if (error || !data) {
+    if (error?.code === '23505') return false;
+    throw new Error(error?.message || 'insert failed');
   }
   await pushSession(userId, { id: data.id, kind: input.kind, title: input.title }, input.body);
   return true;

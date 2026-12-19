@@ -41,6 +41,8 @@ type Body = {
   minutes?: number;
   mode?: 'realtime' | 'turn';
   fresh?: boolean;
+  suggested?: boolean;
+  modality?: string;
   messages?: { role: 'user' | 'assistant'; text: string }[];
   durationSec?: number;
   speakingSec?: number;
@@ -67,6 +69,8 @@ export async function POST(request: NextRequest) {
           minutes: body.minutes,
           mode: body.mode,
           fresh: Boolean(body.fresh),
+          suggested: Boolean(body.suggested),
+          modality: typeof body.modality === 'string' ? body.modality : undefined,
         });
       }
       case 'append': {
