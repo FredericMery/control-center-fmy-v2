@@ -219,6 +219,7 @@ export default function CoachSession(props: Props) {
         setSession(s);
         sessionIdRef.current = s.id;
         diagStartRef.current = Date.now();
+        diag('state', `demandé : minutes=${props.minutes ?? 'non précisé'}, nouvelle=${Boolean(props.fresh)}, url=${window.location.search}`);
         diag('state', `session ${s.id.slice(0, 8)} cible ${s.target_minutes} min, démarrée il y a ${s.started_at ? Math.round((Date.now() - new Date(s.started_at).getTime()) / 1000) : 0} s, ${res.resumed ? 'REPRISE' : 'nouvelle'}, ${(s.transcript || []).length} messages`);
         // Même référence que le serveur (started_at) : le chronomètre et la limite serveur restent cohérents.
         t0Ref.current = s.started_at ? new Date(s.started_at).getTime() : Date.now() - s.duration_sec * 1000;
@@ -320,12 +321,14 @@ export default function CoachSession(props: Props) {
   async function startRealtime(s: SessionData) {
     const gen = genRef.current;
     const stale = () => genRef.current !== gen;
+    let tokenIssued = false;
     try {
       convRef.current = initialModel(Date.now());
       setConv(convRef.current);
       diag('state', 'connecting : demande du jeton temps réel');
       const token = await eapi<{ value: string }>('session', { body: { action: 'realtime-token', sessionId: s.id } });
-      diag('state', 'jeton reçu');
+      tokenIssued = true;
+      diag('state', 'jeton reçu (réservation budgétaire créée)');
       if (stale()) return;
       const pc = new RTCPeerConnection();
       pcRef.current = pc;
@@ -422,6 +425,9 @@ export default function CoachSession(props: Props) {
     } catch (e) {
       if (stale()) return;
       diag('error', `démarrage temps réel échoué : ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`);
+      dispatch({ type: 'connection_lost', now: Date.now(), reason: 'démarrage refusé' });
+      // Échec après l'émission du jeton : on libère la réservation budgétaire (aucune connexion, aucune consommation).
+      if (tokenIssued && !rtStartRef.current) void eapi('session', { body: { action: 'realtime-usage', sessionId: s.id, durationSec: 0, usages: [] } }).catch(() => undefined);
       const denied = e instanceof DOMException && e.name === 'NotAllowedError';
       await fallbackToTurn(
         denied

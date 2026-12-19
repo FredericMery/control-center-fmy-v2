@@ -1,8 +1,9 @@
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
-import { SESSION_KIND_LABELS, type SessionKind } from './config';
+import { realtimeModelForKind, SESSION_KIND_LABELS, type SessionKind } from './config';
+import { realtimeReserveUsd } from './billing';
 import { getScenario } from './curriculum';
 import { buildPedagogicalContext } from './context';
-import { chatJson, EnglishApiError, rateLimit } from './openai';
+import { chatJson, EnglishApiError, rateLimit, settleRealtime } from './openai';
 import { applySessionReport } from './memory';
 import { createProgram, currentDayNumber, getActiveProgram } from './program';
 import { buildAssessmentPrompt, buildReportPrompt, buildTurnSystemPrompt } from './prompts';
@@ -115,6 +116,10 @@ export async function startSession(
   let open = candidate;
   if (candidate && (input.fresh || expired)) {
     await supabase.from('english_sessions').update({ status: 'skipped' }).eq('id', candidate.id).eq('user_id', userId);
+    // Libère la réservation budgétaire de la session écartée : rien sans échange, sinon estimation d'après la durée enregistrée.
+    const model = realtimeModelForKind(candidate.kind);
+    const used = (candidate.transcript?.length || 0) > 0 ? realtimeReserveUsd(model, Math.min(candidate.duration_sec || 0, candidate.target_minutes * 60 + 120) / 60) : 0;
+    await settleRealtime(userId, candidate.id, used).catch(() => null);
     open = null;
   }
   if (open) {
