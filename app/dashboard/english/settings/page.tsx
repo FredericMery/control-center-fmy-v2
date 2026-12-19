@@ -84,7 +84,7 @@ export default function SettingsPage() {
         <Row label="Début"><input type="time" value={s.start_time} onChange={(e) => set({ start_time: e.target.value })} className={inp} /></Row>
         <Row label="Fin"><input type="time" value={s.end_time} onChange={(e) => set({ end_time: e.target.value })} className={inp} /></Row>
         <Row label="Fréquence (min)"><input type="number" min={15} max={480} step={15} value={s.interval_minutes} onChange={(e) => set({ interval_minutes: Number(e.target.value) })} className={inp} /></Row>
-        <Row label="Durée d'une session (min)"><input type="number" min={2} max={30} value={s.session_minutes} onChange={(e) => set({ session_minutes: Number(e.target.value) })} className={inp} /></Row>
+        <Row label="Durée d'une session (min)"><input type="number" min={2} max={30} value={s.session_minutes} onChange={(e) => set({ session_minutes: Number(e.target.value) })} onBlur={() => save({ session_minutes: s.session_minutes })} className={inp} /></Row>
         <Row label="Pause déjeuner">
           <span className="flex gap-1"><input type="time" value={s.lunch_start} onChange={(e) => set({ lunch_start: e.target.value })} className={inp} /><input type="time" value={s.lunch_end} onChange={(e) => set({ lunch_end: e.target.value })} className={inp} /></span>
         </Row>
