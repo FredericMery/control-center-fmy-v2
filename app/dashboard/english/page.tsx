@@ -19,7 +19,7 @@ type Dashboard = {
   totals: { vocabulary: number; mastered: number; dueNow: number };
   progress: { conjugation: number | null; comprehension: number | null; speaking: number | null };
   difficulties: string[];
-  cost: { spentUsd: number; budgetUsd: number };
+  cost: { spentUsd: number; budgetUsd: number; reservedUsd?: number; programSpentUsd?: number | null; programTargetUsd?: number | null; programProjectedUsd?: number | null; programAlert?: boolean };
   notifications: { enabled: boolean; subscribed: boolean; timezone: string };
 };
 

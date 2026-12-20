@@ -2,6 +2,7 @@ import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { currentDayNumber, getActiveProgram, getDailyPlan } from './program';
 import { buildPedagogicalContext } from './context';
 import { chatJson, getBudgetUsd, getTodaySpendUsd } from './openai';
+import { getBudgetState } from './budgetV2';
 import { buildDailyReportPrompt } from './prompts';
 import { DailyReportAISchema } from './schemas';
 import { computeDueSlot, getLocalTime } from './scheduler';
@@ -43,7 +44,7 @@ export async function getDashboard(userId: string) {
   const now = new Date();
   const local = getLocalTime(now, settings.timezone);
 
-  const [profileRes, program, todaySessions, vocabRes, grammarRes, mistakesRes, openSession, recent, spent, budget, subs] =
+  const [profileRes, program, todaySessions, vocabRes, grammarRes, mistakesRes, openSession, recent, spent, budget, subs, bs] =
     await Promise.all([
       supabase.from('english_profiles').select('*').eq('user_id', userId).maybeSingle(),
       getActiveProgram(userId),
@@ -56,6 +57,7 @@ export async function getDashboard(userId: string) {
       getTodaySpendUsd(userId),
       getBudgetUsd(userId),
       supabase.from('push_subscriptions').select('id', { count: 'exact', head: true }).eq('user_id', userId),
+      getBudgetState(userId),
     ]);
 
   let plan = null;
@@ -101,7 +103,15 @@ export async function getDashboard(userId: string) {
       ...(grammarRes.data || []).filter((g) => g.mastery < 50).map((g) => g.topic),
     ].slice(0, 6),
     recentSessions: recent.data || [],
-    cost: { spentUsd: Number(spent.toFixed(4)), budgetUsd: budget },
+    cost: {
+      spentUsd: Number(spent.toFixed(4)),
+      budgetUsd: budget,
+      reservedUsd: Number((bs?.reserved_active ?? 0).toFixed(4)),
+      programSpentUsd: bs ? Number(bs.program_spent.toFixed(2)) : null,
+      programTargetUsd: bs?.program_target ?? null,
+      programProjectedUsd: bs?.program_projected ?? null,
+      programAlert: bs?.program_alert ?? false,
+    },
     notifications: { enabled: settings.enabled, subscribed: (subs.count || 0) > 0, timezone: settings.timezone },
   };
 }

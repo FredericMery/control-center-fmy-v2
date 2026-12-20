@@ -1,4 +1,5 @@
 import { SignJWT, jwtVerify } from 'jose';
+import { getBudgetState } from './budgetV2';
 import * as webpush from 'web-push';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { realtimeModelForKind, SESSION_KIND_LABELS, type SessionKind } from './config';
@@ -236,7 +237,12 @@ export async function runNotificationCron(now = new Date(), opts: CronOptions = 
 
       // Aucune session payante proposée si le budget du jour ne couvre plus la réservation d'une session.
       const [spentToday, budgetUsd] = await Promise.all([getTodaySpendUsd(userId), getBudgetUsd(userId)]);
-      if (!canProposePaidSession(budgetUsd, spentToday, realtimeReserveUsd(realtimeModelForKind('conversation'), settings.session_minutes))) {
+      const needUsd = realtimeReserveUsd(realtimeModelForKind('conversation'), settings.session_minutes);
+      const bs = await getBudgetState(userId);
+      const blockedV2 = bs
+        ? bs.remaining_daily < needUsd || (bs.program_enforced && bs.remaining_program !== null && bs.remaining_program < needUsd)
+        : false;
+      if (blockedV2 || (!bs && !canProposePaidSession(budgetUsd, spentToday, needUsd))) {
         skip('budget');
         continue;
       }
