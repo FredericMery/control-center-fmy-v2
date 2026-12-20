@@ -14,6 +14,7 @@ const TABS = [
   { href: '/dashboard/english/history', label: 'Mes bilans', icon: '🧾' },
   { href: '/dashboard/english/program', label: 'Mon programme', icon: '🗓️' },
   { href: '/dashboard/english/progress', label: 'Ma progression', icon: '📈' },
+  { href: '/dashboard/english/budget', label: 'Budget', icon: '💶' },
   { href: '/dashboard/english/context', label: 'Mon univers pro', icon: '💼' },
   { href: '/dashboard/english/settings', label: 'Paramètres', icon: '⚙️' },
 ];

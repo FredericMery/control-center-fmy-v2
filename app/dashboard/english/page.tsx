@@ -150,6 +150,7 @@ export default function EnglishTodayPage() {
       )}
 
       <div className="text-center text-xs text-white/40">Consommation IA aujourd&apos;hui : {data.cost.spentUsd.toFixed(2)} / {data.cost.budgetUsd.toFixed(2)} USD{data.cost.reservedUsd ? ` (+${data.cost.reservedUsd.toFixed(2)} réservés)` : ''}</div>
+      <div className="text-center text-xs"><Link href="/dashboard/english/budget" className="text-indigo-300 underline">Voir le détail du budget</Link></div>
       {data.cost.programTargetUsd != null && data.cost.programSpentUsd != null ? (
         <div className={`text-center text-xs ${data.cost.programAlert ? 'text-amber-300' : 'text-white/40'}`}>
           Programme : {data.cost.programSpentUsd.toFixed(2)} USD dépensés, objectif {data.cost.programTargetUsd.toFixed(0)} USD
