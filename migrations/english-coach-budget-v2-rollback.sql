@@ -16,4 +16,4 @@ commit;
 -- alter table public.ai_usage_logs drop constraint if exists ai_usage_logs_cost_kind_check;
 -- alter table public.ai_usage_logs drop column if exists reservation_id, drop column if exists operation_key, drop column if exists cost_kind,
 --   drop column if exists session_id, drop column if exists model, drop column if exists feature, drop column if exists module;
--- alter table public.english_notification_settings drop column if exists program_budget_usd, drop column if exists program_budget_target_usd, drop column if exists program_alert_pct;
+-- alter table public.english_notification_settings drop column if exists program_budget_usd, drop column if exists program_budget_target_usd, drop column if exists program_alert_pct, drop column if exists program_budget_enforced;

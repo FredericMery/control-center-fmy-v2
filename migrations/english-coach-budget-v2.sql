@@ -35,6 +35,8 @@ create unique index if not exists ai_usage_logs_user_operation_uidx
 alter table public.english_notification_settings add column if not exists program_budget_usd numeric(8,2) not null default 45;
 alter table public.english_notification_settings add column if not exists program_budget_target_usd numeric(8,2) not null default 40;
 alter table public.english_notification_settings add column if not exists program_alert_pct int not null default 80;
+-- Le plafond global n'est PAS appliqué tant que vous ne l'activez pas explicitement (false par défaut).
+alter table public.english_notification_settings add column if not exists program_budget_enforced boolean not null default false;
 
 -- 3) Réservations (jamais présentées comme une consommation) --------------------------------
 create table if not exists public.english_budget_reservations (
@@ -98,6 +100,7 @@ declare
   v_prog_budget numeric;
   v_target numeric;
   v_alert int;
+  v_enforced boolean;
   v_day_start timestamptz := date_trunc('day', now() at time zone 'utc') at time zone 'utc';
   v_prog record;
   v_spent_today numeric;
@@ -106,13 +109,14 @@ declare
   v_elapsed int;
   v_projected numeric;
 begin
-  select daily_budget_usd, program_budget_usd, program_budget_target_usd, program_alert_pct
-    into v_daily, v_prog_budget, v_target, v_alert
+  select daily_budget_usd, program_budget_usd, program_budget_target_usd, program_alert_pct, program_budget_enforced
+    into v_daily, v_prog_budget, v_target, v_alert, v_enforced
     from public.english_notification_settings where user_id = p_user;
   v_daily := coalesce(v_daily, 2);
   v_prog_budget := coalesce(v_prog_budget, 45);
   v_target := coalesce(v_target, 40);
   v_alert := coalesce(v_alert, 80);
+  v_enforced := coalesce(v_enforced, false);
 
   select coalesce(sum(cost_estimate), 0) into v_spent_today
     from public.ai_usage_logs
@@ -142,6 +146,7 @@ begin
     'program_budget', v_prog_budget,
     'program_target', v_target,
     'program_active', v_prog.id is not null,
+    'program_enforced', v_enforced,
     'program_spent', round(v_prog_spent, 6),
     'remaining_program', case when v_prog.id is null then null else round(v_prog_budget - v_prog_spent - v_reserved, 6) end,
     'program_alert', v_prog.id is not null and v_prog_spent >= v_prog_budget * v_alert / 100.0,
@@ -229,7 +234,7 @@ begin
   if (v_state->>'remaining_daily')::numeric < v_need then
     return jsonb_build_object('ok', false, 'reason', 'daily_budget', 'needed', v_need, 'budget', v_state);
   end if;
-  if (v_state->>'program_active')::boolean and (v_state->>'remaining_program')::numeric < v_need then
+  if (v_state->>'program_active')::boolean and (v_state->>'program_enforced')::boolean and (v_state->>'remaining_program')::numeric < v_need then
     return jsonb_build_object('ok', false, 'reason', 'program_budget', 'needed', v_need, 'budget', v_state);
   end if;
 
