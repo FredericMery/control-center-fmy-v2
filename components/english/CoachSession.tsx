@@ -419,6 +419,13 @@ export default function CoachSession(props: Props) {
         headers: { Authorization: `Bearer ${token.value}`, 'Content-Type': 'application/sdp' },
       });
       if (!answer.ok) throw new Error('Handshake temps réel refusé');
+      try {
+        // Sonde Preview uniquement : indique si l'en-tête Location (call_id) est lisible depuis le navigateur. Aucune valeur n'est affichée.
+        const loc = answer.headers.get('Location');
+        diag('state', loc ? `Location lisible : oui (format …${loc.includes('/') ? '/<id>' : 'brut'}, ${loc.length} car.)` : 'Location lisible : non (en-tête absent ou non exposé)');
+      } catch {
+        diag('state', 'Location lisible : non (erreur de lecture)');
+      }
       const answerSdp = await answer.text();
       if (stale()) {
         pc.close();
