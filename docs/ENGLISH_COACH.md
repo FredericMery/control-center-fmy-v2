@@ -68,3 +68,17 @@ Ne jamais afficher la valeur du secret.
 6. **Réception iPhone** : application ajoutée à l'écran d'accueil (domaine de production), notifications activées dans Réglages, un appel réel ciblé (3), puis vérifier la réception et les boutons Commencer/Reporter.
 
 Le cron respecte horaires, jours, pauses, indisponibilités, fréquence et budget (aucune session proposée si le budget restant ne couvre pas sa réservation) ; les sessions non ouvertes expirent au bout d'une heure (aucune accumulation) et ne déclenchent aucun appel OpenAI.
+
+## Budget v2 (réservations atomiques)
+- Migration `migrations/english-coach-budget-v2.sql` (exécutée), retour arrière `…-rollback.sql`.
+- Toute opération payante : réserver (budget du jour Europe/Paris + programme, atomique) → marquer démarrée (une seule autorisation) → exécuter → régulariser. Clés d'opération idempotentes.
+- Taux de réservation vocal 0,028 $/min (`ENGLISH_RESERVE_RATE_MINI`), enveloppe de clôture 0,03 $/session (comptée une seule fois, utilisée par le bilan).
+- Natures distinctes : réservé (table de réservations), mesuré / estimé (`ai_usage_logs.cost_kind`), facturé (rapprochement, jamais additionné).
+- Plafond global du programme : `program_budget_enforced = false` tant que non activé explicitement. Les plafonds ne changent jamais automatiquement.
+- Aucun repli ne contourne le plafond quotidien (l'ancien mode « essentiel » à 3x a été supprimé). Le repli sur l'ancien contrôle n'a lieu que si les fonctions SQL n'existent pas.
+- Le plafond n'est pas une garantie absolue : la fermeture serveur d'un appel WebRTC (`/hangup`) reste à étudier (call_id via l'en-tête Location non vérifié sur Safari).
+- Tableau de bord : consommation du jour, réservations actives, dépense et projection du programme, alerte à 80 %.
+
+## Mémoire pédagogique (code, sans appel IA)
+- `lib/english/pedagogy.ts` : difficultés récurrentes (≥ 2 occurrences), résolution des erreurs quand la règle est maîtrisée (≥ 80), consigne de la séance suivante si l'IA n'en fournit pas.
+- Révisions espacées : 3, 7, 14, 30, 60 jours (`srs.ts`).

@@ -149,7 +149,14 @@ export default function EnglishTodayPage() {
         </div>
       )}
 
-      <div className="text-center text-xs text-white/40">Consommation IA aujourd&apos;hui : {data.cost.spentUsd.toFixed(2)} / {data.cost.budgetUsd.toFixed(2)} USD</div>
+      <div className="text-center text-xs text-white/40">Consommation IA aujourd&apos;hui : {data.cost.spentUsd.toFixed(2)} / {data.cost.budgetUsd.toFixed(2)} USD{data.cost.reservedUsd ? ` (+${data.cost.reservedUsd.toFixed(2)} réservés)` : ''}</div>
+      {data.cost.programTargetUsd != null && data.cost.programSpentUsd != null ? (
+        <div className={`text-center text-xs ${data.cost.programAlert ? 'text-amber-300' : 'text-white/40'}`}>
+          Programme : {data.cost.programSpentUsd.toFixed(2)} USD dépensés, objectif {data.cost.programTargetUsd.toFixed(0)} USD
+          {data.cost.programProjectedUsd != null ? `, projection ${data.cost.programProjectedUsd.toFixed(0)} USD` : ''}
+          {data.cost.programAlert ? ' — alerte 80 % atteinte' : ''}
+        </div>
+      ) : null}
     </div>
   );
 }
