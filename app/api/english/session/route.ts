@@ -7,7 +7,9 @@ import { buildRealtimeInstructions } from '@/lib/english/prompts';
 import { buildPedagogicalContext } from '@/lib/english/context';
 import { getScenario } from '@/lib/english/curriculum';
 import { getSettings } from '@/lib/english/settings';
-import { createRealtimeSecret, rateLimit, reserveRealtime, settleRealtime } from '@/lib/english/openai';
+import { createRealtimeSecret, rateLimit, reserveRealtime } from '@/lib/english/openai';
+import { abortRealtime, beginRealtime, settleRealtimeV2 } from '@/lib/english/budgetV2';
+import { settleRealtime } from '@/lib/english/openai';
 import { realtimeMaxPlausibleUsd, realtimeReserveUsd, summarizeRealtimeUsage, sumUsageCost, type RealtimeUsage } from '@/lib/english/billing';
 import { realtimeModelForKind } from '@/lib/english/config';
 
@@ -123,9 +125,20 @@ export async function POST(request: NextRequest) {
           objective: session.objective,
         });
         // Le budget restant doit couvrir la réservation (une seule par session, régularisée à la clôture).
-        const secret = await createRealtimeSecret(userId, instructions, settings.voice, model, reserve);
-        await reserveRealtime(userId, session.id, reserve);
-        return secret;
+        // Budget v2 : réservation atomique (jour + programme) et marquage du démarrage avant toute demande de jeton.
+        const begun = await beginRealtime(userId, session, model);
+        if (!begun) {
+          const secret = await createRealtimeSecret(userId, instructions, settings.voice, model, reserve);
+          await reserveRealtime(userId, session.id, reserve);
+          return secret;
+        }
+        try {
+          return await createRealtimeSecret(userId, instructions, settings.voice, model, reserve, true);
+        } catch (error) {
+          // Aucun jeton n'a été délivré au client : la réservation peut être libérée sans risque.
+          await abortRealtime(userId, begun.key);
+          throw error;
+        }
       }
       case 'realtime-usage': {
         if (!body.sessionId) badRequest('sessionId requis');
@@ -146,20 +159,31 @@ export async function POST(request: NextRequest) {
           durationSec: duration,
           source: usages.length ? 'usage-openai' : 'estimation-durée',
           breakdown,
-          settlement: await settleRealtime(userId, session.id, actual, tokens),
+          settlement:
+            (await settleRealtimeV2(userId, session.id, model, actual, tokens, usages.length ? 'measured' : 'estimated')) ??
+            (await settleRealtime(userId, session.id, actual, tokens)),
         };
       }
       case 'cost': {
         if (!body.sessionId) badRequest('sessionId requis');
-        const { data } = await supabase
-          .from('ai_usage_logs')
-          .select('service,cost_estimate,tokens_used')
-          .eq('user_id', userId)
-          .like('service', `english:%:${body.sessionId}`);
-        const sum = (prefix: string) => (data || []).filter((r) => r.service.startsWith(`english:${prefix}`)).reduce((t, r) => t + Number(r.cost_estimate || 0), 0);
-        const conversation = sum('rt-reserve') + sum('rt-settle') + sum('chat');
-        const report = sum('report') + sum('assessment');
-        return { conversationUsd: conversation, reportUsd: report, totalUsd: conversation + report, settled: (data || []).some((r) => r.service.startsWith('english:rt-settle')) };
+        // Anciennes lignes (suffixe de service) + lignes v2 (colonne session_id) ; mesuré et estimé restent distincts, les réservations ne sont jamais additionnées.
+        const [{ data: legacy }, { data: v2 }] = await Promise.all([
+          supabase.from('ai_usage_logs').select('service,cost_estimate').eq('user_id', userId).like('service', `english:%:${body.sessionId}`),
+          supabase.from('ai_usage_logs').select('feature,cost_estimate,cost_kind').eq('user_id', userId).eq('session_id', body.sessionId),
+        ]);
+        const sum = (prefix: string) => (legacy || []).filter((r) => r.service.startsWith(`english:${prefix}`)).reduce((t, r) => t + Number(r.cost_estimate || 0), 0);
+        const sumV2 = (features: string[], kind?: string) =>
+          (v2 || []).filter((r) => features.includes(String(r.feature)) && (!kind || r.cost_kind === kind)).reduce((t, r) => t + Number(r.cost_estimate || 0), 0);
+        const conversation = sum('rt-reserve') + sum('rt-settle') + sum('chat') + sumV2(['realtime', 'chat']);
+        const report = sum('report') + sum('assessment') + sumV2(['report', 'assessment', 'close']);
+        return {
+          conversationUsd: conversation,
+          reportUsd: report,
+          totalUsd: conversation + report,
+          measuredUsd: sumV2(['realtime', 'chat', 'report', 'assessment', 'close'], 'measured'),
+          estimatedUsd: sumV2(['realtime', 'chat', 'report', 'assessment', 'close'], 'estimated'),
+          settled: (legacy || []).some((r) => r.service.startsWith('english:rt-settle')) || (v2 || []).some((r) => r.feature === 'realtime'),
+        };
       }
       default:
         badRequest('Action inconnue');

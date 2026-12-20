@@ -1,6 +1,10 @@
 import type { ZodType } from 'zod';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { logAiUsage } from '@/lib/ai/client';
+import { EnglishApiError, refusedError } from './errors';
+import { paid } from './budgetV2';
+import { estimateChatUsd, estimateSttUsd, estimateTtsUsd } from './budgetMath';
+import { isUuid } from './budgetGate';
 import { realtimeUsageCostUsd, type RealtimeUsage } from './billing';
 import {
   DEFAULT_DAILY_BUDGET_USD,
@@ -9,15 +13,7 @@ import {
   ENGLISH_SERVICE_PREFIX,
 } from './config';
 
-export class EnglishApiError extends Error {
-  constructor(
-    message: string,
-    public status = 500,
-    public code: 'budget' | 'rate_limit' | 'unavailable' | 'invalid_output' | 'bad_request' | 'config' = 'unavailable'
-  ) {
-    super(message);
-  }
-}
+export { EnglishApiError };
 
 function apiKey(): string {
   const key = process.env.OPENAI_API_KEY;
@@ -112,36 +108,47 @@ export async function chatJson<T>(
     maxTokens?: number;
     temperature?: number;
     essential?: boolean;
+    // Bilan : utilise l'enveloppe de clôture de la session (comptée une seule fois).
+    envelope?: boolean;
   }
 ): Promise<T> {
-  await assertBudget(userId, { essential: opts.essential });
   let lastError = 'invalid_output';
+  const model = opts.model || ENGLISH_MODELS.chat;
+  const [feature, maybeSession] = opts.service.split(':');
+  const sessionId = isUuid(maybeSession) ? maybeSession : undefined;
+  const promptChars = opts.messages.reduce((n, m) => n + m.content.length, 0);
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    let response: Response;
-    try {
-      response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey()}` },
-        body: JSON.stringify({
-          model: opts.model || ENGLISH_MODELS.chat,
-          messages: opts.messages,
-          response_format: { type: 'json_object' },
-          max_tokens: opts.maxTokens ?? 900,
-          temperature: opts.temperature ?? 0.6,
-        }),
-      });
-    } catch {
-      throw new EnglishApiError('Service IA injoignable (réseau).', 503, 'unavailable');
-    }
-
-    const json = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      throw new EnglishApiError(json?.error?.message || 'Erreur OpenAI', response.status >= 500 ? 503 : 502, 'unavailable');
-    }
-
-    const tokens = Number(json?.usage?.total_tokens || 0);
-    await track(userId, opts.service, tokens, (tokens / 1000) * ENGLISH_COSTS.chatPer1kTokens);
+    const json = await paid<{ choices?: { message?: { content?: string } }[]; usage?: { total_tokens?: number } }>(
+      userId,
+      { feature, model, estimateUsd: estimateChatUsd(promptChars, opts.maxTokens ?? 900, ENGLISH_COSTS.chatPer1kTokens), sessionId, envelope: Boolean(opts.envelope) && attempt === 0, essential: opts.essential },
+      async () => {
+        let response: Response;
+        try {
+          response = await fetch('https://api.openai.com/v1/chat/completions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey()}` },
+            body: JSON.stringify({
+              model,
+              messages: opts.messages,
+              response_format: { type: 'json_object' },
+              max_tokens: opts.maxTokens ?? 900,
+              temperature: opts.temperature ?? 0.6,
+            }),
+          });
+        } catch {
+          throw new EnglishApiError('Service IA injoignable (réseau).', 503, 'unavailable');
+        }
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw refusedError(body?.error?.message || 'Erreur OpenAI', response.status >= 500 ? 503 : 502);
+        const tokens = Number(body?.usage?.total_tokens || 0);
+        return { value: body, costUsd: (tokens / 1000) * ENGLISH_COSTS.chatPer1kTokens, tokens, kind: 'estimated' };
+      },
+      {
+        assert: () => assertBudget(userId, { essential: opts.essential }),
+        track: (cost, tokens) => track(userId, opts.service, tokens, cost),
+      }
+    );
 
     try {
       const raw = JSON.parse(json?.choices?.[0]?.message?.content || '{}');
@@ -157,7 +164,6 @@ export async function chatJson<T>(
 }
 
 export async function transcribeAudio(userId: string, file: File, prompt?: string, language = 'en') {
-  await assertBudget(userId);
   const form = new FormData();
   form.append('model', ENGLISH_MODELS.stt);
   form.append('file', file);
@@ -165,31 +171,36 @@ export async function transcribeAudio(userId: string, file: File, prompt?: strin
   if (!ENGLISH_MODELS.stt.startsWith('gpt-transcribe')) form.append('language', language);
   if (prompt) form.append('prompt', prompt.slice(0, 400));
 
-  let response: Response;
-  try {
-    response = await fetch('https://api.openai.com/v1/audio/transcriptions', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey()}` },
-      body: form,
-    });
-  } catch {
-    throw new EnglishApiError('Transcription injoignable (réseau).', 503, 'unavailable');
-  }
-  const json = await response.json().catch(() => ({}));
-  if (!response.ok) throw new EnglishApiError(json?.error?.message || 'Erreur transcription', 502, 'unavailable');
-
   // Estimation de durée à partir de la taille (webm/opus ≈ 16 kB/s) ; l'audio brut n'est jamais conservé.
   const minutes = Math.max(file.size / 16_000 / 60, 0.05);
-  await track(userId, 'stt', 0, minutes * ENGLISH_COSTS.sttPerMinute);
-  return String(json?.text || '').trim();
+  const cost = minutes * ENGLISH_COSTS.sttPerMinute;
+  return paid<string>(
+    userId,
+    { feature: 'stt', model: ENGLISH_MODELS.stt, estimateUsd: estimateSttUsd(file.size, ENGLISH_COSTS.sttPerMinute) },
+    async () => {
+      let response: Response;
+      try {
+        response = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${apiKey()}` },
+          body: form,
+        });
+      } catch {
+        throw new EnglishApiError('Transcription injoignable (réseau).', 503, 'unavailable');
+      }
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok) throw refusedError(json?.error?.message || 'Erreur transcription', 502);
+      return { value: String(json?.text || '').trim(), costUsd: cost, kind: 'estimated' };
+    },
+    { assert: () => assertBudget(userId), track: (c, t) => track(userId, 'stt', t, c) }
+  );
 }
 
 // Synthèse vocale via l'API Realtime (gpt-realtime-2.1-mini) : l'API Speech/TTS s'arrête le 2027-01-06.
 // Le serveur vérifie le budget, facture l'estimation, et délivre un jeton éphémère ; l'audio circule navigateur ↔ OpenAI.
 // Synthèse vocale via l'API Realtime en WebSocket côté serveur (les modèles TTS dédiés sont arrêtés le 2027-01-06).
 // Renvoie un WAV (PCM16 24 kHz) que le client met en cache : une phrase n'est facturée qu'une fois par appareil.
-export async function synthesizeSpeech(userId: string, text: string, voice: string, slow = false): Promise<Buffer> {
-  await assertBudget(userId);
+async function synthesizeRaw(text: string, voice: string, slow: boolean): Promise<{ wav: Buffer; cost: number }> {
   const model = ENGLISH_MODELS.tts;
   const input = text.slice(0, 600);
   const { default: WebSocket } = await import('ws');
@@ -247,7 +258,7 @@ export async function synthesizeSpeech(userId: string, text: string, voice: stri
         return;
       }
       if (ev.type === 'response.output_audio.delta' && ev.delta) chunks.push(Buffer.from(ev.delta, 'base64'));
-      else if (ev.type === 'error') end(new EnglishApiError(ev.error?.message || 'Erreur synthèse vocale', 502, 'unavailable'));
+      else if (ev.type === 'error') end(refusedError(ev.error?.message || 'Erreur synthèse vocale', 502));
       else if (ev.type === 'response.done') {
         if (ev.response?.status === 'completed') end(undefined, ev.response.usage);
         else end(new EnglishApiError(`Synthèse vocale ${ev.response?.status || 'échouée'}.`, 502, 'unavailable'));
@@ -257,8 +268,19 @@ export async function synthesizeSpeech(userId: string, text: string, voice: stri
 
   if (!result.pcm.length) throw new EnglishApiError('Aucun audio reçu.', 502, 'unavailable');
   const cost = result.usage ? realtimeUsageCostUsd(model, result.usage) : (input.length / 1000) * ENGLISH_COSTS.ttsPer1kChars;
-  await track(userId, 'tts', 0, cost);
-  return pcm16ToWav(result.pcm, 24000);
+  return { wav: pcm16ToWav(result.pcm, 24000), cost };
+}
+
+export async function synthesizeSpeech(userId: string, text: string, voice: string, slow = false): Promise<Buffer> {
+  return paid<Buffer>(
+    userId,
+    { feature: 'tts', model: ENGLISH_MODELS.tts, estimateUsd: estimateTtsUsd(text.length, ENGLISH_COSTS.ttsPer1kChars) },
+    async () => {
+      const { wav, cost } = await synthesizeRaw(text, voice, slow);
+      return { value: wav, costUsd: cost, kind: 'estimated' };
+    },
+    { assert: () => assertBudget(userId), track: (c, t) => track(userId, 'tts', t, c) }
+  );
 }
 
 function pcm16ToWav(pcm: Buffer, sampleRate: number): Buffer {
@@ -281,8 +303,8 @@ function pcm16ToWav(pcm: Buffer, sampleRate: number): Buffer {
 // Jeton éphémère pour une connexion WebRTC temps réel : la clé permanente reste côté serveur.
 // Tours de parole : détection sémantique peu réactive (laisse réfléchir un apprenant), réduction de bruit (écho haut-parleur),
 // réponses courtes (max_output_tokens) pour éviter les monologues et limiter le coût.
-export async function createRealtimeSecret(userId: string, instructions: string, voice: string, model: string, reserveUsd: number) {
-  await assertBudget(userId, { reserveUsd });
+export async function createRealtimeSecret(userId: string, instructions: string, voice: string, model: string, reserveUsd: number, budgetAlreadyReserved = false) {
+  if (!budgetAlreadyReserved) await assertBudget(userId, { reserveUsd });
   // Modèle de transcription d'abord (gpt-transcribe), puis repli sur le modèle historique si refusé.
   const transcriptions = [
     { model: ENGLISH_MODELS.stt, ...(ENGLISH_MODELS.stt.startsWith('gpt-transcribe') ? { languages: ['en'] } : { language: 'en' }) },

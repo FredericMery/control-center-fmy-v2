@@ -4,6 +4,7 @@ import { realtimeReserveUsd } from './billing';
 import { getScenario } from './curriculum';
 import { buildPedagogicalContext } from './context';
 import { chatJson, EnglishApiError, rateLimit, settleRealtime } from './openai';
+import { releaseCloseEnvelope, settleRealtimeV2 } from './budgetV2';
 import { applySessionReport } from './memory';
 import { createProgram, currentDayNumber, getActiveProgram } from './program';
 import { buildAssessmentPrompt, buildReportPrompt, buildTurnSystemPrompt } from './prompts';
@@ -123,7 +124,8 @@ export async function startSession(
     // Libère la réservation budgétaire de la session écartée : rien sans échange, sinon estimation d'après la durée enregistrée.
     const model = realtimeModelForKind(candidate.kind);
     const used = (candidate.transcript?.length || 0) > 0 ? realtimeReserveUsd(model, Math.min(candidate.duration_sec || 0, candidate.target_minutes * 60 + 120) / 60) : 0;
-    await settleRealtime(userId, candidate.id, used).catch(() => null);
+    await ((await settleRealtimeV2(userId, candidate.id, model, used, 0, 'estimated').catch(() => null)) ?? settleRealtime(userId, candidate.id, used).catch(() => null));
+    await releaseCloseEnvelope(userId, candidate.id);
     open = null;
   }
   if (open) {
@@ -308,6 +310,7 @@ async function finishSession(
         ],
         schema: AssessmentResultSchema,
         essential: true,
+        envelope: true,
         maxTokens: 1400,
         temperature: 0.2,
       });
@@ -331,6 +334,7 @@ async function finishSession(
         messages: [{ role: 'system', content: buildReportPrompt({ kind: session.kind, objective: session.objective, context: ctx.text, transcript: text }) }],
         schema: SessionReportSchema,
         essential: true,
+        envelope: true,
         maxTokens: 1500,
         temperature: 0.2,
       });
@@ -365,6 +369,9 @@ async function finishSession(
       summary: report.summaryFr,
     }, { onConflict: 'session_id' });
   }
+
+  // Enveloppe de clôture : consommée par le bilan, sinon libérée (jamais comptée deux fois).
+  await releaseCloseEnvelope(userId, sessionId);
 
   return { report, assessment, comparison };
 }
