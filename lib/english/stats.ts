@@ -2,6 +2,7 @@ import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { currentDayNumber, getActiveProgram, getDailyPlan } from './program';
 import { buildPedagogicalContext } from './context';
 import { chatJson, getBudgetUsd, getTodaySpendUsd } from './openai';
+import { buildTomorrowFocus, deriveDifficulties } from './pedagogy';
 import { getBudgetState } from './budgetV2';
 import { buildDailyReportPrompt } from './prompts';
 import { DailyReportAISchema } from './schemas';
@@ -166,12 +167,24 @@ export async function getDailyReport(userId: string, opts: { refresh?: boolean }
 
   // Adaptation du programme de demain à partir du bilan.
   const program = await getActiveProgram(userId);
-  if (program && ai?.tomorrowFocus) {
-    const tomorrow = currentDayNumber(program, settings.timezone, now) + 1;
+  const today = program ? currentDayNumber(program, settings.timezone, now) : 0;
+  let tomorrowFocus = ai?.tomorrowFocus || null;
+  if (program && !tomorrowFocus) {
+    const { data: pro } = await supabase.from('english_professional_context').select('upcoming_meetings').eq('user_id', userId).maybeSingle();
+    tomorrowFocus = buildTomorrowFocus({
+      difficulties: deriveDifficulties(mistakes.data || []),
+      weakTopics: [],
+      dueCount: (due.data || []).length,
+      proTopics: String(pro?.upcoming_meetings || '').split(/[\n;]/).map((t) => t.trim()).filter(Boolean),
+      daysLeft: program.days - today,
+    });
+  }
+  if (program && tomorrowFocus) {
+    const tomorrow = today + 1;
     if (tomorrow <= program.days) {
       await supabase
         .from('english_daily_plans')
-        .update({ adapted_notes: ai.tomorrowFocus })
+        .update({ adapted_notes: tomorrowFocus })
         .eq('user_id', userId)
         .eq('program_id', program.id)
         .eq('day_number', tomorrow);

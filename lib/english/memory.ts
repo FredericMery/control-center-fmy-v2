@@ -1,6 +1,7 @@
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { nextSrs, SRS_INTERVALS_MIN } from './srs';
 import type { SessionReport } from './schemas';
+import { deriveDifficulties, mistakeIsResolved } from './pedagogy';
 
 export const termKey = (term: string) => term.trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -167,6 +168,24 @@ export async function applySessionReport(userId: string, sessionId: string, repo
   }
 
   await blendProfileIndicators(userId, report.indicators);
+  await refreshMistakeMemory(userId).catch((e) => console.error('[english] mistake memory refresh failed', e));
+}
+
+// Mémoire des erreurs décidée par le code : résout les erreurs dont la règle est maîtrisée, recalcule les difficultés récurrentes.
+export async function refreshMistakeMemory(userId: string) {
+  const supabase = getSupabaseAdminClient();
+  const [open, grammar] = await Promise.all([
+    supabase.from('english_mistakes').select('id,rule,category,corrected,occurrences').eq('user_id', userId).eq('resolved', false).limit(200),
+    supabase.from('english_grammar_progress').select('topic,mastery').eq('user_id', userId),
+  ]);
+  const rows = open.data || [];
+  const resolvedIds = rows.filter((m) => mistakeIsResolved(m, grammar.data || [])).map((m) => m.id as string);
+  if (resolvedIds.length) await supabase.from('english_mistakes').update({ resolved: true }).eq('user_id', userId).in('id', resolvedIds);
+
+  const difficulties = deriveDifficulties(rows.filter((m) => !resolvedIds.includes(m.id as string)));
+  if (difficulties.length) {
+    await supabase.from('english_profiles').update({ recurring_difficulties: difficulties, updated_at: new Date().toISOString() }).eq('user_id', userId);
+  }
 }
 
 // Moyenne pondérée (70 % historique / 30 % session) : un seul résultat ne bouleverse pas le profil.
