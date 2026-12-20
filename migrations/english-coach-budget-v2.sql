@@ -101,7 +101,7 @@ declare
   v_target numeric;
   v_alert int;
   v_enforced boolean;
-  v_day_start timestamptz := date_trunc('day', now() at time zone 'utc') at time zone 'utc';
+  v_day_start timestamptz := date_trunc('day', now() at time zone 'Europe/Paris') at time zone 'Europe/Paris';
   v_prog record;
   v_spent_today numeric;
   v_reserved numeric;
@@ -132,9 +132,9 @@ begin
   if v_prog.id is not null then
     select coalesce(sum(cost_estimate), 0) into v_prog_spent
       from public.ai_usage_logs
-      where user_id = p_user and service like 'english:%' and created_at >= (v_prog.start_date::timestamp at time zone 'utc')
+      where user_id = p_user and service like 'english:%' and created_at >= (v_prog.start_date::timestamp at time zone 'Europe/Paris')
         and (cost_kind is null or cost_kind in ('measured', 'estimated'));
-    v_elapsed := greatest(1, (now() at time zone 'utc')::date - v_prog.start_date + 1);
+    v_elapsed := greatest(1, (now() at time zone 'Europe/Paris')::date - v_prog.start_date + 1);
     v_projected := round(v_prog_spent / v_elapsed * v_prog.days, 4);
   end if;
 
@@ -181,8 +181,8 @@ begin
         where id = r.id;
       v_released := v_released + 1;
     else
-      insert into public.ai_usage_logs (user_id, provider, service, tokens_used, cost_estimate, module, feature, model, session_id, cost_kind, operation_key, reservation_id)
-      values (p_user, 'openai', 'english:sweep:' || r.operation_key, 0, r.amount_usd, 'english_coach', r.feature, r.model, r.session_id, 'estimated', r.operation_key || ':sweep', r.id)
+      insert into public.ai_usage_logs (user_id, provider, service, tokens_used, cost_estimate, module, feature, model, session_id, cost_kind, operation_key, reservation_id, created_at)
+      values (p_user, 'openai', 'english:sweep:' || r.operation_key, 0, r.amount_usd, 'english_coach', r.feature, r.model, r.session_id, 'estimated', r.operation_key || ':sweep', r.id, r.created_at)
       on conflict (user_id, operation_key) where operation_key is not null do nothing;
       update public.english_budget_reservations
         set status = 'booked_unverified', settled_usd = r.amount_usd, settled_at = now()
@@ -258,20 +258,20 @@ returns jsonb
 language plpgsql
 set search_path = public, pg_temp
 as $$
-declare v_n int;
+declare r record;
 begin
   perform pg_advisory_xact_lock(hashtextextended('english_budget:' || p_user::text, 0));
-  update public.english_budget_reservations
-    set phase = 'started'
-    where user_id = p_user and operation_key = p_operation_key and status = 'active' and phase = 'reserved';
-  get diagnostics v_n = row_count;
-  return jsonb_build_object('ok', v_n = 1 or exists (
-    select 1 from public.english_budget_reservations where user_id = p_user and operation_key = p_operation_key and status = 'active'));
+  select * into r from public.english_budget_reservations where user_id = p_user and operation_key = p_operation_key for update;
+  if not found then return jsonb_build_object('ok', false, 'granted', false, 'reason', 'unknown_reservation'); end if;
+  if r.status <> 'active' then return jsonb_build_object('ok', false, 'granted', false, 'reason', 'not_active', 'status', r.status); end if;
+  if r.expires_at < now() then return jsonb_build_object('ok', false, 'granted', false, 'reason', 'expired'); end if;
+  -- Usage unique : une seule opération obtient l'autorisation ; tout autre appel (concurrent ou nouvelle tentative) est refusé.
+  if r.phase <> 'reserved' then return jsonb_build_object('ok', false, 'granted', false, 'reason', 'already_started', 'phase', r.phase); end if;
+  update public.english_budget_reservations set phase = 'started' where id = r.id;
+  return jsonb_build_object('ok', true, 'granted', true);
 end;
 $$;
 
--- 9) Libération explicite : uniquement si l'appel n'a certainement pas eu lieu -------------------------------
---  p_provider_rejected = true : OpenAI a répondu par une erreur (aucun jeton délivré). Sinon, seule la phase 'reserved' est libérable.
 create or replace function public.english_release_reservation(p_user uuid, p_operation_key text, p_provider_rejected boolean default false)
 returns jsonb
 language plpgsql
@@ -330,16 +330,21 @@ begin
   end if;
 
   if r.status = 'booked_unverified' then
+    -- Annule l'estimation du balayage (ligne 'estimated' négative) puis enregistre la valeur réelle sous sa vraie nature :
+    -- la répartition mesuré / estimé reste exacte, le total change de la seule différence.
     v_delta := p_actual_usd - coalesce(r.settled_usd, 0);
-    insert into public.ai_usage_logs (user_id, provider, service, tokens_used, cost_estimate, module, feature, model, session_id, cost_kind, operation_key, reservation_id)
-    values (p_user, 'openai', 'english:correction:' || p_operation_key, p_tokens, v_delta, 'english_coach', coalesce(p_feature, r.feature), coalesce(p_model, r.model), r.session_id, p_cost_kind, p_operation_key || ':correction', r.id)
+    insert into public.ai_usage_logs (user_id, provider, service, tokens_used, cost_estimate, module, feature, model, session_id, cost_kind, operation_key, reservation_id, created_at)
+    values (p_user, 'openai', 'english:sweep-reversal:' || p_operation_key, 0, -coalesce(r.settled_usd, 0), 'english_coach', coalesce(p_feature, r.feature), coalesce(p_model, r.model), r.session_id, 'estimated', p_operation_key || ':sweep-reversal', r.id, r.created_at)
+    on conflict (user_id, operation_key) where operation_key is not null do nothing;
+    insert into public.ai_usage_logs (user_id, provider, service, tokens_used, cost_estimate, module, feature, model, session_id, cost_kind, operation_key, reservation_id, created_at)
+    values (p_user, 'openai', 'english:' || coalesce(p_feature, r.feature) || ':' || p_operation_key, p_tokens, p_actual_usd, 'english_coach', coalesce(p_feature, r.feature), coalesce(p_model, r.model), r.session_id, p_cost_kind, p_operation_key || ':settle', r.id, r.created_at)
     on conflict (user_id, operation_key) where operation_key is not null do nothing;
     update public.english_budget_reservations set status = 'settled', settled_usd = p_actual_usd, phase = 'usage_reported', settled_at = now() where id = r.id;
     return jsonb_build_object('ok', true, 'corrected', true, 'delta_usd', v_delta);
   end if;
 
-  insert into public.ai_usage_logs (user_id, provider, service, tokens_used, cost_estimate, module, feature, model, session_id, cost_kind, operation_key, reservation_id)
-  values (p_user, 'openai', 'english:' || coalesce(p_feature, r.feature) || ':' || p_operation_key, p_tokens, p_actual_usd, 'english_coach', coalesce(p_feature, r.feature), coalesce(p_model, r.model), r.session_id, p_cost_kind, p_operation_key || ':settle', r.id)
+  insert into public.ai_usage_logs (user_id, provider, service, tokens_used, cost_estimate, module, feature, model, session_id, cost_kind, operation_key, reservation_id, created_at)
+  values (p_user, 'openai', 'english:' || coalesce(p_feature, r.feature) || ':' || p_operation_key, p_tokens, p_actual_usd, 'english_coach', coalesce(p_feature, r.feature), coalesce(p_model, r.model), r.session_id, p_cost_kind, p_operation_key || ':settle', r.id, r.created_at)
   on conflict (user_id, operation_key) where operation_key is not null do nothing;
   update public.english_budget_reservations set status = 'settled', settled_usd = p_actual_usd, phase = 'usage_reported', settled_at = now() where id = r.id;
   return jsonb_build_object('ok', true, 'reserved_usd', r.amount_usd, 'actual_usd', p_actual_usd, 'overshoot_usd', greatest(p_actual_usd - r.amount_usd, 0));
