@@ -114,6 +114,7 @@ export default function CoachSession(props: Props) {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const recStartRef = useRef(0);
   const pcRef = useRef<RTCPeerConnection | null>(null);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
   const dcRef = useRef<RTCDataChannel | null>(null);
   const usagesRef = useRef<Record<string, unknown>[]>([]);
   const wrapUpRef = useRef(false);
@@ -251,6 +252,7 @@ export default function CoachSession(props: Props) {
       startedRef.current = false;
       pcRef.current?.close();
       pcRef.current = null;
+      releaseAudioElement();
       streamRef.current?.getTracks().forEach((t) => t.stop());
       if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
       recStreamRef.current?.getTracks().forEach((t) => t.stop());
@@ -336,7 +338,9 @@ export default function CoachSession(props: Props) {
       if (stale()) return;
       const pc = new RTCPeerConnection();
       pcRef.current = pc;
+      releaseAudioElement();
       const audioEl = new Audio();
+      audioElRef.current = audioEl;
       audioEl.autoplay = true;
       audioEl.setAttribute('playsinline', '');
       pc.ontrack = (e) => {
@@ -347,6 +351,7 @@ export default function CoachSession(props: Props) {
       if (stale()) {
         stream.getTracks().forEach((t) => t.stop());
         pc.close();
+        if (pcRef.current === pc) pcRef.current = null;
         return;
       }
       streamRef.current = stream;
@@ -430,6 +435,11 @@ export default function CoachSession(props: Props) {
     } catch (e) {
       if (stale()) return;
       diag('error', `démarrage temps réel échoué : ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`);
+      pcRef.current?.close();
+      pcRef.current = null;
+      releaseAudioElement();
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
       dispatch({ type: 'connection_lost', now: Date.now(), reason: 'démarrage refusé' });
       // Échec après l'émission du jeton : on libère la réservation budgétaire (aucune connexion, aucune consommation).
       if (tokenIssued && !rtStartRef.current) void eapi('session', { body: { action: 'realtime-usage', sessionId: s.id, durationSec: 0, usages: [] } }).catch(() => undefined);
@@ -546,6 +556,20 @@ export default function CoachSession(props: Props) {
     sendRt({ type: 'output_audio_buffer.clear' });
   }
 
+  // Un élément audio resté attaché à un flux mort peut garder la session audio iOS et dégrader les conversations suivantes.
+  function releaseAudioElement() {
+    const el = audioElRef.current;
+    audioElRef.current = null;
+    if (!el) return;
+    try {
+      el.pause();
+      el.srcObject = null;
+      el.removeAttribute('src');
+    } catch {
+      /* déjà libéré */
+    }
+  }
+
   function closeRealtime() {
     const pc = pcRef.current;
     if (!pc) return;
@@ -563,6 +587,7 @@ export default function CoachSession(props: Props) {
     pc.getSenders().forEach((sender) => sender.track?.stop());
     pc.close();
     pcRef.current = null;
+    releaseAudioElement();
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
     setRealtimeLive(false);

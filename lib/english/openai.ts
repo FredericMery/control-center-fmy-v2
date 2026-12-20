@@ -72,11 +72,11 @@ async function assertNotFlooded(userId: string) {
 }
 
 // `reserveUsd` : budget restant minimal exigé (ex. avant une session vocale).
-// `essential` : opérations peu coûteuses indispensables (bilan de session) autorisées jusqu'à 3x le budget, pour ne jamais perdre une session.
+// `essential` est conservé pour compatibilité mais ne permet plus de dépasser le plafond quotidien.
 export async function assertBudget(userId: string, opts: { reserveUsd?: number; essential?: boolean } = {}): Promise<void> {
   await assertNotFlooded(userId);
   const [spent, budget] = await Promise.all([getTodaySpendUsd(userId), getBudgetUsd(userId)]);
-  const limit = opts.essential ? Math.max(budget * 3, budget + 1) : budget;
+  const limit = budget; // aucun dépassement du plafond, même en mode de repli
   if (spent + (opts.reserveUsd || 0) > limit || spent >= limit) {
     throw new EnglishApiError(
       `Budget quotidien atteint (${spent.toFixed(2)} / ${budget.toFixed(2)} USD). Ajustez-le dans les paramètres.`,

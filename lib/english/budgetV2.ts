@@ -121,8 +121,7 @@ export async function paid<T>(userId: string, o: PaidOptions, run: () => Promise
     const res = await reserve(userId, { key, feature: o.feature, model: o.model, amount: Math.max(o.estimateUsd, MIN_PAID_RESERVE_USD), sessionId: o.sessionId, ttlMin: 3 });
     if (res === null) return viaLegacy();
     if (!res.ok) {
-      // Un bilan ne doit jamais être perdu : repli sur l'ancien mode « essentiel » (jusqu'à 3x le budget) si seul le budget quotidien bloque.
-      if (o.essential && res.reason === 'daily_budget') return viaLegacy();
+      // Pas de repli sur l'ancien mode « essentiel » (3x le budget) : il contournerait les plafonds. Le bilan est couvert par l'enveloppe de clôture.
       throw budgetError(res);
     }
   }
