@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { eapi, EnglishClientError, formatDuration, useSpeech } from './client';
 import SessionReportView, { type ReportData } from './SessionReportView';
+import { audioExtension, classifyCapture, describeSttError, pickRecorderMime } from '@/lib/english/audioFormat';
 import { formatReport, initialModel, pushDiag, reduce, sanitizeEvent, STATE_LABELS, type ConvEffect, type ConvEvent, type ConvModel, type DiagEntry } from '@/lib/english/conversationMachine';
 
 type Correction = {
@@ -48,7 +49,7 @@ type Props = StartParams & {
   autoRealtime?: boolean;
 };
 
-const REALTIME_KINDS = ['conversation', 'scenario', 'daily_summary'];
+const REALTIME_KINDS = ['conversation', 'scenario', 'daily_summary', 'assessment'];
 const TEXT_ONLY_KINDS = ['writing'];
 
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
@@ -235,7 +236,7 @@ export default function CoachSession(props: Props) {
         }
         const previous = s.transcript || [];
         setMessages(previous);
-        const rtAllowed = wantsRealtime && !TEXT_ONLY_KINDS.includes(s.kind) && s.kind !== 'assessment';
+        const rtAllowed = wantsRealtime && !TEXT_ONLY_KINDS.includes(s.kind);
         setRealtime(rtAllowed);
         if (rtAllowed) {
           await startRealtime(s);
@@ -277,40 +278,74 @@ export default function CoachSession(props: Props) {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
       recStreamRef.current = stream;
-      const mime = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4';
-      const rec = new MediaRecorder(stream, { mimeType: mime });
+      const wanted = pickRecorderMime((m) => MediaRecorder.isTypeSupported(m));
+      const rec = wanted ? new MediaRecorder(stream, { mimeType: wanted }) : new MediaRecorder(stream);
+      const mime = rec.mimeType || wanted || 'audio/mp4';
       const chunks: Blob[] = [];
+      // Niveau sonore maximal mesuré pendant la prise de parole : distingue silence réel et panne technique.
+      let peak: number | null = null;
+      let level: ReturnType<typeof setInterval> | undefined;
+      try {
+        const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        const ctx = new Ctx();
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 512;
+        ctx.createMediaStreamSource(stream).connect(analyser);
+        const data = new Uint8Array(analyser.fftSize);
+        peak = 0;
+        level = setInterval(() => {
+          analyser.getByteTimeDomainData(data);
+          let max = 0;
+          for (const v of data) max = Math.max(max, Math.abs(v - 128) / 128);
+          peak = Math.max(peak ?? 0, max);
+        }, 100);
+        rec.addEventListener('stop', () => {
+          if (level) clearInterval(level);
+          void ctx.close().catch(() => undefined);
+        });
+      } catch {
+        peak = null;
+      }
       rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      rec.onerror = () => diag('error', 'MediaRecorder : erreur pendant l\'enregistrement');
       rec.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
-        speakingSecRef.current += (Date.now() - recStartRef.current) / 1000;
+        const durationMs = Date.now() - recStartRef.current;
+        speakingSecRef.current += durationMs / 1000;
         const blob = new Blob(chunks, { type: mime });
-        if (blob.size < 1500) {
+        diag('state', `enregistrement : ${mime}, ${blob.size} octets, ${durationMs} ms, niveau max ${peak === null ? 'n/d' : peak.toFixed(3)}`);
+        const verdict = classifyCapture({ bytes: blob.size, durationMs, peakLevel: peak });
+        if (verdict !== 'ok') {
           setPhase('idle');
-          setError("Je n'ai rien entendu. Réessayez en parlant plus près du micro.");
+          setError(
+            verdict === 'silence'
+              ? "Je n'ai rien entendu. Réessayez en parlant plus près du micro."
+              : "Erreur technique : l'enregistrement du micro est vide (ce n'est pas un problème de voix). Réessayez, ou répondez par écrit."
+          );
           return;
         }
         setPhase('thinking');
         try {
           const form = new FormData();
-          form.append('audio', new File([blob], mime === 'audio/webm' ? 'speech.webm' : 'speech.mp4', { type: mime }));
+          form.append('audio', new File([blob], `speech.${audioExtension(mime)}`, { type: mime.split(';')[0] }));
           const last = messagesRef.current.filter((m) => m.role === 'assistant').slice(-1)[0];
           if (last) form.append('prompt', last.text.slice(0, 200));
           const { text: heard } = await eapi<{ text: string }>('stt', { form });
           if (!heard) {
             setPhase('idle');
-            setError("Je n'ai pas compris l'audio. Réessayez.");
+            setError("La transcription n'a renvoyé aucun texte. Réessayez en parlant un peu plus longtemps, ou écrivez votre réponse.");
             return;
           }
           await doTurn(heard);
         } catch (e) {
           setPhase('idle');
-          setError(e instanceof Error ? `${e.message} — vous pouvez aussi écrire votre réponse.` : 'Erreur de transcription');
+          const info = describeSttError(e instanceof Error ? e.message : 'inconnue', (e as { status?: number })?.status);
+          setError(info.text);
         }
       };
       recorderRef.current = rec;
       recStartRef.current = Date.now();
-      rec.start();
+      rec.start(1000);
       setPhase('listening');
     } catch (e) {
       setPhase('idle');

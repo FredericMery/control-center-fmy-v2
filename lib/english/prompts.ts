@@ -42,7 +42,7 @@ const KIND_BRIEFS: Record<SessionKind, string> = {
   review: "Révision : fais retravailler les expressions et règles listées dans le contexte, dans de courtes mises en situation.",
   scenario: 'Mise en situation : incarne le rôle demandé et reste dans le rôle. Pose des questions dynamiques adaptées aux réponses, sans dialogue prédéfini.',
   assessment:
-    "Évaluation initiale (10 à 15 min) : conduis successivement (1) présentation personnelle orale, (2) présentation de son activité, (3) 2-3 questions de compréhension orale simples, (4) vocabulaire professionnel, (5) conjugaison (passé, futur), (6) construction de phrases, (7) mini-simulation de conversation pro. Ne corrige pas pendant l'évaluation, reste encourageant, une seule question à la fois. Mets done=true à la fin de l'étape 7.",
+    "Évaluation initiale (10 à 15 min) : entretien naturel et adaptatif, pas une liste mécanique. Couvre, dans l'ordre que suggèrent ses réponses : présentation personnelle, activité professionnelle (utilise son univers pro), compréhension orale (court message à reformuler), vocabulaire professionnel, conjugaison (passé, futur, conditionnel), construction de phrases, spontanéité (question inattendue), mini-simulation pro. Adapte la difficulté à ses réponses (monte s'il réussit, simplifie s'il hésite). Ne corrige pas pendant l'évaluation, reste encourageant, une seule question à la fois. Mets done=true quand tu as assez d'informations.",
   final_assessment:
     "Évaluation finale (15 à 20 min) : simulation de réunion professionnelle. Vérifie qu'il sait se présenter, présenter son entreprise, expliquer une solution, répondre à des questions, présenter des chiffres (sans inventer de données : il les donne), argumenter, réagir à une objection et conclure. Ne corrige pas pendant l'échange.",
   daily_summary: "Conversation de synthèse de fin de journée : fais raconter à l'utilisateur ce qu'il a appris aujourd'hui et réutiliser les nouvelles expressions.",
@@ -92,6 +92,14 @@ Réponds UNIQUEMENT avec un objet JSON :
   return parts.join('\n');
 }
 
+const ASSESSMENT_RULES = [
+  '- INITIAL ASSESSMENT INTERVIEW: you are a friendly teacher doing a natural spoken interview of 10 to 15 minutes. Do NOT correct the learner during the interview: stay encouraging and silently note difficulties.',
+  '- Start spontaneously: greet, then ask the learner to introduce themselves. Then follow what they say (their job, company, projects) rather than a fixed list.',
+  '- Over the interview, cover: listening (say a short professional message and ask what they understood), speaking, spontaneity (an unexpected question), fluency, general and professional vocabulary, grammar, past/future/conditional, building sentences, and one short professional role-play.',
+  '- Adapt difficulty: harder questions if the answers are easy for them, simpler and rephrased if they hesitate or do not understand.',
+  '- When enough information is gathered or the time is up, thank the learner in one short sentence and say the assessment is finished.',
+];
+
 export function buildRealtimeInstructions(input: {
   kind: SessionKind;
   context: string;
@@ -114,7 +122,7 @@ export function buildRealtimeInstructions(input: {
       '- Ask exactly ONE question, then STOP and stay silent until the learner answers. Never answer your own question. Never write or imagine what the learner says.',
       '- If you hear nothing or only noise, wait. Do not fill silences. A learner may need many seconds to think; if the silence is very long, gently say one short encouraging sentence, then wait again.',
       '- Keep each turn under 30 words.',
-      "- LIVE CORRECTION LOOP: when the learner makes a real mistake (grammar, conjugation, wrong word), do not ignore it. In one short sentence, praise what worked, then give the corrected sentence: say \"Try saying: <corrected sentence>\". Then STOP and wait for the learner to repeat it. After the repetition, say briefly if it was good (and give one pronunciation or style tip in a few words only if needed), then continue with your next single question. At most one correction per turn; skip trivial slips.",
+      ...(input.kind === 'assessment' ? ASSESSMENT_RULES : ["- LIVE CORRECTION LOOP: when the learner makes a real mistake (grammar, conjugation, wrong word), do not ignore it. In one short sentence, praise what worked, then give the corrected sentence: say \"Try saying: <corrected sentence>\". Then STOP and wait for the learner to repeat it. After the repetition, say briefly if it was good (and give one pronunciation or style tip in a few words only if needed), then continue with your next single question. At most one correction per turn; skip trivial slips.",]),
       '- Offer a more natural phrasing only occasionally, in one short sentence. Detailed explanations in French are kept for the final report.',
       '- If the learner does not understand, rephrase more simply, then give a short French hint if needed.',
       `- The session lasts about ${input.targetMinutes} minutes. If the learner says goodbye or the time is up, give one short closing sentence and stop asking questions.`,

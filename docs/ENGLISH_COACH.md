@@ -105,3 +105,12 @@ Page `/dashboard/english/budget` : indicateurs, coûts unitaires pondérés, his
 - Écriture : uniquement les jours **à venir** (`english_daily_plans.focus` + `adapted_notes`). La trame d'origine est gardée dans `focus.base`, donc l'adaptation n'est jamais cumulative. Jours passés et acquis intacts. Journal des 20 dernières adaptations dans `english_programs.plan.adaptations`.
 - Déclenchement : à la génération du bilan du jour, au passage du cron « bilan » (le cron reste désactivé) et via le bouton gratuit « Recalculer » de la page Programme.
 - Le coach vocal reçoit les priorités, la difficulté et les consignes orales via `context.ts` (moteur vocal inchangé).
+
+## Évaluation initiale (Realtime + diagnostic micro)
+
+- Cause du « Je n'ai rien entendu » : l'évaluation était exclue du moteur Realtime et utilisait l'enregistrement par tour. Le format était deviné (`audio/webm` annoncé comme supporté), l'enregistrement n'avait pas de timeslice, et toute petite taille de fichier (y compris une panne technique) affichait « rien entendu ».
+- Correctif : `lib/english/audioFormat.ts` (MP4 privilégié sur Safari, extension réelle, `start(1000)`, niveau sonore mesuré). Silence réel, panne technique, budget et erreur de transcription ont chacun un message distinct.
+- L'évaluation utilise désormais le moteur Realtime Mini existant (mains libres), avec consignes d'entretien adaptatif (`ASSESSMENT_RULES` dans `prompts.ts`). Saisie écrite en secours conservée.
+- Avant démarrage : `/api/english/assessment-plan` (lecture seule) affiche budget disponible, coût estimé et réservation pour 14 min ou 8 min ; budget insuffisant → version courte ou report. Aucun plafond modifié.
+- Bilan, CECRL (estimation pédagogique), création du programme 15 jours et profil : inchangés (`finishSession` / `persistAssessment`).
+- Limites : pas de test sur appareil ni payant effectué ; les compétences non observées dépendent du prompt de bilan (« reste conservateur »).
