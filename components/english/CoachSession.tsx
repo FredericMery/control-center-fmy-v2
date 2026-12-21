@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { eapi, EnglishClientError, formatDuration, useSpeech } from './client';
+import VocabHelpPanel from './VocabHelpPanel';
+import type { HelpItem } from '@/lib/english/vocabHelp';
 import SessionReportView, { type ReportData } from './SessionReportView';
 import { audioExtension, classifyCapture, describeSttError, pickRecorderMime } from '@/lib/english/audioFormat';
 import { formatReport, initialModel, pushDiag, reduce, sanitizeEvent, STATE_LABELS, type ConvEffect, type ConvEvent, type ConvModel, type DiagEntry } from '@/lib/english/conversationMachine';
@@ -140,6 +142,12 @@ export default function CoachSession(props: Props) {
   const recStreamRef = useRef<MediaStream | null>(null);
   const appendQueueRef = useRef<Promise<unknown>>(Promise.resolve());
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const proposedRef = useRef<Map<string, string>>(new Map());
+  const helpShownRef = useRef(false);
+  const onProposed = useCallback((items: HelpItem[]) => items.forEach((i) => proposedRef.current.set(i.term, i.translation)), []);
+  const onHelpVisible = useCallback((v: boolean) => {
+    if (v) helpShownRef.current = true;
+  }, []);
 
   const kind = session?.kind || props.kind || 'conversation';
   const textOnly = TEXT_ONLY_KINDS.includes(kind);
@@ -762,6 +770,7 @@ export default function CoachSession(props: Props) {
           durationSec: Math.round((Date.now() - t0Ref.current) / 1000),
           speakingSec: Math.round(speakingSecRef.current),
           abandon,
+          vocabHelp: { shown: helpShownRef.current, proposed: [...proposedRef.current].map(([term, translation]) => ({ term, translation })) },
         },
       });
       setReport(res.report);
@@ -834,6 +843,15 @@ export default function CoachSession(props: Props) {
         </button>
       </div>
 
+      {!textOnly && kind !== 'listening' && kind !== 'pronunciation' && (
+        <VocabHelpPanel
+          question={([...messages].reverse().find((m) => m.role === 'assistant' && m.text.includes('?')) ?? null)?.text ?? null}
+          canPlay={!realtime || conv.state === 'waiting_user'}
+          speak={(t) => speak(t, {})}
+          onVisibleChange={onHelpVisible}
+          onProposed={onProposed}
+        />
+      )}
       <div ref={scrollRef} className="flex-1 overflow-y-auto space-y-3 rounded-2xl border border-white/10 bg-white/5 p-3">
         {!showTranscript && messages.length > 0 && (
           <div className="text-center text-sm text-white/40 py-8">Transcription masquée — concentrez-vous sur l&apos;écoute.</div>

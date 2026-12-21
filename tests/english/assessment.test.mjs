@@ -32,3 +32,16 @@ test('plan évaluation : durée proposée selon le budget, sans changer les plaf
   assert.equal(planAssessment({ ...base, remainingDaily: 0.05 }).recommended, null);
   assert.equal(planAssessment({ ...base, remainingDaily: 2, remainingProgram: 0.3 }).recommended, 8);
 });
+
+import { buildRealtimeInstructions } from '../../lib/english/prompts.ts';
+
+test('consignes vocales : questions très courtes et boucle de correction, écoute inchangée', () => {
+  const base = { context: 'ctx', targetMinutes: 5 };
+  const conv = buildRealtimeInstructions({ ...base, kind: 'conversation' });
+  assert.match(conv, /75%/);
+  assert.match(conv, /Can you repeat/);
+  assert.match(conv, /6 to 12 words/);
+  const listening = buildRealtimeInstructions({ ...base, kind: 'listening' });
+  assert.doesNotMatch(listening, /75%/);
+  assert.match(listening, /ALWAYS finish your sentences/);
+});

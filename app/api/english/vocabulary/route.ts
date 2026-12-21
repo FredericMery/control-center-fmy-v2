@@ -15,7 +15,8 @@ export async function GET(request: NextRequest) {
     if (params.get('due') === '1') query = query.lte('next_review_at', new Date().toISOString());
     const { data, error } = await query.order('next_review_at', { ascending: true }).limit(500);
     if (error) throw new Error(error.message);
-    return { items: data || [] };
+    const { data: profile } = await getSupabaseAdminClient().from('english_profiles').select('cefr').eq('user_id', userId).maybeSingle();
+    return { items: data || [], cefr: (profile?.cefr as string | undefined) ?? null };
   });
 }
 

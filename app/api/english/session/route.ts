@@ -51,6 +51,7 @@ type Body = {
   abandon?: boolean;
   usages?: RealtimeUsage[];
   snoozeMinutes?: number;
+  vocabHelp?: { shown?: boolean; proposed?: { term?: string; translation?: string }[] };
 };
 
 export async function POST(request: NextRequest) {

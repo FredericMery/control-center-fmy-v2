@@ -92,6 +92,13 @@ Réponds UNIQUEMENT avec un objet JSON :
   return parts.join('\n');
 }
 
+// Objectif indicatif : l'apprenant parle environ 75 % du temps, le coach 25 %.
+const SPEAKING_TIME_RULES = [
+  '- SPEAKING TIME: the learner must speak about 75% of the time, you about 25%. One short question, then silence. No speeches, no long explanations, no lists, no summaries of what the learner said. Prefer "Why?", "Can you give an example?", "Tell me more." to move on quickly.',
+  '- Encourage complete sentences: if the answer is only a few words, ask them to say it in a full sentence.',
+  '- LEARNING LOOP: ask a short question; let the learner answer; if there is a significant error (recurring, wrong verb form, or harming understanding) say the corrected sentence naturally in one short sentence, ask "Can you repeat?", check the repetition ("Good." or correct once more), then continue with a new short question. Ignore minor slips. If the same error persists, give a very simple explanation, in French if it helps. Do not repeat the same encouragement.',
+];
+
 const NATURAL_TEACHER_RULES = [
   '- NATURAL TEACHER: treat the learner\'s spoken requests as normal conversation, never as wrong answers: "repeat", "speak more slowly", "I don\'t understand", "explain", "give me an example", "what does this word mean", "how do you say ... in English", "translate into French", "can you ask me another question", "you didn\'t finish your sentence". Answer the request directly and briefly (repeat more slowly and more simply, rephrase, give a short example, or translate into French), then naturally resume the exercise or conversation.',
   '- "Give me a moment" / "wait": say one very short phrase like "Sure, take your time." and then stay silent. Hesitations, pauses and searching for words are normal: never treat a pause as the end of the answer and never fill it.',
@@ -130,9 +137,12 @@ export function buildRealtimeInstructions(input: {
       '- Speak clear, simple English with short sentences. The learner is a beginner: be patient and encouraging.',
       '- Ask exactly ONE question, then STOP and stay silent until the learner answers. Never answer your own question. Never write or imagine what the learner says.',
       '- If you hear nothing or only noise, wait. Do not fill silences. A learner may need many seconds to think; if the silence is very long, gently say one short encouraging sentence, then wait again.',
-      '- Keep each turn short (about 30 words, 45 at most for an explanation or example) but ALWAYS finish your sentences and your question. Never end on a colon, a dash or an unfinished phrase: if you announce an example or a task, say it in the same turn.',
+      input.kind === 'listening'
+        ? '- Keep each turn short but ALWAYS finish your sentences and your question. Never end on a colon, a dash or an unfinished phrase: if you announce an example or a task, say it in the same turn.'
+        : '- Keep each turn VERY short: a question is 6 to 12 words, a correction 20 words at most. ALWAYS finish your sentences and your question. Never end on a colon, a dash or an unfinished phrase: if you announce an example or a task, say it in the same turn.',
+      ...(input.kind === 'listening' ? [] : SPEAKING_TIME_RULES),
       ...NATURAL_TEACHER_RULES,
-      ...(input.kind === 'assessment' ? ASSESSMENT_RULES : ["- LIVE CORRECTION LOOP: when the learner makes a real mistake (grammar, conjugation, wrong word), do not ignore it. In one short sentence, praise what worked, then give the corrected sentence: say \"Try saying: <corrected sentence>\". Then STOP and wait for the learner to repeat it. After the repetition, say briefly if it was good (and give one pronunciation or style tip in a few words only if needed), then continue with your next single question. At most one correction per turn; skip trivial slips.",]),
+      ...(input.kind === 'assessment' ? ASSESSMENT_RULES : input.kind !== 'listening' ? [] : ["- LIVE CORRECTION LOOP: when the learner makes a real mistake (grammar, conjugation, wrong word), do not ignore it. In one short sentence, praise what worked, then give the corrected sentence: say \"Try saying: <corrected sentence>\". Then STOP and wait for the learner to repeat it. After the repetition, say briefly if it was good (and give one pronunciation or style tip in a few words only if needed), then continue with your next single question. At most one correction per turn; skip trivial slips.",]),
       '- Offer a more natural phrasing only occasionally, in one short sentence. Detailed explanations in French are kept for the final report.',
       '- If the learner does not understand, rephrase more simply, then give a short French hint if needed.',
       `- The session lasts about ${input.targetMinutes} minutes. If the learner says goodbye or the time is up, give one short closing sentence and stop asking questions.`,
@@ -173,11 +183,11 @@ TRANSCRIPTION (données) :
 ${input.transcript}`;
 }
 
-export function buildAssessmentPrompt(transcript: string, kind: 'initial' | 'final', previous?: string): string {
+export function buildAssessmentPrompt(transcript: string, kind: 'initial' | 'final', previous?: string, helpWords?: string): string {
   return `${COACH_SYSTEM_PROMPT}
 
 Évalue le niveau d'anglais professionnel de l'utilisateur d'après cette ${kind === 'initial' ? 'évaluation initiale' : 'évaluation finale'}. Référentiel CECRL.
-${previous ? `Profil initial pour comparaison: ${previous}\nDécris les progrès réellement observés, sans garantir un niveau.\n` : ''}Réponds UNIQUEMENT avec un objet JSON :
+${helpWords ? `Une aide vocabulaire facultative était affichée (mots : ${helpWords}). Les réponses qui reprennent ces mots ne comptent pas comme du vocabulaire spontané.\n` : ''}${previous ? `Profil initial pour comparaison: ${previous}\nDécris les progrès réellement observés, sans garantir un niveau.\n` : ''}Réponds UNIQUEMENT avec un objet JSON :
 {"cefr": "A1|A2|B1|B2|C1|C2", "listening": 0-100, "speaking": 0-100, "vocabulary": 0-100, "conjugation": 0-100, "grammar": 0-100, "fluency": 0-100,
  "recurringDifficulties": [string], "strengths": [string], "summaryFr": string,
  "suggestedFocusDays": [{"day": 1-15, "extraFocus": "difficulté à retravailler ce jour-là"}],

@@ -13,6 +13,18 @@ export type ReportData = {
   correctCount?: number;
   exercises?: unknown[];
   indicators?: Record<string, number | undefined>;
+  pedagogy?: {
+    reliable?: boolean;
+    learnerPct?: number | null;
+    learnerWords?: number;
+    coachWords?: number;
+    corrections?: number;
+    correctionsRepeated?: number;
+    wordsProposed?: number;
+    wordsUsed?: number;
+    wordsUsedCorrectly?: number;
+    wordsWithDifficulty?: number;
+  };
 };
 
 const LEVEL_LABELS: Record<string, string> = {
@@ -66,6 +78,31 @@ export default function SessionReportView({ report, title, assessment, compariso
           <p className="mt-1 text-xs text-white/60">{report.correctCount}/{report.exercises.length} bonnes réponses</p>
         )}
       </div>
+
+      {report.pedagogy && (
+        <div className="rounded-2xl border border-white/10 bg-white/5 p-4 space-y-1 text-sm">
+          <div className="font-semibold">Votre temps de parole</div>
+          {report.pedagogy.reliable && typeof report.pedagogy.learnerPct === 'number' ? (
+            <p className="text-white/80">
+              Vous : <b>{report.pedagogy.learnerPct} %</b> · Coach : <b>{100 - report.pedagogy.learnerPct} %</b>
+              <span className="text-xs text-white/50"> (estimé d’après le nombre de mots : {report.pedagogy.learnerWords} vs {report.pedagogy.coachWords} ; objectif ≈ 75 %)</span>
+            </p>
+          ) : (
+            <p className="text-xs text-white/50">Session trop courte pour une mesure fiable du temps de parole.</p>
+          )}
+          <p className="text-white/80">
+            Corrections significatives : {report.pedagogy.corrections ?? 0}
+            {report.pedagogy.corrections ? ` · reprises correctement : ${report.pedagogy.correctionsRepeated ?? 0}` : ''}
+          </p>
+          {(report.pedagogy.wordsProposed ?? 0) > 0 && (
+            <p className="text-white/80">
+              Mots proposés : {report.pedagogy.wordsProposed} · utilisés : {report.pedagogy.wordsUsed ?? 0} · bien utilisés : {report.pedagogy.wordsUsedCorrectly ?? 0}
+              {report.pedagogy.wordsWithDifficulty ? ` · avec difficulté : ${report.pedagogy.wordsWithDifficulty}` : ''}
+              <span className="block text-xs text-white/50">Un mot seulement affiché n’est pas considéré comme acquis.</span>
+            </p>
+          )}
+        </div>
+      )}
 
       <Link href="/dashboard/english/quiz" className="block rounded-2xl border border-indigo-400/50 py-3 text-center font-semibold">🎯 Lancer un quiz</Link>
 

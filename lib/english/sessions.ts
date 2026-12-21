@@ -5,7 +5,9 @@ import { getScenario } from './curriculum';
 import { buildPedagogicalContext } from './context';
 import { chatJson, EnglishApiError, rateLimit, settleRealtime } from './openai';
 import { releaseCloseEnvelope, settleRealtimeV2 } from './budgetV2';
-import { applySessionReport } from './memory';
+import { applySessionReport, reviewVocabulary, upsertVocabulary } from './memory';
+import { classifyVocabUsage } from './vocabHelp';
+import { computePedagogy } from './pedagogyMetrics';
 import { createProgram, currentDayNumber, getActiveProgram } from './program';
 import { buildAssessmentPrompt, buildReportPrompt, buildTurnSystemPrompt } from './prompts';
 import {
@@ -247,10 +249,19 @@ function transcriptToText(messages: StoredMessage[]): string {
 const emptyReport = (kind: string, objective: string): SessionReport =>
   SessionReportSchema.parse({ sessionType: kind, objective, summaryFr: 'Session trop courte pour produire un bilan.' });
 
+export type VocabHelpInput = { shown?: boolean; proposed?: { term?: string; translation?: string }[] };
+
+function cleanProposed(input?: VocabHelpInput) {
+  return (input?.proposed || [])
+    .map((p) => ({ term: String(p?.term || '').trim().slice(0, 80), translation: String(p?.translation || '').trim().slice(0, 120) }))
+    .filter((p) => p.term)
+    .slice(0, 60);
+}
+
 export async function endSession(
   userId: string,
   sessionId: string,
-  input: { durationSec?: number; speakingSec?: number; abandon?: boolean }
+  input: { durationSec?: number; speakingSec?: number; abandon?: boolean; vocabHelp?: VocabHelpInput }
 ): Promise<{ report: SessionReport; assessment?: AssessmentResult | null; comparison?: unknown }> {
   const supabase = getSupabaseAdminClient();
   const session = await loadSession(userId, sessionId);
@@ -279,7 +290,7 @@ export async function endSession(
 async function finishSession(
   userId: string,
   session0: SessionRow,
-  input: { durationSec?: number; speakingSec?: number; abandon?: boolean }
+  input: { durationSec?: number; speakingSec?: number; abandon?: boolean; vocabHelp?: VocabHelpInput }
 ): Promise<{ report: SessionReport; assessment?: AssessmentResult | null; comparison?: unknown }> {
   const supabase = getSupabaseAdminClient();
   const sessionId = session0.id;
@@ -306,7 +317,7 @@ async function finishSession(
       assessment = await chatJson(userId, {
         service: `assessment:${sessionId}`,
         messages: [
-          { role: 'system', content: buildAssessmentPrompt(text, session.kind === 'assessment' ? 'initial' : 'final', initial ? JSON.stringify(initial) : undefined) },
+          { role: 'system', content: buildAssessmentPrompt(text, session.kind === 'assessment' ? 'initial' : 'final', initial ? JSON.stringify(initial) : undefined, input.vocabHelp?.shown ? cleanProposed(input.vocabHelp).map((p) => p.term).join(', ') || 'oui' : undefined) },
         ],
         schema: AssessmentResultSchema,
         essential: true,
@@ -341,9 +352,29 @@ async function finishSession(
     }
   }
 
+  // Mesures pédagogiques et usage du vocabulaire proposé : calcul local, sans IA.
+  let usage: ReturnType<typeof classifyVocabUsage> = [];
+  if (userMessages.length > 0 && !input.abandon) {
+    const proposed = cleanProposed(input.vocabHelp);
+    usage = classifyVocabUsage(proposed, userMessages.map((m) => m.text), report.mistakes || []);
+    report = {
+      ...report,
+      pedagogy: {
+        ...computePedagogy({ transcript: session.transcript, mistakes: report.mistakes || [], usage, helpShown: Boolean(input.vocabHelp?.shown) }),
+        vocab: usage.map((u) => ({ term: u.term, translation: u.translation, used: u.used, correct: u.correct, difficulty: u.difficulty })),
+      },
+    };
+  }
+
   // Persistance : la validation zod a déjà eu lieu ; on applique la mémoire pédagogique.
   if (userMessages.length > 0 && !input.abandon) {
     await applySessionReport(userId, sessionId, report);
+    // Un mot seulement affiché n'est pas acquis : seuls les mots réellement utilisés alimentent la mémoire existante (révisions, flashcards, quiz).
+    const touched = usage.filter((u) => u.used);
+    if (touched.length) {
+      await upsertVocabulary(userId, touched.map((u) => ({ term: u.term, translation: u.translation })), 'exercise');
+      for (const u of touched) await reviewVocabulary(userId, u.term, u.correct);
+    }
     if (assessment) comparison = await persistAssessment(userId, sessionId, session.kind, assessment, settings);
   }
 

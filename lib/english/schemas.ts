@@ -62,6 +62,8 @@ export const SessionReportSchema = z.object({
     .default({}),
   recommendations: list(str(300), 8),
   summaryFr: str(900).default(''),
+  // Renseigné par le code (jamais par l'IA) : mesures pédagogiques et usage des mots proposés.
+  pedagogy: z.any().optional(),
 });
 export type SessionReport = z.infer<typeof SessionReportSchema>;
 

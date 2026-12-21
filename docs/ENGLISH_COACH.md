@@ -124,3 +124,13 @@ Page `/dashboard/english/budget` : indicateurs, coûts unitaires pondérés, his
 - **Diagnostic** : le journal indique réponse complète / incomplète (motif), annulée, en échec, lecture audio terminée ou interrompue.
 - **Audit des modules** : conversations, mises en situation, compréhension orale, synthèse du jour et évaluation = Realtime (WebRTC, fin gérée par la machine à états). Quiz, flashcards, vocabulaire, corrections, boutons 🔁 / Traduction / Explique-moi = TTS HTTP (`useSpeech`) : l'audio complet est généré puis lu jusqu'à `onended`, avec cache et repli navigateur ; pas de risque de coupure de phrase, non migré vers Realtime (plus économique). Enregistrements (quiz, flashcards, STT) : extension dérivée du vrai format (iPhone = MP4).
 - **À valider sur iPhone** (non automatisable) : phrases complètes, demandes orales, hésitations, trois conversations successives, évaluation complète.
+
+## Pédagogie orale : faire parler l'apprenant
+
+Évolution uniquement pédagogique + interface ; moteur vocal, micro, Realtime et lecture audio inchangés.
+
+- **Temps de parole** : consignes (`SPEAKING_TIME_RULES`, prompts.ts) : questions de 6 à 12 mots, cible indicative 75 % apprenant / 25 % coach, boucle « question → réponse → correction courte → répétition → vérification → suite ». Erreurs mineures ignorées. Exercices de compréhension orale inchangés.
+- **« Vocabulaire pour t'aider »** (`VocabHelpPanel`, `vocabHelp.ts`) : 3 à 6 mots selon le niveau (moins avec la progression), choisis localement (lexique professionnel par thème + mots en difficulté de l'apprenant, mots maîtrisés exclus). Aucun appel IA, aucune latence. Masquable (mémorisé). Écoute 🔊 via la lecture existante (`useSpeech`), active uniquement quand c'est à l'apprenant de parler.
+- **Mémoire** : proposés ≠ utilisés ≠ bien utilisés ≠ utilisés avec difficulté (`classifyVocabUsage`). À la fin de session, seuls les mots réellement utilisés passent par `upsertVocabulary` / `reviewVocabulary` (répétition espacée existante → flashcards et quiz). Un mot simplement affiché n'est pas acquis. Aucune nouvelle table : les mesures sont stockées dans `report.pedagogy` (jsonb).
+- **Évaluation initiale** : l'aide est facultative ; le bilan IA est informé qu'elle était affichée et ses mots ne comptent pas comme vocabulaire spontané.
+- **Bilan** : temps de parole estimé d'après le nombre de mots (pas la durée audio), corrections significatives et reprises correctes, mots pratiqués ; « mesure non fiable » si la session est trop courte.
