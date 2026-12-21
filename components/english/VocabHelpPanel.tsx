@@ -50,34 +50,29 @@ export default function VocabHelpPanel({ question, canPlay, speak, onVisibleChan
 
   if (!question) return null;
 
-  // Masqué : une seule petite ligne pour réafficher.
-  if (!visible) {
-    return (
-      <button onClick={toggle} className="mb-2 flex w-full items-center justify-between rounded-lg bg-white/5 px-3 py-1 text-[11px] text-white/60">
-        <span>Vocabulaire pour t’aider</span>
-        <span className="text-white/80">Afficher ▾</span>
-      </button>
-    );
-  }
+  // Une seule ligne fine : bouton 📖 pour masquer/afficher + mots défilables.
   return (
-    <div className="mb-2 rounded-xl border border-white/10 bg-white/5 px-2 py-1.5">
-      <div className="flex items-center justify-between px-1">
-        <div className="text-[11px] font-semibold text-white/70">Vocabulaire pour t’aider</div>
-        <button onClick={toggle} className="rounded-md px-1.5 py-0.5 text-[11px] text-white/70">Masquer ▴</button>
-      </div>
-      {items.length > 0 && (
-        <ul className="mt-1 flex flex-nowrap gap-2 overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch] [scrollbar-width:none]">
+    <div className="mb-1.5 flex items-center gap-1.5">
+      <button
+        onClick={toggle}
+        aria-label={visible ? 'Masquer le vocabulaire' : 'Afficher le vocabulaire'}
+        className="shrink-0 rounded-lg bg-white/10 px-2 py-1 text-xs text-white/80"
+      >
+        📖 {visible ? '✕' : 'Vocabulaire'}
+      </button>
+      {visible && items.length > 0 && (
+        <ul className="flex min-w-0 flex-nowrap gap-1.5 overflow-x-auto [-webkit-overflow-scrolling:touch] [scrollbar-width:none]">
           {items.map((it) => (
-            <li key={it.term} className="flex shrink-0 items-center gap-1.5 rounded-lg bg-white/10 py-1 pl-2 pr-1">
-              <span className="leading-tight">
-                <span className="block whitespace-nowrap text-sm font-semibold">{it.term}</span>
-                <span className={`block whitespace-nowrap text-[11px] ${it.origin === 'consolidate' ? 'text-amber-300' : 'text-white/60'}`}>{it.translation || '—'}</span>
+            <li key={it.term} className="flex shrink-0 items-center gap-1 rounded-lg bg-white/10 py-0.5 pl-2 pr-0.5">
+              <span className="whitespace-nowrap text-xs leading-tight">
+                <span className="font-semibold">{it.term}</span>
+                <span className={`ml-1 ${it.origin === 'consolidate' ? 'text-amber-300' : 'text-white/60'}`}>{it.translation || ''}</span>
               </span>
               <button
                 disabled={!canPlay}
                 onClick={() => void speak(it.term)}
                 aria-label={`Écouter ${it.term}`}
-                className="h-7 w-7 shrink-0 rounded-md bg-white/10 text-xs disabled:opacity-30"
+                className="h-6 w-6 shrink-0 rounded-md text-xs disabled:opacity-30"
               >
                 🔊
               </button>

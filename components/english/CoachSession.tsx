@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { eapi, EnglishClientError, formatDuration, useSpeech } from './client';
-import ModeBadge from './ModeBadge';
 import { guidedAction, isNaturalKind, naturalStatus, type GuidedPhase } from '@/lib/english/interactionMode';
 import VocabHelpPanel from './VocabHelpPanel';
 import type { HelpItem } from '@/lib/english/vocabHelp';
@@ -832,15 +831,13 @@ export default function CoachSession(props: Props) {
     : phase === 'listening' ? "Je t'écoute…" : phase === 'thinking' ? 'Réflexion…' : phase === 'speaking' ? 'Le coach parle…' : 'À toi de parler';
 
   return (
-    <div className="flex flex-col h-[calc(100dvh-11rem)] min-h-[480px]">
-      <div className="flex items-center justify-between gap-2 pb-3">
+    <div className="flex flex-col h-[calc(100dvh-11rem)] min-h-[560px]">
+      <div className="flex items-center justify-between gap-2 pb-2">
         <div className="min-w-0">
           <div className="text-sm font-semibold truncate">{session?.title || 'Chargement…'}</div>
           <div className="text-xs text-white/50">
-            {formatDuration(elapsed)} · temps restant {formatDuration(remaining)}
-            {realtime && realtimeLive ? ' · temps réel' : ''}
+            {formatDuration(elapsed)} écoulé{realtime && realtimeLive ? ' · temps réel' : ''}
           </div>
-          <ModeBadge mode={effectiveMode} className="mt-1" />
         </div>
         <div className={`shrink-0 font-mono text-lg font-semibold tabular-nums ${remaining <= 30 ? 'text-rose-300' : 'text-white'}`} aria-label="Temps restant">
           {formatDuration(remaining)}
@@ -851,14 +848,14 @@ export default function CoachSession(props: Props) {
       </div>
 
       {effectiveMode === 'natural' ? (
-        <div className="mb-2 flex items-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-100">
+        <div className="mb-1.5 flex items-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1.5 text-xs text-emerald-100">
           <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${toneClass} ${naturalInfo.tone === 'off' || naturalInfo.tone === 'wait' ? '' : 'animate-pulse'}`} />
           <span className="font-semibold">{naturalInfo.label}</span>
-          <span className="text-emerald-200/80">· Parle naturellement, sans toucher l’écran</span>
+          <span className="min-w-0 truncate text-emerald-200/80">🗣️ Conversation naturelle · Mains libres</span>
         </div>
       ) : (
-        <div className="mb-2 rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-100">
-          <span className="font-semibold">Action : </span>
+        <div className="mb-1.5 rounded-xl border border-sky-400/30 bg-sky-500/10 px-2.5 py-1.5 text-xs text-sky-100">
+          <span className="mr-1 font-semibold">🎯 Exercice guidé ·</span>
           {guidedAction(phase as GuidedPhase, textOnly)}
         </div>
       )}
