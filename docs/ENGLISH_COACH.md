@@ -96,3 +96,12 @@ Page `/dashboard/english/budget` : indicateurs, coûts unitaires pondérés, his
 - Stockage **sans migration** dans `english_exercises` (`kind` = `quiz`, `quiz_settings`, `quiz_notice`). Une table dédiée pourrait venir plus tard (optionnel).
 - Quiz surprise : planifié par `planQuizSlots` (heures pseudo-aléatoires, jours/plages/intervalle), intégré à `notifier.ts` (remplace une sollicitation, jamais pendant une séance ou si une séance est en attente). La notification ne génère rien ; le quiz est créé au clic. **Le cron reste désactivé.**
 - Coût : le coût d'un quiz = lignes `ai_usage_logs` dont `session_id` = id du quiz (+ STT pendant le quiz). Prévision : ≈ 0,002 à 0,01 $ par quiz.
+
+## Adaptation quotidienne du programme
+
+- Code : `lib/english/programAdapt.ts` (décisions pures, testées) et `programAdaptData.ts` (lecture des signaux, écriture). **Aucun appel IA, aucune migration.**
+- Signaux sur 7 jours : résultats des quiz (par catégorie, dont compréhension et oral), temps réel et part de parole, vocabulaire fragile ou en retard, grammaire fragile ou acquise, erreurs récurrentes, échéances (`upcoming_meetings`).
+- Décisions : tendance (renforcement / normal / accélération), difficulté, priorités réparties en rotation sur les jours restants, révision légère des notions déjà acquises, nouveautés dosées, renfort oral. Les révisions espacées (moteur SRS) restent inchangées.
+- Écriture : uniquement les jours **à venir** (`english_daily_plans.focus` + `adapted_notes`). La trame d'origine est gardée dans `focus.base`, donc l'adaptation n'est jamais cumulative. Jours passés et acquis intacts. Journal des 20 dernières adaptations dans `english_programs.plan.adaptations`.
+- Déclenchement : à la génération du bilan du jour, au passage du cron « bilan » (le cron reste désactivé) et via le bouton gratuit « Recalculer » de la page Programme.
+- Le coach vocal reçoit les priorités, la difficulté et les consignes orales via `context.ts` (moteur vocal inchangé).

@@ -1,5 +1,6 @@
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { currentDayNumber, getActiveProgram, getDailyPlan } from './program';
+import { adaptProgram } from './programAdaptData';
 import { buildPedagogicalContext } from './context';
 import { chatJson, getBudgetUsd, getTodaySpendUsd } from './openai';
 import { buildTomorrowFocus, deriveDifficulties } from './pedagogy';
@@ -185,7 +186,15 @@ export async function getDailyReport(userId: string, opts: { refresh?: boolean }
       daysLeft: program.days - today,
     });
   }
-  if (program && tomorrowFocus) {
+  let adapted = 0;
+  if (program) {
+    // Adaptation quotidienne du programme (code seul, sans IA) ; la consigne de demain n'est écrite directement qu'en secours.
+    adapted = await adaptProgram(userId, program, settings, now).then((r) => r.changed).catch((e) => {
+      console.error('[english] program adaptation failed', e instanceof Error ? e.message : e);
+      return 0;
+    });
+  }
+  if (program && tomorrowFocus && adapted === 0) {
     const tomorrow = today + 1;
     if (tomorrow <= program.days) {
       await supabase

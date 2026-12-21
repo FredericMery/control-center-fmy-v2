@@ -12,6 +12,7 @@ import { suggestNextExercise } from './selectorData';
 import { currentDayNumber, getActiveProgram, getDailyPlan, type ProgramRow } from './program';
 import { blockedReason, computeDueSlot, getLocalTime, toMinutes } from './scheduler';
 import type { EnglishSettings } from './settings';
+import { adaptProgram } from './programAdaptData';
 import { dueQuizSlot, mulberry32, hashString, normalizeQuizPrefs, planQuizSlots, quizNoticeCopy } from './quizEngine';
 import { createNotice, getQuizPrefs, listNotices, noticeContext, snoozedNoticesDue, updateNotice } from './quizData';
 
@@ -223,6 +224,8 @@ export async function runNotificationCron(now = new Date(), opts: CronOptions = 
           summary.planned.push({ userId, type: 'daily_summary', kind: 'daily_summary', title: 'Bilan du jour' });
           continue;
         }
+        // Adaptation quotidienne automatique du programme (code seul, idempotente, sans IA).
+        await adaptProgram(userId, program, settings, now).catch((e) => console.error('[english] program adaptation failed', e instanceof Error ? e.message : e));
         await createAndPush(userId, program, settings, {
           kind: 'daily_summary',
           slotKey: `report-${local.date}`,

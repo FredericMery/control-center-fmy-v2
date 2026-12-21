@@ -79,6 +79,10 @@ export async function buildPedagogicalContext(
       lines.push(`Jour ${dayNumber}/${program.days}: ${plan.theme}. Objectifs: ${plan.objectives.join('; ')}.`);
       if (plan.focus?.grammar) lines.push(`Point de grammaire du jour: ${plan.focus.grammar}.`);
       if (plan.adapted_notes) lines.push(`Ajustement du coach: ${clip(plan.adapted_notes, 300)}.`);
+      const ad = (plan.focus as { adaptation?: { priorities?: string[]; difficulty?: string; oral?: { speaking?: boolean; listening?: boolean } } }).adaptation;
+      if (ad?.priorities?.length) lines.push(`À faire réutiliser naturellement dans la conversation: ${ad.priorities.map((x) => clip(x, 80)).join(' | ')}. Difficulté: ${ad.difficulty || 'standard'}.`);
+      if (ad?.oral?.speaking) lines.push("Laisser l'apprenant produire davantage de phrases spontanées (questions ouvertes, peu d'aide).");
+      if (ad?.oral?.listening) lines.push('Parler un peu plus lentement et vérifier la compréhension par de courtes questions.');
     }
   }
 
