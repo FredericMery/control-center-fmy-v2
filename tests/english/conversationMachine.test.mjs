@@ -93,3 +93,26 @@ test('diagnostic : aucun secret, texte tronqué, journal borné', () => {
   assert.equal(log.length, 500);
   assert.match(formatReport(log, { a: 1 }), /rapport technique/);
 });
+
+test('phrase coupée (max_output_tokens) : une seule reprise après la fin de lecture, jamais de boucle', () => {
+  let { model, effects } = run([at('connected', 0), at('response_created', 10), at('audio_started', 20), at('response_done', 3000, { status: 'incomplete', reason: 'max_output_tokens' })]);
+  assert.equal(model.state, 'coach_speaking', 'la parole n’est pas rendue tant que la lecture continue');
+  assert.ok(!effects.some((e) => e.type === 'finish_truncated_reply'));
+  ({ model, effects } = run([at('connected', 0), at('response_created', 10), at('audio_started', 20), at('response_done', 3000, { status: 'incomplete', reason: 'max_output_tokens' }), at('audio_stopped', 3500)]));
+  assert.equal(model.state, 'analyzing');
+  // La reprise elle-même est coupée : aucune seconde reprise, la parole revient à l'utilisateur.
+  const again = run([at('connected', 0), at('response_created', 10), at('audio_started', 20), at('response_done', 3000, { status: 'incomplete', reason: 'max_output_tokens' }), at('audio_stopped', 3500), at('response_created', 3600), at('audio_started', 3700), at('response_done', 5000, { status: 'incomplete', reason: 'max_output_tokens' }), at('audio_stopped', 5200)]);
+  assert.equal(again.model.state, 'waiting_user');
+});
+
+test('réponse complète : la parole revient après la fin réelle de lecture, pas à la fin de génération', () => {
+  const mid = run([at('connected', 0), at('response_created', 10), at('audio_started', 20), at('response_done', 1000, { status: 'completed' })]);
+  assert.equal(mid.model.state, 'coach_speaking');
+  const end = run([at('connected', 0), at('response_created', 10), at('audio_started', 20), at('response_done', 1000, { status: 'completed' }), at('audio_stopped', 4000)]);
+  assert.equal(end.model.state, 'waiting_user');
+});
+
+test('interruption volontaire : aucune reprise de phrase', () => {
+  const { effects } = run([at('connected', 0), at('response_created', 10), at('audio_started', 20), at('speech_started', 500), at('response_done', 520, { status: 'cancelled' }), at('audio_stopped', 530)]);
+  assert.ok(!effects.some((e) => e.type === 'finish_truncated_reply'));
+});

@@ -405,7 +405,7 @@ export default function CoachSession(props: Props) {
       };
       // Détection de parole, tours de parole et réponses : gérés nativement par OpenAI (semantic_vad). Le client ne fait que suivre l'état.
       dc.onmessage = (event) => {
-        let ev: Record<string, unknown> & { type?: string; transcript?: string; response?: { status?: string; usage?: Record<string, unknown> }; error?: { code?: string } };
+        let ev: Record<string, unknown> & { type?: string; transcript?: string; response?: { status?: string; status_details?: { reason?: string; type?: string }; usage?: Record<string, unknown> }; error?: { code?: string } };
         try {
           ev = JSON.parse(event.data);
         } catch {
@@ -428,13 +428,22 @@ export default function CoachSession(props: Props) {
             break;
           case 'response.done':
             if (ev.response?.usage) usagesRef.current.push(ev.response.usage);
-            dispatch({ type: 'response_done', now, status: ev.response?.status });
+            {
+              const status = ev.response?.status;
+              const reason = ev.response?.status_details?.reason || ev.response?.status_details?.type;
+              if (status === 'incomplete') diag('error', `réponse INCOMPLÈTE (génération interrompue : ${reason || 'motif inconnu'})${reason === 'max_output_tokens' ? ' — limite de génération atteinte' : ''}`);
+              else if (status === 'cancelled') diag('state', `réponse annulée (${reason || 'interruption volontaire ou automatique'})`);
+              else if (status === 'failed') diag('error', `réponse en échec (${reason || 'erreur technique'})`);
+              else diag('state', 'génération terminée intégralement (lecture audio en cours ou terminée)');
+              dispatch({ type: 'response_done', now, status, reason });
+            }
             break;
           case 'output_audio_buffer.started':
             dispatch({ type: 'audio_started', now });
             break;
           case 'output_audio_buffer.stopped':
           case 'output_audio_buffer.cleared':
+            diag('state', ev.type === 'output_audio_buffer.cleared' ? 'lecture audio interrompue (vidage du tampon)' : 'lecture audio terminée');
             dispatch({ type: 'audio_stopped', now });
             break;
           case 'input_audio_buffer.speech_started':
@@ -509,6 +518,11 @@ export default function CoachSession(props: Props) {
   function runEffect(effect: ConvEffect) {
     diag('effect', effect.type);
     if (effect.type === 'send_response_create') sendRt({ type: 'response.create' });
+    else if (effect.type === 'finish_truncated_reply')
+      sendRt({
+        type: 'response.create',
+        response: { instructions: 'Your previous reply was cut off. In ONE short sentence (max 20 words), finish your last thought or repeat your question, then stop and wait for the learner. Do not apologise.' },
+      });
     else if (effect.type === 'commit_audio') {
       sendRt({ type: 'input_audio_buffer.commit' });
       sendRt({ type: 'response.create' });

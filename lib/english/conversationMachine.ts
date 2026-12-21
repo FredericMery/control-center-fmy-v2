@@ -11,12 +11,15 @@ export type ConvModel = {
   lastActivity: number; // dernier événement reçu du serveur
   responseActive: boolean;
   recoveries: number; // relances de réponse déjà tentées pour le tour en cours
+  audioPlaying: boolean; // lecture audio du coach en cours (distincte de la fin de génération)
+  truncated: boolean; // la dernière réponse a été coupée par une limite de génération
+  truncRecoveries: number; // reprises de phrase coupée pour le tour en cours (max 1, jamais en boucle)
 };
 
 export type ConvEvent =
   | { type: 'connected'; now: number }
   | { type: 'response_created'; now: number }
-  | { type: 'response_done'; now: number; status?: string }
+  | { type: 'response_done'; now: number; status?: string; reason?: string }
   | { type: 'audio_started'; now: number }
   | { type: 'audio_stopped'; now: number }
   | { type: 'speech_started'; now: number }
@@ -29,6 +32,7 @@ export type ConvEvent =
 export type ConvEffect =
   | { type: 'send_response_create' }
   | { type: 'commit_audio' }
+  | { type: 'finish_truncated_reply' }
   | { type: 'notify'; message: string };
 
 export const LIMITS = {
@@ -40,7 +44,7 @@ export const LIMITS = {
 } as const;
 
 export function initialModel(now: number): ConvModel {
-  return { state: 'connecting', since: now, lastActivity: now, responseActive: false, recoveries: 0 };
+  return { state: 'connecting', since: now, lastActivity: now, responseActive: false, recoveries: 0, audioPlaying: false, truncated: false, truncRecoveries: 0 };
 }
 
 const enter = (m: ConvModel, state: ConvState, now: number): ConvModel => (m.state === state ? m : { ...m, state, since: now });
@@ -65,18 +69,29 @@ export function reduce(prev: ConvModel, ev: ConvEvent): { model: ConvModel; effe
       m = m.state === 'user_speaking' ? { ...m, responseActive: true } : enter({ ...m, responseActive: true }, 'coach_speaking', ev.now);
       break;
     case 'audio_started':
+      m = { ...m, audioPlaying: true };
       if (m.state !== 'user_speaking') m = enter(m, 'coach_speaking', ev.now);
       break;
     case 'audio_stopped':
-      if (!m.responseActive && m.state === 'coach_speaking') m = enter(m, 'waiting_user', ev.now);
+      m = { ...m, audioPlaying: false };
+      // Phrase coupée involontairement : une seule reprise courte, une fois la lecture réellement terminée.
+      if (m.truncated && !m.responseActive && m.truncRecoveries < 1 && m.state !== 'user_speaking') {
+        m = enter({ ...m, truncated: false, truncRecoveries: m.truncRecoveries + 1 }, 'analyzing', ev.now);
+        effects.push({ type: 'finish_truncated_reply' });
+      } else if (!m.responseActive && m.state === 'coach_speaking') m = enter({ ...m, truncated: false }, 'waiting_user', ev.now);
       break;
     case 'response_done':
-      m = { ...m, responseActive: false };
+      m = { ...m, responseActive: false, truncated: ev.status === 'incomplete' && ev.reason === 'max_output_tokens' };
+      // La parole n'est rendue qu'après la fin effective de la lecture audio (audio_stopped), pas à la fin de génération.
       // Réponse annulée par une interruption : l'utilisateur parle déjà, on ne revient pas en arrière.
-      if (m.state === 'coach_speaking' || m.state === 'analyzing') m = enter({ ...m, recoveries: 0 }, 'waiting_user', ev.now);
+      if ((m.state === 'coach_speaking' || m.state === 'analyzing') && !m.audioPlaying && !m.truncated) m = enter({ ...m, recoveries: 0 }, 'waiting_user', ev.now);
+      else if (m.truncated && !m.audioPlaying && m.truncRecoveries < 1 && m.state !== 'user_speaking') {
+        m = enter({ ...m, truncated: false, truncRecoveries: m.truncRecoveries + 1 }, 'analyzing', ev.now);
+        effects.push({ type: 'finish_truncated_reply' });
+      } else if (m.truncated && !m.audioPlaying) m = enter({ ...m, truncated: false }, 'waiting_user', ev.now);
       break;
     case 'speech_started':
-      m = enter({ ...m, recoveries: 0 }, 'user_speaking', ev.now);
+      m = enter({ ...m, recoveries: 0, truncRecoveries: 0, truncated: false }, 'user_speaking', ev.now);
       break;
     case 'speech_stopped':
       m = enter(m, 'analyzing', ev.now);
@@ -97,7 +112,7 @@ export function reduce(prev: ConvModel, ev: ConvEvent): { model: ConvModel; effe
           effects.push({ type: 'notify', message: "Le coach n'a pas répondu. Parlez à nouveau." });
         }
       } else if (m.state === 'coach_speaking' && ev.now - m.lastActivity > LIMITS.coachSilentMs) {
-        m = enter({ ...m, responseActive: false }, 'waiting_user', ev.now);
+        m = enter({ ...m, responseActive: false, audioPlaying: false, truncated: false }, 'waiting_user', ev.now);
       } else if (m.state === 'user_speaking' && waited > LIMITS.userSpeakingMs) {
         // Bruit continu qui empêche de détecter la fin de parole : on clôt le tour manuellement.
         m = enter(m, 'analyzing', ev.now);

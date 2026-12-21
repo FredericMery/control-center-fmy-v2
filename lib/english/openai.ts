@@ -323,7 +323,8 @@ export async function createRealtimeSecret(userId: string, instructions: string,
             type: 'realtime',
             model,
             instructions,
-            max_output_tokens: 220,
+            // Simple garde-fou : la brièveté est obtenue par les consignes (≤ 30 mots). Un plafond trop bas (220) coupait les phrases en plein milieu.
+            max_output_tokens: 600,
             audio: {
               input: {
                 transcription,
