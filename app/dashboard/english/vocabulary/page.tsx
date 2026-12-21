@@ -147,7 +147,10 @@ function Flashcards({ cards, onDone }: { cards: Item[]; onDone: () => void }) {
         setBusy(true);
         try {
           const form = new FormData();
-          form.append('audio', new Blob(chunks.current, { type: rec.mimeType || 'audio/webm' }), 'audio.webm');
+          // Safari iPhone enregistre en MP4/AAC : le nom de fichier doit correspondre au vrai format.
+          const mime = (rec.mimeType || chunks.current[0]?.type || 'audio/webm').split(';')[0];
+          const ext = mime.includes('mp4') || mime.includes('aac') ? 'm4a' : mime.includes('ogg') ? 'ogg' : mime.includes('wav') ? 'wav' : 'webm';
+          form.append('audio', new Blob(chunks.current, { type: mime }), `audio.${ext}`);
           form.append('prompt', card.term);
           const { text } = await eapi<{ text: string }>('stt', { form });
           await onText(text);
