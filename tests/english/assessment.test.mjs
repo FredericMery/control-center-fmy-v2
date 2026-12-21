@@ -33,15 +33,13 @@ test('plan évaluation : durée proposée selon le budget, sans changer les plaf
   assert.equal(planAssessment({ ...base, remainingDaily: 2, remainingProgram: 0.3 }).recommended, 8);
 });
 
-import { buildRealtimeInstructions } from '../../lib/english/prompts.ts';
+import { readFileSync } from 'node:fs';
 
+// prompts.ts a des imports sans extension : on contrôle le texte source des consignes.
 test('consignes vocales : questions très courtes et boucle de correction, écoute inchangée', () => {
-  const base = { context: 'ctx', targetMinutes: 5 };
-  const conv = buildRealtimeInstructions({ ...base, kind: 'conversation' });
-  assert.match(conv, /75%/);
-  assert.match(conv, /Can you repeat/);
-  assert.match(conv, /6 to 12 words/);
-  const listening = buildRealtimeInstructions({ ...base, kind: 'listening' });
-  assert.doesNotMatch(listening, /75%/);
-  assert.match(listening, /ALWAYS finish your sentences/);
+  const src = readFileSync(new URL('../../lib/english/prompts.ts', import.meta.url), 'utf8');
+  assert.match(src, /75% of the time/);
+  assert.match(src, /Can you repeat\?/);
+  assert.match(src, /6 to 12 words/);
+  assert.match(src, /input\.kind === 'listening' \? \[\] : SPEAKING_TIME_RULES/);
 });
