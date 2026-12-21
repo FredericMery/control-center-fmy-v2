@@ -82,3 +82,17 @@ Le cron respecte horaires, jours, pauses, indisponibilités, fréquence et budge
 ## Mémoire pédagogique (code, sans appel IA)
 - `lib/english/pedagogy.ts` : difficultés récurrentes (≥ 2 occurrences), résolution des erreurs quand la règle est maîtrisée (≥ 80), consigne de la séance suivante si l'IA n'en fournit pas.
 - Révisions espacées : 3, 7, 14, 30, 60 jours (`srs.ts`).
+
+## Centre budgétaire (lot 1)
+
+Page `/dashboard/english/budget` : indicateurs, coûts unitaires pondérés, historique jour par jour avec détail par session, graphiques SVG, qualité des données (réservé ≠ dépensé ≠ facturé) et édition **explicite** des plafonds (confirmation obligatoire, jamais automatique). Lecture seule sur `ai_usage_logs` : aucun appel IA. Code : `lib/english/budgetStats.ts` (pur, testé), `budgetCenter.ts`, `app/api/english/budget`.
+
+## Quiz intelligents (lot 2)
+
+- Page `/dashboard/english/quiz` (hub, 7 modes, reprise, historique, réglages des quiz surprises) et `/quiz/[id]` (une question à la fois, correction immédiate, reformulation, écoute, voix via `/api/english/stt`, bilan /20).
+- Sélection **par le code** (`lib/english/quizEngine.ts`) : 8 difficultés / 6 récents / 4 anciens / 2 maîtrisés, redistribué selon les données, 2 questions max par notion, jamais d'historique inventé (quiz plus court ou refus si < 3 questions).
+- Questions de vocabulaire et d'erreurs **locales** ; une seule génération IA groupée (service `quiz-gen:<id>`) pour grammaire/conjugaison/pro ; arbitrage IA (`quiz-grade:<id>`) uniquement pour les réponses ouvertes ambiguës. Tout passe par le contrôle budgétaire v2 ; si le budget manque, le quiz reste jouable en questions locales.
+- Mémoire commune : `reviewVocabulary`, `trackGrammar`, `english_mistakes` et la répétition espacée existante (pas de moteur parallèle). Une mauvaise réponse raccourcit l'intervalle de révision ; le coach vocal et le bilan du jour réutilisent ces données.
+- Stockage **sans migration** dans `english_exercises` (`kind` = `quiz`, `quiz_settings`, `quiz_notice`). Une table dédiée pourrait venir plus tard (optionnel).
+- Quiz surprise : planifié par `planQuizSlots` (heures pseudo-aléatoires, jours/plages/intervalle), intégré à `notifier.ts` (remplace une sollicitation, jamais pendant une séance ou si une séance est en attente). La notification ne génère rien ; le quiz est créé au clic. **Le cron reste désactivé.**
+- Coût : le coût d'un quiz = lignes `ai_usage_logs` dont `session_id` = id du quiz (+ STT pendant le quiz). Prévision : ≈ 0,002 à 0,01 $ par quiz.

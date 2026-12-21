@@ -149,6 +149,11 @@ export default function EnglishTodayPage() {
         </div>
       )}
 
+      <Link href="/dashboard/english/quiz" className="block rounded-2xl border border-indigo-400/40 bg-indigo-600/15 p-4">
+        <div className="font-semibold">🎯 Quiz</div>
+        <div className="text-sm text-white/70">20 questions sur vos propres acquis et erreurs. Lancer un quiz</div>
+      </Link>
+
       <div className="text-center text-xs text-white/40">Consommation IA aujourd&apos;hui : {data.cost.spentUsd.toFixed(2)} / {data.cost.budgetUsd.toFixed(2)} USD{data.cost.reservedUsd ? ` (+${data.cost.reservedUsd.toFixed(2)} réservés)` : ''}</div>
       <div className="text-center text-xs"><Link href="/dashboard/english/budget" className="text-indigo-300 underline">Voir le détail du budget</Link></div>
       {data.cost.programTargetUsd != null && data.cost.programSpentUsd != null ? (

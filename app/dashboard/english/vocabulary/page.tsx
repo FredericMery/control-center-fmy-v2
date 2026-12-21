@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { eapi, useSpeech } from '@/components/english/client';
 import ListenButton from '@/components/english/ListenButton';
@@ -73,6 +74,7 @@ export default function VocabularyPage() {
     <div className="space-y-4">
       {error && <div className="rounded-xl bg-rose-500/15 p-3 text-sm">{error}</div>}
       <button onClick={startFlashcards} className="w-full rounded-2xl bg-indigo-600 py-3 font-semibold">🎤 Réviser à l&apos;oral (flashcards)</button>
+      <Link href="/dashboard/english/quiz?mode=vocab" className="block w-full rounded-2xl border border-indigo-400/50 py-3 text-center font-semibold">🎯 Lancer un quiz</Link>
 
       <div className="rounded-2xl border border-white/10 bg-white/5 p-4 space-y-2">
         <div className="text-sm font-semibold">Ajouter une expression</div>

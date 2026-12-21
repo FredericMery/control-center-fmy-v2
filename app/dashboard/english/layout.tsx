@@ -8,6 +8,7 @@ const TABS = [
   { href: '/dashboard/english', label: "Aujourd'hui", icon: '🏠' },
   { href: '/dashboard/english/coach', label: 'Mon coach IA', icon: '🎙️' },
   { href: '/dashboard/english/scenarios', label: 'Mises en situation', icon: '🎭' },
+  { href: '/dashboard/english/quiz', label: 'Quiz', icon: '🎯' },
   { href: '/dashboard/english/vocabulary', label: 'Mon vocabulaire', icon: '📖' },
   { href: '/dashboard/english/conjugation', label: 'Ma conjugaison', icon: '🔤' },
   { href: '/dashboard/english/mistakes', label: 'Mes erreurs', icon: '✏️' },

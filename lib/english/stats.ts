@@ -135,14 +135,20 @@ export async function getDailyReport(userId: string, opts: { refresh?: boolean }
 
   const sessions = await sessionsForLocalDate(userId, settings, local.date);
   const dayStartIso = new Date(now.getTime() - (local.minutes + 1) * 60_000).toISOString();
-  const [newVocab, mastered, mistakes, due] = await Promise.all([
+  const [newVocab, mastered, mistakes, due, weakGrammar, quizRows] = await Promise.all([
     supabase.from('english_vocabulary').select('term', { count: 'exact' }).eq('user_id', userId).gte('created_at', dayStartIso).limit(15),
     supabase.from('english_vocabulary').select('term,mastery,streak,times_correct').eq('user_id', userId),
     supabase.from('english_mistakes').select('rule,category,occurrences,corrected').eq('user_id', userId).eq('resolved', false).order('occurrences', { ascending: false }).limit(5),
     supabase.from('english_vocabulary').select('term').eq('user_id', userId).lte('next_review_at', now.toISOString()).order('mastery', { ascending: true }).limit(8),
+    supabase.from('english_grammar_progress').select('topic').eq('user_id', userId).lt('mastery', 50).gte('attempts', 2).order('mastery', { ascending: true }).limit(3),
+    supabase.from('english_exercises').select('content').eq('user_id', userId).eq('kind', 'quiz').gte('created_at', dayStartIso).limit(20),
   ]);
+  // Résultats des quiz du jour (aucun appel IA) : ils alimentent le bilan et les priorités de demain.
+  const quizResults = (quizRows.data || []).map((r) => (r.content as { status?: string; parentId?: string; result?: { score20: number } })).filter((q) => q.status === 'completed' && !q.parentId && q.result);
 
   const stats = {
+    quizzesToday: quizResults.length,
+    quizAverageScore: quizResults.length ? Number((quizResults.reduce((t, q) => t + q.result!.score20, 0) / quizResults.length).toFixed(1)) : null,
     totalLearningMinutes: Math.round(sessions.reduce((s, r) => s + r.duration_sec, 0) / 60),
     speakingMinutes: Math.round(sessions.reduce((s, r) => s + r.speaking_sec, 0) / 60),
     sessionsCompleted: sessions.length,
@@ -173,7 +179,7 @@ export async function getDailyReport(userId: string, opts: { refresh?: boolean }
     const { data: pro } = await supabase.from('english_professional_context').select('upcoming_meetings').eq('user_id', userId).maybeSingle();
     tomorrowFocus = buildTomorrowFocus({
       difficulties: deriveDifficulties(mistakes.data || []),
-      weakTopics: [],
+      weakTopics: (weakGrammar.data || []).map((g) => g.topic),
       dueCount: (due.data || []).length,
       proTopics: String(pro?.upcoming_meetings || '').split(/[\n;]/).map((t) => t.trim()).filter(Boolean),
       daysLeft: program.days - today,

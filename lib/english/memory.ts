@@ -80,7 +80,7 @@ export async function reviewVocabulary(userId: string, term: string, correct: bo
   return data;
 }
 
-async function trackGrammar(userId: string, topic: string, kind: string, correct: boolean) {
+export async function trackGrammar(userId: string, topic: string, kind: string, correct: boolean) {
   const supabase = getSupabaseAdminClient();
   const { data: row } = await supabase
     .from('english_grammar_progress')

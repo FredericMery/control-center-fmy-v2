@@ -12,6 +12,8 @@ import { suggestNextExercise } from './selectorData';
 import { currentDayNumber, getActiveProgram, getDailyPlan, type ProgramRow } from './program';
 import { blockedReason, computeDueSlot, getLocalTime, toMinutes } from './scheduler';
 import type { EnglishSettings } from './settings';
+import { dueQuizSlot, mulberry32, hashString, normalizeQuizPrefs, planQuizSlots, quizNoticeCopy } from './quizEngine';
+import { createNotice, getQuizPrefs, listNotices, noticeContext, snoozedNoticesDue, updateNotice } from './quizData';
 
 function actionSecret() {
   const secret = process.env.ENGLISH_ACTION_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -128,7 +130,7 @@ async function pushSession(userId: string, session: { id: string; kind: SessionK
   return sent;
 }
 
-export type CronPlanned = { userId: string; type: 'session' | 'renotify' | 'daily_summary'; kind?: string; title?: string };
+export type CronPlanned = { userId: string; type: 'session' | 'renotify' | 'daily_summary' | 'quiz'; kind?: string; title?: string };
 export type CronSummary = { users: number; created: number; renotified: number; skipped: Record<string, number>; planned: CronPlanned[]; dryRun: boolean };
 export type CronOptions = { userId?: string; dryRun?: boolean };
 
@@ -203,6 +205,16 @@ export async function runNotificationCron(now = new Date(), opts: CronOptions = 
         .eq('user_id', userId)
         .in('status', ['notified', 'snoozed']);
       const local = getLocalTime(now, settings.timezone);
+
+      // 2 bis) Quiz surprise : remplace une sollicitation classique. Aucun appel IA ici : le quiz n'est généré que lorsque l'utilisateur le lance.
+      if ((pending || 0) === 0 && !blockedReason(settings, now) && local.minutes < toMinutes(settings.end_time)) {
+        const quizPlanned = await planQuizNotification(userId, settings, now, local, dry);
+        if (quizPlanned) {
+          if (dry) summary.planned.push({ userId, type: 'quiz', kind: 'quiz', title: 'Quiz surprise' });
+          summary.created += 1;
+          continue;
+        }
+      }
 
       // 3) Bilan de fin de journée, juste après l'heure de fin.
       const endMin = toMinutes(settings.end_time);
@@ -362,5 +374,54 @@ async function createAndPush(
     throw new Error(error?.message || 'insert failed');
   }
   await pushSession(userId, { id: data.id, kind: input.kind, title: input.title }, input.body);
+  return true;
+}
+
+const QUIZ_URL = '/dashboard/english/quiz?from=notif';
+
+async function planQuizNotification(
+  userId: string,
+  settings: EnglishSettings,
+  now: Date,
+  local: { date: string; minutes: number; isoDow: number },
+  dry: boolean
+): Promise<boolean> {
+  const supabase = getSupabaseAdminClient();
+  const prefs = normalizeQuizPrefs(await getQuizPrefs(userId));
+  if (!prefs.enabled) return false;
+
+  // Pas de quiz en même temps qu'une séance pédagogique récente ou en cours.
+  const recentFrom = new Date(now.getTime() - 20 * 60_000).toISOString();
+  const { count: recent } = await supabase
+    .from('english_sessions')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .or(`status.eq.in_progress,notified_at.gte.${recentFrom},started_at.gte.${recentFrom}`);
+  if ((recent || 0) > 0) return false;
+
+  // Quiz reporté arrivé à échéance.
+  const due = await snoozedNoticesDue(userId, now.toISOString());
+  if (due.length) {
+    if (!dry) {
+      await updateNotice(userId, due[0].id, { status: 'sent', sentAt: now.toISOString(), snoozeUntil: undefined });
+      await sendPush(userId, { title: 'English Coach', message: 'Ton quiz reporté t\u2019attend : 20 questions.', body: 'Ton quiz reporté t\u2019attend : 20 questions.', url: QUIZ_URL, tag: 'english-quiz', kind: 'english' });
+    }
+    return true;
+  }
+
+  const slots = planQuizSlots(prefs, userId, local.date, local.isoDow, { start: settings.start_time.slice(0, 5), end: settings.end_time.slice(0, 5) });
+  const notices = await listNotices(userId, local.date);
+  const slot = dueQuizSlot(slots, local.minutes, notices);
+  if (slot === null) return false;
+  if (dry) return true;
+
+  // Intervalle minimal entre deux quiz, mesuré sur les notifications réellement envoyées.
+  const last = notices.filter((n) => n.sentAt).map((n) => Date.parse(n.sentAt as string)).sort((a, b) => b - a)[0];
+  if (last && now.getTime() - last < prefs.minIntervalMin * 60_000) return false;
+
+  await createNotice(userId, { date: local.date, slot, status: 'sent', sentAt: now.toISOString() });
+  const ctx = await noticeContext(userId);
+  const body = quizNoticeCopy(ctx, mulberry32(hashString(`${userId}|${local.date}|${slot}|copy`)));
+  await sendPush(userId, { title: 'English Coach', message: body, body, url: QUIZ_URL, tag: 'english-quiz', kind: 'english' });
   return true;
 }

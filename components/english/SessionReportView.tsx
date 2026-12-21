@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import ListenButton from './ListenButton';
 
 export type ReportData = {
@@ -65,6 +66,8 @@ export default function SessionReportView({ report, title, assessment, compariso
           <p className="mt-1 text-xs text-white/60">{report.correctCount}/{report.exercises.length} bonnes réponses</p>
         )}
       </div>
+
+      <Link href="/dashboard/english/quiz" className="block rounded-2xl border border-indigo-400/50 py-3 text-center font-semibold">🎯 Lancer un quiz</Link>
 
       {a?.cefr && (
         <div className="rounded-2xl border border-white/10 bg-white/5 p-4 space-y-3">
