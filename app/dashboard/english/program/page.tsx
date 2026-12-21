@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { eapi } from '@/components/english/client';
+import ModeBadge from '@/components/english/ModeBadge';
 
 type Adaptation = { trend: string; difficulty: string; priorities: string[]; light: boolean; newItems: number; oral: { speaking: boolean; listening: boolean }; proTopic?: string; reasons: string[] };
 type Plan = { day_number: number; theme: string; objectives: string[]; adapted_notes?: string | null; focus?: { adaptation?: Adaptation } };
@@ -100,6 +101,7 @@ export default function ProgramPage() {
       {finished && (
         <div className="space-y-2">
           <Link href="/dashboard/english/coach?kind=final_assessment&minutes=18" className="block rounded-xl bg-indigo-600 py-3 text-center font-semibold">Passer l&apos;évaluation finale (15-20 min)</Link>
+          <div className="flex justify-center"><ModeBadge mode="natural" /></div>
           <button disabled={busy} onClick={() => act('consolidation')} className="w-full rounded-xl bg-white/10 py-3">Lancer la consolidation (30 jours)</button>
         </div>
       )}

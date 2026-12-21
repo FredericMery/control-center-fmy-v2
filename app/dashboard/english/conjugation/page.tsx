@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { eapi } from '@/components/english/client';
 import { PRIORITY_VERBS } from '@/lib/english/config';
+import ModeBadge from '@/components/english/ModeBadge';
 
 type Grammar = { topic: string; kind: string; attempts: number; mastery: number };
 
@@ -19,6 +20,7 @@ export default function ConjugationPage() {
 
   return (
     <div className="space-y-4">
+      <ModeBadge mode="guided" />
       <p className="text-sm text-white/60">Les verbes les plus utiles en contexte professionnel : présent, passé, futur, conditionnel, questions, négations, puis une phrase métier. Le coach fait comprendre les différences entre les temps.</p>
       <Link href="/dashboard/english/coach?kind=conjugation&topic=temps" className="block rounded-2xl bg-indigo-600 py-3 text-center font-semibold">Session de conjugaison (adaptée à vos erreurs)</Link>
       {conjugation.length > 0 && (

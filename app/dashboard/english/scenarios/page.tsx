@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { AI_ROLES, SCENARIOS, type Difficulty } from '@/lib/english/curriculum';
+import ModeBadge from '@/components/english/ModeBadge';
 
 const DIFF_LABEL: Record<Difficulty, string> = { easy: 'Facile', medium: 'Moyen', hard: 'Avancé' };
 const DIFF_STYLE: Record<Difficulty, string> = {
@@ -36,6 +37,7 @@ export default function ScenariosPage() {
             <p className="text-sm text-white/70">{s.context}</p>
             <p className="text-xs text-white/50">Objectif : {s.objective}</p>
             <p className="text-xs text-white/50">Interlocuteur IA : {s.aiRole}</p>
+            <ModeBadge mode="natural" />
             <div className="flex items-center justify-between gap-2 pt-1">
               <label className="text-xs text-white/60">
                 Durée

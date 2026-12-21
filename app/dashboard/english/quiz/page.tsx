@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { eapi } from '@/components/english/client';
 import { LineChart } from '@/components/english/charts';
 import { MODES, MODE_LABELS, type Mode, type QuizPrefs } from '@/lib/english/quizEngine';
+import ModeBadge from '@/components/english/ModeBadge';
 
 type Dash = {
   count: number; averageScore: number | null; lastScore: number | null; evolution: { date: string; score: number }[];
@@ -97,6 +98,7 @@ function Hub() {
             </button>
           ))}
         </div>
+        <div className="mt-3"><ModeBadge mode="guided" /></div>
         <button disabled={busy} onClick={() => start(mode)} className="mt-4 w-full rounded-xl bg-indigo-600 py-3 text-lg font-semibold disabled:opacity-50">
           {busy ? 'Préparation…' : 'Lancer un quiz'}
         </button>

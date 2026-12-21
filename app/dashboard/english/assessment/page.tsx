@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import CoachSession from '@/components/english/CoachSession';
 import { eapi } from '@/components/english/client';
 import type { AssessmentOption } from '@/lib/english/assessmentPlan';
+import ModeBadge from '@/components/english/ModeBadge';
 
 type Plan = {
   options: AssessmentOption[];
@@ -31,6 +32,7 @@ export default function AssessmentPage() {
 
   return (
     <div className="space-y-3">
+      <ModeBadge mode="natural" />
       <div className="rounded-2xl border border-white/10 bg-white/5 p-3 text-sm text-white/70">
         Entretien oral naturel avec votre professeur : il parle en premier, vous répondez à voix haute (sans appuyer sur le micro à chaque fois). Le niveau obtenu est une estimation pédagogique, pas une certification. Vous pouvez aussi répondre par écrit.
       </div>

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { eapi } from '@/components/english/client';
+import ModeBadge from '@/components/english/ModeBadge';
 
 type Report = {
   date: string;
@@ -51,6 +52,7 @@ export default function ReportPage() {
       <List title="Notions à revoir" items={[...(data.ai?.toReviewFr || []), ...s.toReview]} />
       <List title="Objectifs de demain" items={data.ai?.tomorrowObjectives || []} />
       <Link href="/dashboard/english/coach?kind=daily_summary&minutes=8" className="block rounded-2xl bg-indigo-600 py-3 text-center font-semibold">🎙️ Conversation de synthèse (5-10 min)</Link>
+      <div className="flex justify-center"><ModeBadge mode="natural" /></div>
       <button onClick={() => load(true)} disabled={loading} className="w-full rounded-xl bg-white/10 py-2 text-sm">{loading ? 'Actualisation…' : 'Actualiser le bilan'}</button>
     </div>
   );

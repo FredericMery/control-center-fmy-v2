@@ -6,6 +6,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { eapi, useSpeech } from '@/components/english/client';
 import ListenButton from '@/components/english/ListenButton';
 import { gradeAnswer, MODE_LABELS, type Mode } from '@/lib/english/quizEngine';
+import ModeBadge from '@/components/english/ModeBadge';
 
 type Ans = { correct: boolean; verdict: string; errorKind: string | null; answer: string; feedback?: string; expected: string; explanation?: string; example?: string };
 type Q = { index: number; type: string; category: string; prompt: string; options?: string[]; input: 'text' | 'choice' | 'voice'; audioText?: string; answer: Ans | null };
@@ -137,6 +138,7 @@ export default function QuizPlayer() {
   const a = q?.answer || null;
   return (
     <div className="space-y-4">
+      <div className="flex items-center justify-between gap-2"><ModeBadge mode="guided" /></div>
       <div>
         <div className="flex justify-between text-sm text-white/60"><span>Question {(current ?? 0) + 1} / {quiz.total}</span><span>{MODE_LABELS[quiz.mode]}</span></div>
         <div className="mt-1 h-2 rounded bg-white/10"><div className="h-2 rounded bg-indigo-500" style={{ width: `${(quiz.answered / quiz.total) * 100}%` }} /></div>
@@ -164,6 +166,9 @@ export default function QuizPlayer() {
               {q.input === 'voice' && (
                 <button disabled={busy} onClick={record} className={`w-full rounded-xl py-4 text-lg font-semibold ${recording ? 'bg-red-600' : 'bg-indigo-600'}`}>{recording ? '■ Terminer' : '🎙️ Répondre à voix haute'}</button>
               )}
+              <p className="text-xs text-sky-200/80">
+                Action : {q.input === 'voice' ? (recording ? 'parle, puis touche « Terminer » pour valider.' : 'touche « Répondre à voix haute », parle, puis termine l’enregistrement.') : q.input === 'text' ? 'écris ta réponse puis touche « Valider ».' : 'choisis une réponse.'}
+              </p>
               {busy && <p className="text-sm text-white/60">Correction…</p>}
               <button disabled={busy} onClick={() => send('', 'skip')} className="text-sm text-white/50 underline">Je ne sais pas</button>
             </div>

@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { eapi } from './client';
 import { SESSION_KIND_LABELS, type SessionKind } from '@/lib/english/config';
 import { CATEGORIES, CATEGORY_LABELS, type Distribution, type Phase } from '@/lib/english/selector';
+import ModeBadge from './ModeBadge';
+import { modeForKind } from '@/lib/english/interactionMode';
 
 type Next = { kind: string; category: string; phase: Phase; reviewFocus?: string; reason: string; scenarioId?: string; distribution: Distribution; source: string };
 
@@ -27,6 +29,7 @@ export default function NextExerciseCard() {
   return (
     <div className="space-y-2 rounded-2xl border border-indigo-400/40 bg-indigo-600/15 p-4">
       <div className="text-xs uppercase text-indigo-300">Recommandé maintenant · {PHASES[next.phase]}</div>
+      <ModeBadge mode={modeForKind(next.kind)} />
       <div className="text-lg font-semibold">
         {SESSION_KIND_LABELS[next.kind as SessionKind] || next.kind}
         {next.reviewFocus && <span className="text-sm font-normal text-white/60"> ({CATEGORY_LABELS[next.reviewFocus as keyof typeof CATEGORY_LABELS]})</span>}

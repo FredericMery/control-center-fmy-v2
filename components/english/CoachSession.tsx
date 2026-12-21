@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { eapi, EnglishClientError, formatDuration, useSpeech } from './client';
+import ModeBadge from './ModeBadge';
+import { guidedAction, isNaturalKind, naturalStatus, type GuidedPhase } from '@/lib/english/interactionMode';
 import VocabHelpPanel from './VocabHelpPanel';
 import type { HelpItem } from '@/lib/english/vocabHelp';
 import SessionReportView, { type ReportData } from './SessionReportView';
@@ -51,7 +53,7 @@ type Props = StartParams & {
   autoRealtime?: boolean;
 };
 
-const REALTIME_KINDS = ['conversation', 'scenario', 'daily_summary', 'assessment'];
+const REALTIME_KINDS = ['conversation', 'scenario', 'daily_summary', 'assessment', 'final_assessment'];
 const TEXT_ONLY_KINDS = ['writing'];
 
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
@@ -821,6 +823,10 @@ export default function CoachSession(props: Props) {
 
   const remaining = session ? Math.max(session.target_minutes * 60 - elapsed, 0) : 0;
   const live = realtime && (realtimeLive || conv.state === 'error');
+  // Mode réellement utilisé : naturel uniquement si la connexion temps réel est (ou doit être) active.
+  const effectiveMode: 'natural' | 'guided' = realtime || (!session && isNaturalKind(props.kind) && !textOnly) ? 'natural' : 'guided';
+  const naturalInfo = naturalStatus(conv.state);
+  const toneClass = { coach: 'bg-sky-400', you: 'bg-emerald-400', think: 'bg-amber-400', wait: 'bg-white/40', off: 'bg-rose-500' }[naturalInfo.tone];
   const phaseLabel = live
     ? STATE_LABELS[conv.state]
     : phase === 'listening' ? "Je t'écoute…" : phase === 'thinking' ? 'Réflexion…' : phase === 'speaking' ? 'Le coach parle…' : 'À toi de parler';
@@ -834,6 +840,7 @@ export default function CoachSession(props: Props) {
             {formatDuration(elapsed)} · temps restant {formatDuration(remaining)}
             {realtime && realtimeLive ? ' · temps réel' : ''}
           </div>
+          <ModeBadge mode={effectiveMode} className="mt-1" />
         </div>
         <div className={`shrink-0 font-mono text-lg font-semibold tabular-nums ${remaining <= 30 ? 'text-rose-300' : 'text-white'}`} aria-label="Temps restant">
           {formatDuration(remaining)}
@@ -843,6 +850,18 @@ export default function CoachSession(props: Props) {
         </button>
       </div>
 
+      {effectiveMode === 'natural' ? (
+        <div className="mb-2 flex items-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-100">
+          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${toneClass} ${naturalInfo.tone === 'off' || naturalInfo.tone === 'wait' ? '' : 'animate-pulse'}`} />
+          <span className="font-semibold">{naturalInfo.label}</span>
+          <span className="text-emerald-200/80">· Parle naturellement, sans toucher l’écran</span>
+        </div>
+      ) : (
+        <div className="mb-2 rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-100">
+          <span className="font-semibold">Action : </span>
+          {guidedAction(phase as GuidedPhase, textOnly)}
+        </div>
+      )}
       {!textOnly && kind !== 'listening' && kind !== 'pronunciation' && (
         <VocabHelpPanel
           question={([...messages].reverse().find((m) => m.role === 'assistant' && m.text.includes('?')) ?? null)?.text ?? null}

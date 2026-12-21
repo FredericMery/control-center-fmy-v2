@@ -134,3 +134,11 @@ Page `/dashboard/english/budget` : indicateurs, coûts unitaires pondérés, his
 - **Mémoire** : proposés ≠ utilisés ≠ bien utilisés ≠ utilisés avec difficulté (`classifyVocabUsage`). À la fin de session, seuls les mots réellement utilisés passent par `upsertVocabulary` / `reviewVocabulary` (répétition espacée existante → flashcards et quiz). Un mot simplement affiché n'est pas acquis. Aucune nouvelle table : les mesures sont stockées dans `report.pedagogy` (jsonb).
 - **Évaluation initiale** : l'aide est facultative ; le bilan IA est informé qu'elle était affichée et ses mots ne comptent pas comme vocabulaire spontané.
 - **Bilan** : temps de parole estimé d'après le nombre de mots (pas la durée audio), corrections significatives et reprises correctes, mots pratiqués ; « mesure non fiable » si la session est trop courte.
+
+## Deux modes d'interaction (identification visuelle)
+
+- **Conversation naturelle** (vert, « Mains libres ») : conversation, scenario, daily_summary, assessment, final_assessment. Realtime, sans toucher l'écran.
+- **Exercice guidé** (bleu, « Étape par étape ») : review, listening, translation, conjugation, sentence, pronunciation, flashcards, quiz (micro manuel, action attendue indiquée à chaque étape). `writing` est en texte.
+- Source unique : `lib/english/interactionMode.ts` ; composant `ModeBadge`. Affiché dans CoachSession (en-tête + bandeau d'état/action), sur les points d'entrée, le quiz et les flashcards.
+- Seul changement de comportement : `final_assessment` passe en Realtime (conversation).
+- Vocabulaire contextuel : bandeau horizontal défilable, masquable (clé `english-vocab-help`). Logique de sélection inchangée.

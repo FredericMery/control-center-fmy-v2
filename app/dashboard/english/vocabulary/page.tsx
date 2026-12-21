@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { eapi, useSpeech } from '@/components/english/client';
 import ListenButton from '@/components/english/ListenButton';
 import { VOCAB_CATEGORIES, VOCAB_CATEGORY_LABELS } from '@/lib/english/config';
+import ModeBadge from '@/components/english/ModeBadge';
 
 type Item = {
   id: string;
@@ -199,6 +200,7 @@ function Flashcards({ cards, onDone }: { cards: Item[]; onDone: () => void }) {
 
   return (
     <div className="space-y-4">
+      <div className="flex justify-center"><ModeBadge mode="guided" /></div>
       <div className="text-center text-xs text-white/50">Carte {index + 1}/{cards.length} · {score} réussie(s)</div>
       <div className="rounded-3xl border border-white/10 bg-white/5 p-6 text-center space-y-3">
         <div className="text-xs text-white/50">Dites en anglais :</div>
@@ -218,6 +220,9 @@ function Flashcards({ cards, onDone }: { cards: Item[]; onDone: () => void }) {
           <button onClick={toggle} disabled={busy} className={`w-full rounded-2xl py-4 font-semibold ${recording ? 'bg-rose-600' : 'bg-indigo-600'}`}>
             {busy ? 'Analyse…' : recording ? '⏹ Arrêter' : '🎤 Répondre à l\'oral'}
           </button>
+          <p className="text-center text-xs text-sky-200/80">
+            Action : {recording ? 'parle, puis touche « Arrêter ».' : revealed ? 'dis si tu savais, ou réessaie à l’oral.' : 'touche « Répondre à l’oral », ou « Voir la réponse ».'}
+          </p>
           {!revealed && <button onClick={() => setRevealed(true)} className="w-full rounded-xl bg-white/10 py-2 text-sm">Voir la réponse</button>}
           {revealed && (
             <div className="flex gap-2">

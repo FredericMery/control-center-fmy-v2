@@ -7,6 +7,8 @@ import { enablePushNotifications } from '@/components/english/push';
 import { LevelBars } from '@/components/english/SessionReportView';
 import { SESSION_KIND_LABELS } from '@/lib/english/config';
 import NextExerciseCard from '@/components/english/NextExerciseCard';
+import ModeBadge from '@/components/english/ModeBadge';
+import { modeForKind } from '@/lib/english/interactionMode';
 
 type Dashboard = {
   onboardingNeeded: boolean;
@@ -143,6 +145,7 @@ export default function EnglishTodayPage() {
           {(['review', 'listening', 'translation', 'pronunciation'] as const).map((k) => (
             <Link key={k} href={`/dashboard/english/coach?kind=${k}`} className="rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-center text-sm">
               {SESSION_KIND_LABELS[k]}
+              <ModeBadge mode={modeForKind(k)} compact className="mt-1 block w-fit mx-auto" />
             </Link>
           ))}
           <Link href="/dashboard/english/report" className="col-span-2 rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-center text-sm">📊 Bilan du jour</Link>

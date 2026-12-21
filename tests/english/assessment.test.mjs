@@ -43,3 +43,15 @@ test('consignes vocales : questions très courtes et boucle de correction, écou
   assert.match(src, /6 to 12 words/);
   assert.match(src, /input\.kind === 'listening' \? \[\] : SPEAKING_TIME_RULES/);
 });
+
+import { modeForKind, guidedAction, naturalStatus } from '../../lib/english/interactionMode.ts';
+
+test('modes d’interaction : vraies conversations = naturel, exercices = guidé', () => {
+  for (const k of ['conversation', 'scenario', 'daily_summary', 'assessment', 'final_assessment']) assert.equal(modeForKind(k), 'natural', k);
+  for (const k of ['listening', 'translation', 'conjugation', 'sentence', 'pronunciation', 'writing', 'flashcards', 'review']) assert.equal(modeForKind(k), 'guided', k);
+  assert.match(guidedAction('idle'), /🎤/);
+  assert.match(guidedAction('listening'), /terminer/);
+  assert.match(guidedAction('idle', true), /Envoyer/);
+  assert.equal(naturalStatus('coach_speaking').label, 'Le coach parle');
+  assert.equal(naturalStatus('analyzing').label, 'Le coach réfléchit');
+});
