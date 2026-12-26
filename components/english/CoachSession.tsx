@@ -830,19 +830,24 @@ export default function CoachSession(props: Props) {
     ? STATE_LABELS[conv.state]
     : phase === 'listening' ? "Je t'écoute…" : phase === 'thinking' ? 'Réflexion…' : phase === 'speaking' ? 'Le coach parle…' : 'À toi de parler';
 
+  // Teinte de l'ambiance visuelle : reflet purement graphique de l'état existant du coach.
+  const voiceTone = live
+    ? ({ coach_speaking: 'coach', user_speaking: 'speak', waiting_user: 'you', analyzing: 'think', closing: 'close', error: 'error', connecting: 'wait' } as const)[conv.state]
+    : ({ listening: 'speak', thinking: 'think', speaking: 'coach', idle: 'you' } as const)[phase];
+
   return (
-    <div className="flex flex-col h-[calc(100dvh-11rem)] min-h-[560px]">
-      <div className="flex items-center justify-between gap-2 pb-2">
+    <div data-tone={voiceTone} className="ec-voice flex flex-col h-[calc(100dvh-8rem)] min-h-[560px]">
+      <div className="flex items-start justify-between gap-3 pb-3">
         <div className="min-w-0">
-          <div className="text-sm font-semibold truncate">{session?.title || 'Chargement…'}</div>
+          <div className={`ec-timer shrink-0 font-semibold tabular-nums ${remaining <= 30 ? 'text-rose-300' : 'text-white'}`} aria-label="Temps restant">
+            {formatDuration(remaining)}
+          </div>
+          <div className="mt-1 text-sm font-medium truncate">{session?.title || 'Chargement…'}</div>
           <div className="text-xs text-white/50">
             {formatDuration(elapsed)} écoulé{realtime && realtimeLive ? ' · temps réel' : ''}
           </div>
         </div>
-        <div className={`shrink-0 font-mono text-lg font-semibold tabular-nums ${remaining <= 30 ? 'text-rose-300' : 'text-white'}`} aria-label="Temps restant">
-          {formatDuration(remaining)}
-        </div>
-        <button onClick={() => finish(false)} disabled={ending || !session} className="shrink-0 rounded-xl bg-rose-500/20 text-rose-200 px-3 py-2 text-sm font-medium disabled:opacity-40">
+        <button onClick={() => finish(false)} disabled={ending || !session} className="shrink-0 rounded-2xl border border-rose-400/30 bg-rose-500/15 text-rose-200 px-4 py-2.5 text-sm font-semibold disabled:opacity-40">
           {ending ? 'Bilan…' : reportFailed ? 'Relancer le bilan' : 'Terminer'}
         </button>
       </div>
@@ -928,7 +933,7 @@ export default function CoachSession(props: Props) {
           </div>
         )}
 
-        <div className="text-center text-sm font-medium text-white/80" aria-live="polite">{phaseLabel}</div>
+        <div className="text-center text-lg font-semibold tracking-tight text-white" aria-live="polite">{phaseLabel}</div>
         {realtime && realtimeLive && (
           <div className="space-y-1">
             <div className="mx-auto h-2 w-48 overflow-hidden rounded-full bg-white/10" aria-label="Niveau du micro">
@@ -945,22 +950,22 @@ export default function CoachSession(props: Props) {
             <div className="mt-1 text-[11px] text-white/50">Rouvre une connexion vocale ; le coach ne se souvient pas des échanges précédents (ils restent dans le bilan).</div>
           </div>
         )}
-        <div className="flex items-center justify-center gap-4">
-          <button onClick={() => lastCoach && say(lastCoach.text)} disabled={!lastCoach} className="h-12 w-12 rounded-full bg-white/10 text-lg disabled:opacity-30" aria-label="Réécouter">🔁</button>
+        <div className="flex items-center justify-center gap-6">
+          <button onClick={() => lastCoach && say(lastCoach.text)} disabled={!lastCoach} className="ec-roundbtn h-12 w-12 rounded-full bg-white/10 text-lg disabled:opacity-30" aria-label="Réécouter">🔁</button>
           {!realtime && !textOnly && (
             <button
               onClick={toggleMic}
               disabled={!session || phase === 'thinking'}
               aria-label="Microphone"
-              className={`h-20 w-20 rounded-full text-3xl shadow-lg transition ${phase === 'listening' ? 'bg-rose-500 animate-pulse' : 'bg-indigo-600 hover:bg-indigo-500'} disabled:opacity-40`}
+              className={`ec-mainbtn h-24 w-24 rounded-full text-4xl shadow-lg transition ${phase === 'listening' ? 'bg-rose-500 animate-pulse' : 'bg-indigo-600 hover:bg-indigo-500'} disabled:opacity-40`}
             >
               🎤
             </button>
           )}
           {realtime && (
             <div
-              className={`h-20 w-20 rounded-full flex items-center justify-center text-3xl ${
-                conv.state === 'coach_speaking' ? 'bg-sky-500 animate-pulse' : conv.state === 'user_speaking' ? 'bg-rose-500 animate-pulse' : conv.state === 'analyzing' ? 'bg-amber-500/80 animate-pulse' : conv.state === 'error' ? 'bg-rose-900' : realtimeLive ? 'bg-emerald-500/80' : 'bg-white/10'
+              className={`ec-orb h-24 w-24 rounded-full flex items-center justify-center text-4xl ${
+                conv.state === 'coach_speaking' || conv.state === 'user_speaking' || conv.state === 'analyzing' ? 'ec-orb-active' : conv.state === 'error' ? '' : 'ec-orb-idle'
               }`}
             >
               {conv.state === 'coach_speaking' ? '🔊' : conv.state === 'analyzing' ? '💭' : '🎙️'}
@@ -972,7 +977,7 @@ export default function CoachSession(props: Props) {
               if (lastCoach) void speak(lastCoach.text, { slow: true });
             }}
             disabled={!lastCoach}
-            className="h-12 w-12 rounded-full bg-white/10 text-lg disabled:opacity-30"
+            className="ec-roundbtn h-12 w-12 rounded-full bg-white/10 text-lg disabled:opacity-30"
             aria-label="Parler plus lentement"
           >
             🐢
