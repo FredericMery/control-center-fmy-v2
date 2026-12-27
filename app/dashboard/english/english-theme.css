@@ -156,8 +156,8 @@
 
 .ec-orb {
   position: relative;
-  width: 112px;
-  height: 112px;
+  width: 72px;
+  height: 72px;
   background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.6), var(--ec-c) 42%, transparent 74%) !important;
   box-shadow: 0 0 60px var(--ec-c), inset 0 0 28px rgba(255, 255, 255, 0.2);
   transition: box-shadow 0.5s;
@@ -169,7 +169,17 @@
 @keyframes ec-ring { 0% { transform: scale(0.92); opacity: 0.7; } 100% { transform: scale(1.5); opacity: 0; } }
 @keyframes ec-breathe { 50% { transform: scale(1.05); } }
 
-.ec-voice .ec-roundbtn { background: rgba(255, 255, 255, 0.08) !important; border: 1px solid var(--ec-line); width: 56px; height: 56px; }
+.ec-voice .ec-roundbtn { background: rgba(255, 255, 255, 0.08) !important; border: 1px solid var(--ec-line); width: 48px; height: 48px; }
+
+/* Transcription : priorité visuelle, texte lisible, retour à la ligne, défilement vertical */
+.ec-voice { padding: 10px 8px 8px; }
+.ec-voice .ec-transcript { padding: 8px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; background-color: rgba(255, 255, 255, 0.07); }
+.ec-voice .ec-bubble { overflow-wrap: anywhere; white-space: normal; }
+.ec-voice .ec-orb::before, .ec-voice .ec-orb::after { inset: -8px; }
+.ec-voice .ec-bubble { max-width: 98%; }
+.ec-voice .ec-timer { font-size: 26px !important; }
+.ec-voice select { min-height: 32px; font-size: 13px; border-radius: 10px; }
+.ec-voice .text-emerald-100 > .font-semibold { white-space: nowrap; }
 .ec-voice .ec-mainbtn { box-shadow: 0 10px 36px color-mix(in srgb, var(--ec-c) 55%, transparent); }
 
 @media (prefers-reduced-motion: reduce) {

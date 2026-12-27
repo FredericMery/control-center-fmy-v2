@@ -836,8 +836,8 @@ export default function CoachSession(props: Props) {
     : ({ listening: 'speak', thinking: 'think', speaking: 'coach', idle: 'you' } as const)[phase];
 
   return (
-    <div data-tone={voiceTone} className="ec-voice flex flex-col h-[calc(100dvh-8rem)] min-h-[560px]">
-      <div className="flex items-start justify-between gap-3 pb-3">
+    <div data-tone={voiceTone} className="ec-voice flex flex-col h-[calc(100dvh-6.5rem)] min-h-[480px]">
+      <div className="flex items-start justify-between gap-3 pb-2">
         <div className="min-w-0">
           <div className={`ec-timer shrink-0 font-semibold tabular-nums ${remaining <= 30 ? 'text-rose-300' : 'text-white'}`} aria-label="Temps restant">
             {formatDuration(remaining)}
@@ -873,16 +873,16 @@ export default function CoachSession(props: Props) {
           onProposed={onProposed}
         />
       )}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto space-y-3 rounded-2xl border border-white/10 bg-white/5 p-3">
+      <div ref={scrollRef} className="ec-transcript min-h-[30dvh] flex-1 overflow-y-auto space-y-2 rounded-2xl border border-white/10 bg-white/5 p-2">
         {!showTranscript && messages.length > 0 && (
           <div className="text-center text-sm text-white/40 py-8">Transcription masquée — concentrez-vous sur l&apos;écoute.</div>
         )}
         {showTranscript &&
           messages.map((m, i) => (
             <div key={i} className={m.role === 'user' ? 'flex justify-end' : 'flex justify-start'}>
-              <div className={`max-w-[88%] rounded-2xl px-3 py-2 text-sm ${m.role === 'user' ? 'bg-indigo-600 text-white' : 'bg-white/10 text-white'}`}>
+              <div className={`ec-bubble max-w-[94%] break-words rounded-2xl px-3 py-2 text-[17px] leading-relaxed ${m.role === 'user' ? 'bg-indigo-600 text-white' : 'bg-white/10 text-white'}`}>
                 <div>{m.text}</div>
-                {showTranslation && m.translationFr && <div className="mt-1 text-xs text-white/60 italic">{m.translationFr}</div>}
+                {showTranslation && m.translationFr && <div className="mt-1.5 border-t border-white/10 pt-1.5 text-[15px] leading-snug text-white/70 italic">{m.translationFr}</div>}
                 {m.correction && (
                   <div className="mt-2 rounded-xl bg-amber-500/15 border border-amber-400/30 p-2 text-xs space-y-1">
                     <div className="text-white/60 line-through">{m.correction.original}</div>
@@ -919,7 +919,7 @@ export default function CoachSession(props: Props) {
       {error && <div className="mt-2 rounded-xl bg-rose-500/15 border border-rose-400/30 px-3 py-2 text-xs text-rose-100">{error}</div>}
       {done && <div className="mt-2 rounded-xl bg-emerald-500/15 border border-emerald-400/30 px-3 py-2 text-xs text-emerald-100">Objectif atteint : terminez la session pour obtenir votre bilan.</div>}
 
-      <div className="pt-3 space-y-3">
+      <div className="pt-2 space-y-2">
         {(textOnly || !realtime || error) && (
           <div className="flex gap-2">
             <input
@@ -933,7 +933,7 @@ export default function CoachSession(props: Props) {
           </div>
         )}
 
-        <div className="text-center text-lg font-semibold tracking-tight text-white" aria-live="polite">{phaseLabel}</div>
+        <div className="text-center text-base font-semibold tracking-tight text-white" aria-live="polite">{phaseLabel}</div>
         {realtime && realtimeLive && (
           <div className="space-y-1">
             <div className="mx-auto h-2 w-48 overflow-hidden rounded-full bg-white/10" aria-label="Niveau du micro">
@@ -957,14 +957,14 @@ export default function CoachSession(props: Props) {
               onClick={toggleMic}
               disabled={!session || phase === 'thinking'}
               aria-label="Microphone"
-              className={`ec-mainbtn h-24 w-24 rounded-full text-4xl shadow-lg transition ${phase === 'listening' ? 'bg-rose-500 animate-pulse' : 'bg-indigo-600 hover:bg-indigo-500'} disabled:opacity-40`}
+              className={`ec-mainbtn h-[72px] w-[72px] rounded-full text-3xl shadow-lg transition ${phase === 'listening' ? 'bg-rose-500 animate-pulse' : 'bg-indigo-600 hover:bg-indigo-500'} disabled:opacity-40`}
             >
               🎤
             </button>
           )}
           {realtime && (
             <div
-              className={`ec-orb h-24 w-24 rounded-full flex items-center justify-center text-4xl ${
+              className={`ec-orb h-[72px] w-[72px] rounded-full flex items-center justify-center text-3xl ${
                 conv.state === 'coach_speaking' || conv.state === 'user_speaking' || conv.state === 'analyzing' ? 'ec-orb-active' : conv.state === 'error' ? '' : 'ec-orb-idle'
               }`}
             >
