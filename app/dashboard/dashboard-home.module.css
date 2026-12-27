@@ -108,6 +108,7 @@
   justify-content: center;
   width: 244px;
   height: 244px;
+  background: radial-gradient(circle, #7397c51a 0%, #7397c50d 30%, transparent 68%);
 }
 
 .radialOption {
@@ -152,11 +153,11 @@
   position: relative;
   z-index: 1;
   display: grid;
-  width: 64px;
-  height: 64px;
+  width: 88px;
+  height: 88px;
   place-items: center;
   border: 1px solid #f2f3f2;
-  border-radius: 20px;
+  border-radius: 27px;
   background:
     repeating-linear-gradient(108deg, #ffffff0a 0 1px, #353b4208 1px 3px),
     linear-gradient(145deg, #e7e8e7 0%, #bfc3c7 38%, #a6aab0 70%, #676f79 100%);
@@ -164,9 +165,10 @@
     inset 0 1px 2px #ffffffed,
     inset 0 -2px 3px #37404b70,
     0 5px 12px #00000045,
-    0 2px 12px #7397c52b;
+    0 2px 12px #7397c52b,
+    0 0 20px #7397c536;
   color: #303943;
-  font-size: 40px;
+  font-size: 48px;
   font-weight: 300;
   line-height: 1;
   text-shadow: 0 1px 1px #ffffffa6;
@@ -189,6 +191,7 @@
 
 .modules {
   display: grid;
+  margin-top: auto;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
@@ -273,6 +276,7 @@
   .home { padding-top: 0; }
   .sectionLabel { line-height: 12px; }
   .radial { width: 232px; height: 232px; }
+  .quickButton { width: 76px; height: 76px; border-radius: 24px; font-size: 44px; }
   .radialOption { width: 44px; height: 44px; border-radius: 14px; font-size: 8px; }
   .radialOption svg { width: 14px; height: 14px; }
   .modules { gap: 0; }
