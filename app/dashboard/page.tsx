@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import styles from "./dashboard-home.module.css";
 import { useTaskStore } from "@/store/taskStore";
 import { useAuthStore } from "@/store/authStore";
 import { getMonthNameFr } from "@/lib/monthHelper";
@@ -1532,70 +1533,105 @@ export default function DashboardPage() {
   const openOnboardingShowcase = openGuide; // alias conservé pour la section newcomer
 
   return (
-    <div className="h-[calc(100dvh-4rem)] min-h-0 overflow-hidden px-3 py-2 sm:px-6 sm:py-3">
-      <div className="mx-auto flex h-full w-full max-w-6xl flex-col gap-2.5">
-        <section aria-label="Fonctionnalités" className="grid shrink-0 grid-cols-4 gap-1.5 sm:grid-cols-6 sm:gap-2 lg:grid-cols-8">
+    <div className={styles.home}>
+      <div className={styles.content}>
+        <section aria-label="Ajout rapide" className={styles.quickSection}>
+          <p className={styles.sectionLabel}>Ajout rapide</p>
+          <div className={styles.radial}>
+            {quickCreateOptions.map((option, index) => {
+              const angle = (-90 + index * (360 / quickCreateOptions.length)) * (Math.PI / 180);
+              const radius = quickCreateOpen ? 94 : 0;
+              const x = Math.cos(angle) * radius;
+              const y = Math.sin(angle) * radius;
+
+              return (
+                <Link
+                  key={option.id}
+                  href={option.link}
+                  className={`${styles.radialOption} ${quickCreateOpen ? styles.optionOpen : styles.optionClosed}`}
+                  style={{
+                    transform: `translate(${x}px, ${y}px) scale(${quickCreateOpen ? 1 : 0.5})`,
+                  }}
+                  tabIndex={quickCreateOpen ? undefined : -1}
+                >
+                  <HomeIcon name={option.id} />
+                  <span>{option.label}</span>
+                </Link>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setQuickCreateOpen((prev) => !prev)}
+              className={styles.quickButton}
+              aria-label="Ajout rapide"
+              aria-expanded={quickCreateOpen}
+            >
+              <span aria-hidden="true">+</span>
+            </button>
+          </div>
+        </section>
+
+        <section aria-label="Fonctionnalités" className={styles.modules}>
           {cards.map((module) => (
             <Link
               key={module.id}
               href={module.link}
-              className="flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-slate-900/65 px-1.5 py-1.5 text-center text-[11px] font-semibold text-slate-100 transition hover:border-cyan-300/50 hover:bg-slate-800 sm:gap-2 sm:px-3 sm:text-sm"
+              className={styles.module}
             >
-              <span className="shrink-0 text-base sm:text-lg">{module.icon}</span>
-              <span className="truncate">{module.title}</span>
+              <HomeIcon name={module.id} />
+              <span>{({ memoire: "Mémoire", expenses: "Dépenses", reunions: "Réunions" } as Partial<Record<DashboardModuleId, string>>)[module.id] || module.title}</span>
             </Link>
           ))}
+          {isNewcomer && (
+            <button
+              type="button"
+              onClick={() => setSetupOpen((prev) => !prev)}
+              className={styles.module}
+            >
+              <HomeIcon name="settings" />
+              <span>Configurer</span>
+            </button>
+          )}
+        </section>
+
+        <section aria-label="Actions rapides" className={styles.dock}>
           <button
             type="button"
             onClick={openAssistantModal}
-            className="flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-cyan-300/35 bg-cyan-500/10 px-1.5 py-1.5 text-center text-[11px] font-semibold text-cyan-100 transition hover:bg-cyan-500/20 sm:gap-2 sm:px-3 sm:text-sm"
+            className={styles.dockAction}
           >
-            <span className="shrink-0 text-base sm:text-lg">🗣️</span>
-            <span className="truncate">Assistant</span>
+            <HomeIcon name="assistant" />
+            <span>Assistant</span>
           </button>
           <button
             type="button"
             onClick={openAssistantWithVoice}
-            className="flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-cyan-300/25 bg-cyan-500/5 px-1.5 py-1.5 text-center text-[11px] font-semibold text-cyan-100 transition hover:bg-cyan-500/15 sm:gap-2 sm:px-3 sm:text-sm"
+            className={styles.dockAction}
           >
-            <span className="shrink-0 text-base sm:text-lg">🎙️</span>
-            <span className="truncate">Vocal</span>
+            <HomeIcon name="vocal" />
+            <span>Vocal</span>
           </button>
           <button
             type="button"
             onClick={openGuide}
-            className="flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-indigo-300/30 bg-indigo-500/10 px-1.5 py-1.5 text-center text-[11px] font-semibold text-indigo-100 transition hover:bg-indigo-500/20 sm:gap-2 sm:px-3 sm:text-sm"
+            className={styles.dockAction}
           >
-            <span className="shrink-0 text-base sm:text-lg">🎬</span>
-            <span className="truncate">Guide</span>
+            <HomeIcon name="guide" />
+            <span>Guide</span>
           </button>
           <button
             type="button"
             onClick={() => setPropositionsOpen((prev) => !prev)}
-            className={`relative flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-xl border px-1.5 py-1.5 text-center text-[11px] font-semibold transition sm:gap-2 sm:px-3 sm:text-sm ${
-              propositionsOpen
-                ? 'border-cyan-300/40 bg-cyan-500/15 text-cyan-100'
-                : 'border-white/10 bg-slate-900/65 text-slate-100 hover:border-white/25'
-            }`}
+            className={`${styles.dockAction} ${propositionsOpen ? styles.dockActive : ""}`}
           >
-            <span className="shrink-0 text-base sm:text-lg">🤖</span>
-            <span className="truncate">Propositions</span>
+            <HomeIcon name="propositions" />
+            <span>Propositions</span>
             {proposals.length > 0 && (
               <span className="absolute -right-1 -top-1 rounded-full border border-cyan-300/50 bg-cyan-500/80 px-1.5 text-[10px] font-bold text-white">
                 {proposals.length}
               </span>
             )}
           </button>
-          {isNewcomer && (
-            <button
-              type="button"
-              onClick={() => setSetupOpen((prev) => !prev)}
-              className="flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-emerald-300/30 bg-emerald-500/10 px-1.5 py-1.5 text-center text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-500/20 sm:gap-2 sm:px-3 sm:text-sm"
-            >
-              <span className="shrink-0 text-base sm:text-lg">⚙️</span>
-              <span className="truncate">Configurer</span>
-            </button>
-          )}
         </section>
 
         {isNewcomer && setupOpen && (
@@ -2320,52 +2356,35 @@ export default function DashboardPage() {
           </div>
         )}
 
-        <section className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-3xl border border-white/10 bg-gradient-to-br from-slate-900/85 via-slate-900/75 to-slate-950/90 p-2 sm:p-3">
-          <div className="flex min-h-0 w-full flex-col items-center justify-center">
-            <p className="mb-1 text-xs uppercase tracking-[0.2em] text-slate-400">Ajout rapide</p>
-            <div className="relative flex h-[264px] w-[264px] shrink-0 items-center justify-center">
-              <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle,rgba(34,211,238,0.16)_0%,rgba(15,23,42,0)_68%)]" />
-              <div className="absolute h-[134px] w-[134px] rounded-full border border-cyan-300/20 bg-cyan-300/5" />
-              <div className="absolute h-[211px] w-[211px] rounded-full border border-cyan-300/10" />
-
-              {quickCreateOptions.map((option, index) => {
-                const angle = (-90 + index * (360 / quickCreateOptions.length)) * (Math.PI / 180);
-                const radius = quickCreateOpen ? 94 : 0;
-                const x = Math.cos(angle) * radius;
-                const y = Math.sin(angle) * radius;
-
-                return (
-                  <Link
-                    key={option.id}
-                    href={option.link}
-                    className={`absolute inline-flex h-[60px] w-[60px] flex-col items-center justify-center rounded-full border border-cyan-200/35 bg-slate-900/90 text-center shadow-[0_16px_30px_-20px_rgba(56,189,248,0.8)] transition-all duration-300 hover:border-cyan-200/70 hover:bg-slate-800 ${
-                      quickCreateOpen ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
-                    }`}
-                    style={{
-                      transform: `translate(${x}px, ${y}px) scale(${quickCreateOpen ? 1 : 0.5})`,
-                    }}
-                  >
-                    <span className="text-base">{option.icon}</span>
-                    <span className="mt-0.5 px-1 text-[9px] font-medium leading-tight text-slate-100">{option.label}</span>
-                  </Link>
-                );
-              })}
-
-              <button
-                type="button"
-                onClick={() => setQuickCreateOpen((prev) => !prev)}
-                className="relative z-10 inline-flex h-20 w-20 items-center justify-center rounded-full border border-cyan-100/80 bg-[conic-gradient(from_240deg,_#67e8f9,_#38bdf8,_#93c5fd,_#67e8f9)] text-5xl font-light leading-none text-slate-950 shadow-[0_24px_70px_-24px_rgba(34,211,238,0.95)] transition hover:scale-105"
-              >
-                <span className="absolute inset-1 rounded-full bg-gradient-to-br from-cyan-200 via-sky-200 to-blue-200" />
-                <span className="relative">+</span>
-              </button>
-            </div>
-
-          </div>
-        </section>
-
       </div>
     </div>
+  );
+}
+
+function HomeIcon({ name }: { name: string }) {
+  const paths: Record<string, string> = {
+    pro: "M3 8h18v12H3z M8 8V5h8v3 M3 12h18",
+    "task-pro": "M3 8h18v12H3z M8 8V5h8v3 M3 12h18",
+    perso: "M12 21s-8-4.5-8-10a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 11c0 5.5-8 10-8 10z",
+    "task-perso": "M12 21s-8-4.5-8-10a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 11c0 5.5-8 10-8 10z",
+    memoire: "M4 5h6a3 3 0 0 1 3 3v12a3 3 0 0 0-3-3H4z M20 5h-4a3 3 0 0 0-3 3v12a3 3 0 0 1 3-3h4z",
+    expenses: "M4 7h16v13H4z M4 10h16 M15 15h3 M7 4h10",
+    planning: "M4 6h16v14H4z M8 3v6 M16 3v6 M4 10h16 M8 14h2 M14 14h2",
+    courrier: "M3 6h18v12H3z M3 7l9 7 9-7",
+    emails: "M3 6h18v12H3z M3 7l9 7 9-7 M16 4h3",
+    reunions: "M12 15a3 3 0 0 0 3-3V7a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3z M6 12a6 6 0 0 0 12 0 M12 18v3 M9 21h6",
+    reunion: "M12 15a3 3 0 0 0 3-3V7a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3z M6 12a6 6 0 0 0 12 0 M12 18v3 M9 21h6",
+    english: "M4 5h16v12H9l-5 3z M8 9h8 M8 12h6",
+    assistant: "M4 5h16v12H9l-5 3z M8 10h8 M8 13h5",
+    vocal: "M12 15a3 3 0 0 0 3-3V7a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3z M6 12a6 6 0 0 0 12 0 M12 18v3",
+    guide: "M5 4h14v16H5z M9 8l6 4-6 4z",
+    propositions: "M12 3l1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5z M19 16v5 M16.5 18.5h5",
+    settings: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M12 3v2 M12 19v2 M3 12h2 M19 12h2 M5.6 5.6L7 7 M17 17l1.4 1.4 M18.4 5.6L17 7 M7 17l-1.4 1.4",
+  };
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d={paths[name]} />
+    </svg>
   );
 }
 

@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
 import { supabase } from "@/lib/supabase/client";
 import { useI18n } from "@/components/providers/LanguageProvider";
+import styles from "./dashboard-home.module.css";
 
 export default function DashboardLayout({
   children,
@@ -60,24 +61,24 @@ export default function DashboardLayout({
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[radial-gradient(circle_at_top,_#16324a_0%,_#0f172a_40%,_#020617_100%)] text-white">
+    <div className={pathname === "/dashboard" ? styles.shell : "min-h-screen flex flex-col bg-[radial-gradient(circle_at_top,_#16324a_0%,_#0f172a_40%,_#020617_100%)] text-white"}>
 
       {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-cyan-200/10 bg-slate-950/75 backdrop-blur-xl">
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-3 py-2.5 sm:gap-4 sm:px-6 sm:py-3">
+      <header className={pathname === "/dashboard" ? styles.header : "sticky top-0 z-30 border-b border-cyan-200/10 bg-slate-950/75 backdrop-blur-xl"}>
+        <div className={pathname === "/dashboard" ? styles.headerInner : "mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-3 py-2.5 sm:gap-4 sm:px-6 sm:py-3"}>
           
-          <Link href="/dashboard" className="flex items-center gap-3 transition hover:opacity-90">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-200/20 bg-cyan-400/15 font-bold text-cyan-200 shadow-lg shadow-cyan-950/40">
+          <Link href="/dashboard" className={pathname === "/dashboard" ? styles.brand : "flex items-center gap-3 transition hover:opacity-90"}>
+            <div className={pathname === "/dashboard" ? styles.brandMark : "flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-200/20 bg-cyan-400/15 font-bold text-cyan-200 shadow-lg shadow-cyan-950/40"}>
               CC
             </div>
             <div>
               <span className="text-base font-semibold tracking-tight text-white">Control Center</span>
-              <p className="text-[11px] text-slate-400">{t('nav.control')}</p>
+              <p className={pathname === "/dashboard" ? styles.signature : "text-[11px] text-slate-400"}>{pathname === "/dashboard" ? "FMY" : t('nav.control')}</p>
             </div>
           </Link>
 
           <div className="flex items-center gap-2">
-            <nav className="flex max-w-[52vw] items-center gap-1 overflow-x-auto rounded-xl border border-white/10 bg-slate-900/70 p-1 text-sm sm:max-w-none">
+            <nav className={pathname === "/dashboard" ? styles.settings : "flex max-w-[52vw] items-center gap-1 overflow-x-auto rounded-xl border border-white/10 bg-slate-900/70 p-1 text-sm sm:max-w-none"}>
               <Link
                 href="/dashboard/settings"
                 className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 font-medium transition sm:px-3 ${
@@ -103,7 +104,7 @@ export default function DashboardLayout({
       </header>
 
       {/* Page Content */}
-      <main className="flex-1 w-full">
+      <main className={pathname === "/dashboard" ? styles.main : "flex-1 w-full"}>
         {children}
       </main>
     </div>
