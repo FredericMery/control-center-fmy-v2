@@ -12,6 +12,10 @@ function makeWorker(saved = new Map(), badging = true) {
   const notifications = [];
   const messages = [];
   const lifecycle = [];
+  const navigation = [];
+  const client = { postMessage: (data) => messages.push(data),
+    navigate: async (target) => { navigation.push(target); return client; },
+    focus: async () => { navigation.push('focus'); return client; } };
   const navigator = badging ? {
     setAppBadge: async (count) => { badgeCalls.push(count); },
     clearAppBadge: async () => { badgeCalls.push(0); },
@@ -21,7 +25,7 @@ function makeWorker(saved = new Map(), badging = true) {
     location: { origin: "https://example.test" }, navigator,
     addEventListener: (name, fn) => handlers.set(name, fn),
     registration: { showNotification: async (title, options) => notifications.push({ title, options }) },
-    clients: { claim: async () => { lifecycle.push('activate'); }, matchAll: async () => [{ postMessage: (data) => messages.push(data) }] },
+    clients: { claim: async () => { lifecycle.push('activate'); }, matchAll: async () => [client], openWindow: async (target) => { navigation.push(target); } },
   };
   const caches = { open: async () => ({
     match: async (key) => saved.get(key)?.clone(),
@@ -42,7 +46,13 @@ function makeWorker(saved = new Map(), badging = true) {
   const push = (userId, count, updatedAt, extras = {}) => dispatch("push", {
     title: "Test", message: "Message", badgeCount: count, badgeUserId: userId, badgeUpdatedAt: updatedAt, ...extras,
   });
-  return { sync, push, dispatch, badgeCalls, notifications, messages, lifecycle };
+  const click = async (url) => {
+    const promises = [];
+    handlers.get("notificationclick")({ notification: { data: { url }, close() {} }, action: "",
+      waitUntil: (promise) => promises.push(promise) });
+    await Promise.all(promises);
+  };
+  return { sync, push, dispatch, click, badgeCalls, notifications, messages, lifecycle, navigation };
 }
 
 test("unread count is absolute and persists across service worker restarts", async () => {
@@ -94,4 +104,28 @@ test("standalone worker installs and claims root clients without precache or net
   await w.dispatch("activate");
   assert.deepEqual(w.lifecycle, ["install", "activate"]);
   assert.doesNotMatch(workerSource, /importScripts\s*\(|precacheAndRoute/);
+});
+
+test("detailed mode uses the pastel module icon and keeps deep link internal", async () => {
+  const w = makeWorker();
+  await w.sync("fred", 0, 1000);
+  await w.push("fred", 1, 2000, { title: "Pro — Tâche", message: "Information", icon: "/notification-icons/pro.png",
+    url: "/dashboard/tasks?type=pro&focus=123" });
+  assert.equal(w.notifications[0].title, "Pro — Tâche");
+  assert.equal(w.notifications[0].options.icon, "/notification-icons/pro.png");
+  await w.click(w.notifications[0].options.data.url);
+  assert.deepEqual(w.navigation, ["https://example.test/dashboard/tasks?type=pro&focus=123", "focus"]);
+  await w.click("https://elsewhere.test/");
+  assert.deepEqual(w.navigation.slice(-2), ["https://example.test/dashboard", "focus"]);
+});
+
+test("detailed message does not leak to a different or signed-out account", async () => {
+  const w = makeWorker();
+  await w.sync(null, 0, 1000);
+  await w.push("fred", 2, 2000, { title: "Secret", message: "Information privée", icon: "/notification-icons/pro.png",
+    url: "/dashboard/tasks?type=pro" });
+  assert.equal(w.notifications[0].title, "Control Center");
+  assert.equal(w.notifications[0].options.data.url, "/dashboard/notifications");
+  assert.equal(w.notifications[0].options.icon, "/icon-192.png");
+  assert.deepEqual(w.badgeCalls, [0]);
 });

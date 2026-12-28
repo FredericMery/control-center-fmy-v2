@@ -1,6 +1,7 @@
 import "server-only";
 import * as webpush from "web-push";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { presentPush, normalizeMode, type Notice, type PushMode } from "./presentation";
 
 export type DeviceSubscription = { endpoint: string; keys: { p256dh: string; auth: string } };
 
@@ -40,27 +41,28 @@ export async function countUnread(userId: string) {
   return count;
 }
 
-function badgePayload(userId: string, count: number, test = false) {
+function badgePayload(userId: string, count: number, notices: Notice[], mode: PushMode, test = false) {
   return {
-    title: test ? "Control Center — test" : "Control Center",
-    message: test ? "Ta notification de test est arrivée." : "Tu as de nouvelles notifications dans Control Center.",
-    url: "/dashboard/notifications",
+    ...presentPush(notices, mode),
     badgeCount: count,
     badgeUserId: userId,
     badgeUpdatedAt: Date.now(),
-    tag: test ? "control-center-badge-test" : "control-center-notifications",
+    // Une alerte de test ne remplace jamais une alerte réelle.
+    tag: test ? "control-center-badge-test" : notices.length === 1 && notices[0].ref_key
+      ? "cc-" + notices[0].ref_key.slice(0, 100)
+      : "cc-batch-" + Date.now(),
   };
 }
 
-export async function sendBadgeTest(userId: string, sub: DeviceSubscription) {
+export async function sendBadgeTest(userId: string, sub: DeviceSubscription, notice: Notice, mode: PushMode) {
   configureVapid();
   const count = await countUnread(userId);
-  await webpush.sendNotification(sub, JSON.stringify(badgePayload(userId, count, true)), { TTL: 300 });
+  await webpush.sendNotification(sub, JSON.stringify(badgePayload(userId, count, [notice], mode, true)), { TTL: 300 });
 }
 
 // Aucun push automatique depuis une Preview, qui partage éventuellement la base de production.
 // Le push est secondaire : une panne de livraison ne doit jamais annuler une notification en base.
-export async function publishNotificationBadge(userId: string) {
+export async function publishNotificationBadge(userId: string, notices: Notice[] = []) {
   if (process.env.VERCEL_ENV !== "production") return;
   try {
     const admin = getSupabaseAdminClient();
@@ -73,7 +75,11 @@ export async function publishNotificationBadge(userId: string) {
     configureVapid();
     const count = await countUnread(userId);
     if (count === 0) return;
-    const payload = JSON.stringify(badgePayload(userId, count));
+    // Le choix de confidentialité est un réglage du compte, pas un droit d'accès.
+    // Si la lecture échoue, rester discret (aucune donnée personnelle sur l'écran verrouillé).
+    const { data: authData, error: authError } = await admin.auth.admin.getUserById(userId);
+    const mode = authError ? "discreet" : normalizeMode(authData?.user?.user_metadata?.notification_push_mode);
+    const payload = JSON.stringify(badgePayload(userId, count, notices, mode));
     await Promise.allSettled(subscriptions.map(async (row) => {
       const sub = parseDeviceSubscription({ endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } });
       if (!sub) return;

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { isTrustedNotificationCron, publishNotificationBadge } from "@/lib/notifications/server";
+import type { Notice } from "@/lib/notifications/presentation";
 
 export async function GET(req: NextRequest) {
 
@@ -29,7 +30,7 @@ export async function GET(req: NextRequest) {
   for (const user of users) {
 
     if (user.summary_hour !== currentHour) continue;
-    let createdForUser = 0;
+    const createdForUser: Notice[] = [];
 
     const { data: tasks } = await supabase
       .from("tasks")
@@ -80,7 +81,8 @@ export async function GET(req: NextRequest) {
         message: `${pro} PRO • ${perso} PERSO • ${overdueCount} en retard`,
         read: false,
       });
-      if (!insertError) createdForUser++;
+      if (!insertError) createdForUser.push({ type: "summary", ref_key: summaryKey,
+        title: "Résumé quotidien", message: `${pro} PRO • ${perso} PERSO • ${overdueCount} en retard` });
     }
 
     // ===============================
@@ -107,7 +109,9 @@ export async function GET(req: NextRequest) {
           message: `La tâche "${task.title}" est en retard.`,
           read: false,
         });
-      if (!insertError) createdForUser++;
+      if (!insertError) createdForUser.push({ type: "deadline", ref_key: deadlineKey,
+        title: "Tâche en retard", message: `La tâche "${task.title}" est en retard.`,
+        moduleHint: task.type === "perso" ? "perso" : task.type === "pro" ? "pro" : undefined });
       }
     }
 
@@ -158,10 +162,10 @@ export async function GET(req: NextRequest) {
         message,
         read: false,
       });
-      if (!insertError) createdForUser++;
+      if (!insertError) createdForUser.push({ type: "tomorrow", ref_key: tomorrowKey, title: "À faire demain", message, moduleHint: "planning" });
     }
 
-    if (createdForUser > 0 && trustedCron) await publishNotificationBadge(user.user_id);
+    if (createdForUser.length > 0 && trustedCron) await publishNotificationBadge(user.user_id, createdForUser);
   }
 
   return NextResponse.json({ ok: true });

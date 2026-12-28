@@ -87,10 +87,19 @@ self.addEventListener('push', (event) => {
     data = { title: 'Control Center', message: event.data ? event.data.text() : '' };
   }
 
-  const isEnglish = data.kind === 'english';
-  const options = {
+  if (!data || typeof data !== 'object') data = {};
+
+  // Un ancien abonnement ne doit pas dévoiler de contenu détaillé après une déconnexion.
+  const deliver = async () => {
+    const prior = await readBadgeState();
+    if (typeof data.badgeUserId === 'string' && (!prior || prior.userId !== data.badgeUserId)) {
+      data = { ...data, title: 'Control Center', message: 'Tu as de nouvelles notifications dans Control Center.',
+        url: '/dashboard/notifications', icon: '/icon-192.png' };
+    }
+    const isEnglish = data.kind === 'english';
+    const options = {
     body: data.message || data.body || '',
-    icon: '/icon-192.png',
+    icon: typeof data.icon === 'string' && /^\/notification-icons\/(pro|perso|memoire|expenses|planning|courrier|emails|reunions|english)\.png$/.test(data.icon) ? data.icon : '/icon-192.png',
     badge: '/icon-192.png',
     tag: data.tag || undefined,
     renotify: Boolean(data.tag),
@@ -106,10 +115,12 @@ self.addEventListener('push', (event) => {
     ];
   }
 
-  event.waitUntil(Promise.all([
-    self.registration.showNotification(data.title || 'Control Center', options),
-    applyPushBadge(data).catch(() => undefined),
-  ]));
+    await Promise.all([
+      self.registration.showNotification(data.title || 'Control Center', options),
+      applyPushBadge(data).catch(() => undefined),
+    ]);
+  };
+  event.waitUntil(deliver());
 });
 
 self.addEventListener('notificationclick', (event) => {
@@ -129,13 +140,19 @@ self.addEventListener('notificationclick', (event) => {
     return;
   }
 
-  const target = new URL(url || '/dashboard', self.location.origin).href;
+  let target = new URL('/dashboard', self.location.origin).href;
+  try {
+    const candidate = new URL(url || '/dashboard', self.location.origin);
+    if (candidate.origin === self.location.origin) target = candidate.href;
+  } catch { /* Destination invalide : revenir à l’accueil. */ }
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clientList) => {
       for (const client of clientList) {
         if ('focus' in client) {
-          client.navigate(target).catch(() => undefined);
-          return client.focus();
+          try {
+            const navigated = await client.navigate(target);
+            if (navigated) return navigated.focus();
+          } catch { /* Ouvrir une nouvelle fenêtre si la navigation échoue. */ }
         }
       }
       return self.clients.openWindow(target);

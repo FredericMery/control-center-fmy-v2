@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { useTaskStore } from "@/store/taskStore";
 import { useAuthStore } from "@/store/authStore";
@@ -84,6 +84,8 @@ export default function TasksPage() {
   const searchParams = useSearchParams();
   const typeParam = searchParams.get("type") as "pro" | "perso" || "pro";
   const openCreate = searchParams.get("new") === "1";
+  const focusTaskId = searchParams.get("focus");
+  const openedFocus = useRef<string | null>(null);
 
   const user = useAuthStore((state) => state.user);
 
@@ -146,6 +148,26 @@ export default function TasksPage() {
       setShowModal(true);
     }
   }, [openCreate]);
+
+  // Un clic sur une notification ouvre la fiche concernée, y compris si elle est archivée.
+  useEffect(() => {
+    if (!focusTaskId) { openedFocus.current = null; return; }
+    if (!user || openedFocus.current === focusTaskId) return;
+    const target = tasks.find(task => task.id === focusTaskId && task.type === typeParam && task.user_id === user.id);
+    if (!target) return;
+    openedFocus.current = focusTaskId;
+    setSelectedCategory(null);
+    if (showArchived !== (target.archived === true)) toggleArchivedView();
+    setExpandedTaskId(target.id);
+  }, [focusTaskId, tasks, typeParam, user, showArchived, toggleArchivedView]);
+
+  useEffect(() => {
+    if (!focusTaskId || expandedTaskId !== focusTaskId) return;
+    const timer = setTimeout(() => {
+      document.getElementById(`task-${focusTaskId}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, 140);
+    return () => clearTimeout(timer);
+  }, [focusTaskId, expandedTaskId, showArchived]);
 
   const isDeadlinePassed = (deadline: string | null) => {
     if (!deadline) return false;
@@ -471,6 +493,7 @@ export default function TasksPage() {
               return (
                 <div
                   key={task.id}
+                  id={`task-${task.id}`}
                   className={`group relative cursor-pointer rounded-2xl border p-3 backdrop-blur-sm transition-all sm:p-5 ${
                     deadlinePassed
                       ? "border-red-500/50 bg-red-500/5"

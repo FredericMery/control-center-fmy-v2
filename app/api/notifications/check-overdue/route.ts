@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getUserIdFromRequest } from "@/lib/auth/serverAuth";
 import { isTrustedNotificationCron, publishNotificationBadge } from "@/lib/notifications/server";
+import type { Notice } from "@/lib/notifications/presentation";
 
 /**
  * API Route: Check overdue tasks and create notifications
@@ -42,7 +43,7 @@ export async function GET(req: NextRequest) {
   let totalNotificationsCreated = 0;
 
   for (const user of users) {
-    let createdForUser = 0;
+    const createdForUser: Notice[] = [];
     // Get all tasks for this user with:
     // - not archived
     // - status != "done"
@@ -90,12 +91,16 @@ export async function GET(req: NextRequest) {
 
         if (!error) {
           totalNotificationsCreated++;
-          createdForUser++;
+          createdForUser.push({
+            type: "deadline", ref_key: deadlineKey, title: "Tâche en retard",
+            message: `La tâche "${task.title}" a dépassé sa deadline.`,
+            moduleHint: task.type === "perso" ? "perso" : task.type === "pro" ? "pro" : undefined,
+          });
         }
       }
     }
-    if (createdForUser > 0 && user.deadline_reminder !== false && (trustedCron || userId)) {
-      await publishNotificationBadge(user.user_id);
+    if (createdForUser.length > 0 && user.deadline_reminder !== false && (trustedCron || userId)) {
+      await publishNotificationBadge(user.user_id, createdForUser);
     }
   }
 

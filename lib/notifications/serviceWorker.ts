@@ -2,7 +2,7 @@
 
 // Une URL versionnée permet de distinguer l'ancien worker Workbox de celui
 // qui contient les handlers actuels. Le scope racine reste inchangé.
-const workerScript = "/sw.js?v=badge-2";
+const workerScript = "/sw.js?v=badge-3";
 const timeoutMs = 22000;
 let pending: Promise<ServiceWorkerRegistration> | null = null;
 
@@ -38,7 +38,7 @@ async function activateWorker(): Promise<ServiceWorkerRegistration> {
     };
     return await Promise.race([
       new Promise<never>((_, reject) => {
-        timeout = setTimeout(() => reject(new Error(`Service de notifications non prêt (étape : ${stage}, v2). Réessaie dans quelques secondes.`)), timeoutMs);
+        timeout = setTimeout(() => reject(new Error(`Service de notifications non prêt (étape : ${stage}, v3). Réessaie dans quelques secondes.`)), timeoutMs);
       }),
       operation(),
     ]);

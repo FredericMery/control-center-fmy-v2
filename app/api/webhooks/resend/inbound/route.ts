@@ -1818,7 +1818,8 @@ async function createAliasReviewNotification(args: {
     console.error('create alias review notification failed', error);
   } else if (process.env.RESEND_INBOUND_WEBHOOK_TOKEN?.trim()) {
     // Le webhook a été authentifié par la route avant d'atteindre ce traitement.
-    await publishNotificationBadge(args.userId);
+    await publishNotificationBadge(args.userId, [{ type: "alias_review", ref_key: `alias-review-${args.requestId}`,
+      title: "Validation expéditeur requise", message, moduleHint: "emails" }]);
   }
 }
 

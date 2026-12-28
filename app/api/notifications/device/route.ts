@@ -2,6 +2,7 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { getUserIdFromRequest } from "@/lib/auth/serverAuth";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { countUnread, parseDeviceSubscription, sendBadgeTest } from "@/lib/notifications/server";
+import { isNotificationModule, moduleTheme, normalizeMode, type Notice } from "@/lib/notifications/presentation";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -28,6 +29,10 @@ function vapidUnavailable(missing: string[]) {
 
 export async function GET(request: NextRequest) {
   if (!await getUserIdFromRequest(request)) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  // Réglage disponible même si les clés VAPID ne sont pas encore configurées.
+  if (request.nextUrl.searchParams.has("preferences")) {
+    return NextResponse.json({ preview }, { headers: { "Cache-Control": "no-store" } });
+  }
   const missing = missingVapidKeys();
   if (missing.length) return vapidUnavailable(missing);
   return NextResponse.json(
@@ -72,6 +77,16 @@ export async function POST(request: NextRequest) {
     if (body.action === "test") {
       // Un test volontaire, limité à un par minute et à l'appareil appelant.
       // Le test crée une seule vraie notification non lue sur le compte connecté.
+      const module = isNotificationModule(body.module) ? body.module : "pro";
+      const mode = normalizeMode(body.mode);
+      const theme = moduleTheme(module);
+      const notice: Notice = {
+        type: "debug",
+        ref_key: `app-badge-test-${Math.floor(Date.now() / 60000)}-${module}`,
+        title: "Notification de test",
+        message: `Ceci est une notification de démonstration du module ${theme.label}. Appuie pour ouvrir le module.`,
+        moduleHint: module,
+      };
       const since = new Date(Date.now() - 60000).toISOString();
       const { count, error: recentError } = await admin.from("notifications")
         .select("id", { count: "exact", head: true }).eq("user_id", userId)
@@ -87,11 +102,11 @@ export async function POST(request: NextRequest) {
             .eq("type", "debug").like("ref_key", "app-badge-test-%").gte("created_at", since);
           if (pendingError || pendingCount) return;
           const { error: insertError } = await admin.from("notifications").insert({
-            user_id: userId, type: "debug", ref_key: `app-badge-test-${Math.floor(Date.now() / 60000)}`,
-            title: "Test de la pastille", message: "Marque cette notification comme lue pour vérifier le compteur.", read: false,
+            user_id: userId, type: notice.type, ref_key: notice.ref_key,
+            title: notice.title, message: notice.message, read: false,
           });
           if (insertError) throw insertError;
-          await sendBadgeTest(userId, subscription);
+          await sendBadgeTest(userId, subscription, notice, mode);
         } catch { console.warn("[notifications] test non livré"); }
       });
       return NextResponse.json({ ok: true, scheduled: true });

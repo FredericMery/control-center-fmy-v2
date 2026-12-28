@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { pathToFileURL } = require("node:url");
 const path = require("node:path");
 
-const script = "https://example.test/sw.js?v=badge-2";
+const script = "https://example.test/sw.js?v=badge-3";
 const moduleUrl = pathToFileURL(path.join(__dirname, "../../lib/notifications/serviceWorker.ts")).href;
 let serial = 0;
 async function withContainer(container, run) {
@@ -23,7 +23,7 @@ test("explicit root registration shares concurrent calls and requires the new ac
   const registration = { active: { scriptURL: "https://example.test/sw.js", state: "activated" } };
   await withContainer({ register: async (url, options) => {
     calls++;
-    assert.equal(url, "/sw.js?v=badge-2");
+    assert.equal(url, "/sw.js?v=badge-3");
     assert.deepEqual(options, { scope: "/", updateViaCache: "none" });
     setTimeout(() => { registration.active = { scriptURL: script, state: "activated" }; }, 10);
     return registration;

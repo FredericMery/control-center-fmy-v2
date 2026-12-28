@@ -91,7 +91,8 @@ export async function runReunionFollowupCron(request: NextRequest, type: 'daily'
       read: false,
     });
     if (!notificationError && isTrustedNotificationCron(request, process.env.REUNION_FOLLOWUP_CRON_SECRET)) {
-      await publishNotificationBadge(userId);
+      await publishNotificationBadge(userId, [{ type: "reunion_followup", ref_key: refKey,
+        title: "Suivi réunion critique", message: `${value.lateActions} action(s) critique(s) en retard sur ${value.meetings} réunion(s).`, moduleHint: "reunions" }]);
     }
   }
 

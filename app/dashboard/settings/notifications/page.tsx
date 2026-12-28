@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { activateBadgeDevice, sendDeviceBadgeTest } from "@/lib/notifications/deviceClient";
+import { activateBadgeDevice, getNotificationPreferences, sendDeviceBadgeTest } from "@/lib/notifications/deviceClient";
+import { MODULE_LABELS, moduleTheme, normalizeMode, type PushMode } from "@/lib/notifications/presentation";
+import { DASHBOARD_MODULES, type DashboardModuleId } from "@/lib/modules/dashboardModules";
 import { supabase } from "@/lib/supabase/client";
 import { useAuthStore } from "@/store/authStore";
 import { useI18n } from "@/components/providers/LanguageProvider";
@@ -24,6 +26,11 @@ export default function NotificationSettingsPage() {
   const [deviceMessage, setDeviceMessage] = useState("");
   const [deviceError, setDeviceError] = useState(false);
   const [deviceReady, setDeviceReady] = useState(false);
+  const [pushMode, setPushMode] = useState<PushMode>("discreet");
+  const [previewMode, setPreviewMode] = useState<boolean | null>(null);
+  const [modeSaving, setModeSaving] = useState(false);
+  const [modeError, setModeError] = useState("");
+  const [testModule, setTestModule] = useState<DashboardModuleId>("pro");
 
   const [settings, setSettings] = useState({
     daily_summary: true,
@@ -62,7 +69,45 @@ export default function NotificationSettingsPage() {
     };
 
     fetchSettings();
-  }, [user]);
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+    setPreviewMode(null);
+    const loadMode = async () => {
+      try {
+        const { preview } = await getNotificationPreferences();
+        if (!active) return;
+        const mode = preview
+          ? normalizeMode(window.localStorage.getItem(`cc-preview-push-mode-${user.id}`))
+          : normalizeMode(user.user_metadata?.notification_push_mode);
+        setPushMode(mode);
+        setPreviewMode(preview);
+        setModeError("");
+      } catch {
+        if (active) setModeError("Impossible de vérifier le réglage de confidentialité. Réessaie en rouvrant cette page.");
+      }
+    };
+    void loadMode();
+    return () => { active = false; };
+  }, [user?.id, user?.user_metadata?.notification_push_mode]);
+
+  const changeMode = async (mode: PushMode) => {
+    if (!user || previewMode === null || modeSaving) return;
+    setModeSaving(true);
+    setModeError("");
+    try {
+      if (previewMode) {
+        window.localStorage.setItem(`cc-preview-push-mode-${user.id}`, mode);
+      } else {
+        const { error } = await supabase.auth.updateUser({ data: { notification_push_mode: mode } });
+        if (error) throw error;
+      }
+      setPushMode(mode);
+    } catch { setModeError("Impossible d’enregistrer ce réglage. Réessaie."); }
+    finally { setModeSaving(false); }
+  };
 
   const updateSetting = (key: NotificationSettingKey, value: boolean | number) => {
     setSettings((prev) => ({
@@ -118,8 +163,8 @@ export default function NotificationSettingsPage() {
     setDeviceError(false);
     setDeviceMessage("Test dans quelques secondes. Reviens sur l’écran d’accueil pour voir la pastille.");
     try {
-      await sendDeviceBadgeTest();
-      setDeviceMessage("Test programmé dans 8 secondes. Reviens à l’écran d’accueil ; ensuite, marque la notification de test comme lue pour vérifier la décrémentation.");
+      await sendDeviceBadgeTest(pushMode, testModule);
+      setDeviceMessage("Test programmé dans 8 secondes. Reviens à l’écran d’accueil, touche l’alerte pour ouvrir le module, puis marque le test comme lu dans le centre.");
     } catch (error) {
       setDeviceError(true);
       setDeviceMessage(error instanceof Error ? error.message : "Test impossible");
@@ -152,7 +197,33 @@ export default function NotificationSettingsPage() {
             className="w-full rounded-xl border border-sky-300/30 bg-sky-400/15 px-4 py-3 text-sm text-sky-100 disabled:opacity-50">
             {deviceReady ? "Vérifier l’activation" : "Activer sur cet appareil"}
           </button>
-          <button type="button" onClick={testDevice} disabled={!deviceReady || deviceBusy}
+          <div className="space-y-2 border-t border-white/10 pt-3">
+            <h3 className="text-sm font-medium text-slate-100">Contenu des alertes</h3>
+            <div className="grid grid-cols-2 gap-2">
+              {(["discreet", "detailed"] as const).map(mode => (
+                <button key={mode} type="button" aria-pressed={pushMode === mode}
+                  onClick={() => void changeMode(mode)} disabled={previewMode === null || modeSaving || deviceBusy}
+                  className={`rounded-xl border px-3 py-2 text-sm disabled:opacity-50 ${pushMode === mode ? "border-sky-300/50 bg-sky-400/15 text-sky-100" : "border-white/10 text-slate-300"}`}>
+                  {mode === "discreet" ? "Discret" : "Détaillé"}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs leading-relaxed text-slate-400">
+              {pushMode === "discreet" ? "Message générique sur l’écran verrouillé. Le clic ouvre toujours l’élément concerné si disponible."
+                : "Module, objet et contenu de la notification peuvent être visibles sur l’écran verrouillé."}
+              {previewMode === true && " Ce réglage de test reste sur cet appareil."}
+            </p>
+            {modeError && <p role="alert" className="text-xs text-rose-300">{modeError}</p>}
+          </div>
+          <div className="space-y-2 border-t border-white/10 pt-3">
+            <label htmlFor="test-module" className="text-xs text-slate-300">Module à tester</label>
+            <select id="test-module" value={testModule} onChange={(event) => setTestModule(event.target.value as DashboardModuleId)}
+              disabled={deviceBusy} className="w-full rounded-xl border bg-slate-950 px-3 py-2 text-sm"
+              style={{ borderColor: moduleTheme(testModule).accent + "66", color: moduleTheme(testModule).accent }}>
+              {DASHBOARD_MODULES.map(module => <option key={module.id} value={module.id}>{MODULE_LABELS[module.id]}</option>)}
+            </select>
+          </div>
+          <button type="button" onClick={testDevice} disabled={!deviceReady || deviceBusy || modeSaving || previewMode === null}
             className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-slate-200 disabled:opacity-50">
             Envoyer une notification de test
           </button>

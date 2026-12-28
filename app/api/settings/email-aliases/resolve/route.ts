@@ -138,7 +138,8 @@ export async function POST(request: NextRequest) {
         .update({ read: true })
         .eq('user_id', userId)
         .eq('ref_key', `alias-review-${requestId}`);
-      if (!notificationError) await publishNotificationBadge(userId);
+      if (!notificationError) await publishNotificationBadge(userId, [{ type: "info", title: "Alias ajouté",
+        message: `L’expéditeur ${senderEmail} est maintenant reconnu. Tâche créée.`, moduleHint: "emails" }]);
 
       return NextResponse.json({
         success: true,
@@ -180,7 +181,8 @@ export async function POST(request: NextRequest) {
       .update({ read: true })
       .eq('user_id', userId)
       .eq('ref_key', `alias-review-${requestId}`);
-      if (!notificationError) await publishNotificationBadge(userId);
+      if (!notificationError) await publishNotificationBadge(userId, [{ type: "info", title: "Alias refusé",
+      message: `Un email a été renvoyé à ${pending.sender_email} pour préciser le destinataire.`, moduleHint: "emails" }]);
 
     return NextResponse.json({
       success: true,

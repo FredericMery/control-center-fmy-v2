@@ -3,12 +3,14 @@
 import { getAuthHeaders } from "@/lib/auth/clientSession";
 import { syncAppBadge } from "./appBadge";
 import { getReadyServiceWorker } from "./serviceWorker";
+import type { DashboardModuleId } from "../modules/dashboardModules";
+import type { PushMode } from "./presentation";
 
 type Config = { publicKey: string | null; configured: boolean; preview: boolean };
 type Result = { ok: boolean; preview?: boolean; unreadCount?: number; scheduled?: boolean };
 
-async function deviceApi<T>(body?: unknown): Promise<T> {
-  const response = await fetch("/api/notifications/device", {
+async function deviceApi<T>(body?: unknown, suffix = ""): Promise<T> {
+  const response = await fetch("/api/notifications/device" + suffix, {
     method: body ? "POST" : "GET",
     headers: await getAuthHeaders(Boolean(body)),
     body: body ? JSON.stringify(body) : undefined,
@@ -44,10 +46,14 @@ export async function activateBadgeDevice(userId: string): Promise<Result> {
   return result;
 }
 
-export async function sendDeviceBadgeTest(): Promise<Result> {
+export async function getNotificationPreferences(): Promise<{ preview: boolean }> {
+  return deviceApi<{ preview: boolean }>(undefined, "?preferences=1");
+}
+
+export async function sendDeviceBadgeTest(mode: PushMode, module: DashboardModuleId): Promise<Result> {
   if (!support() || Notification.permission !== "granted") throw new Error("Active d’abord les notifications sur cet appareil.");
   const registration = await getReadyServiceWorker();
   const subscription = await registration.pushManager.getSubscription();
   if (!subscription) throw new Error("Active d’abord les notifications sur cet appareil.");
-  return deviceApi<Result>({ action: "test", subscription: subscription.toJSON() });
+  return deviceApi<Result>({ action: "test", subscription: subscription.toJSON(), mode, module });
 }
