@@ -23,3 +23,6 @@ Tester sur iPhone: lecture d’un événement existant, créer « Test H+ » dan
 
 ## Priorité iPhone
 Le besoin est l'accès à l'agrégateur Calendrier iOS, distinct d'un compte iCloud ou Outlook. La PWA ne peut pas appeler EventKit : le choix « Calendrier de l’iPhone » est mis en avant, mais n’est pas une connexion active. Une future version iOS native doit demander l’accès complet via EventKit, lire les calendriers autorisés et créer sur defaultCalendarForNewEvents, sans doubler les connexions fournisseurs. Les réglages web restent disponibles pour les autres utilisateurs. Aucun changement de calendrier de destination effectif avant disponibilité du pont natif.
+
+## Prototype iOS natif
+Le projet Xcode `ios/HPlusPreview` ajoute EventKit via une WebView à origine Preview autorisée. En mode natif, la lecture/écriture se fait sur l'appareil, le calendrier iOS par défaut est dynamique, les connexions fournisseur directes ne sont pas utilisées. Autorisation complète explicite et confirmation native avant écriture. L'assistant utilise un endpoint d'interprétation sans envoyer les événements locaux au serveur, puis calcule les réponses à partir de la lecture EventKit. Voir le README iOS pour la compilation/signature et les tests physiques. Les versions web non natives restent inchangées fonctionnellement.

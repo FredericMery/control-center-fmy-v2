@@ -11,6 +11,7 @@ export type WorkspacePreferences = { defaultCalendar: string; hidden: string[]; 
 export type WorkspaceData = {
   calendars: CalendarChoice[]; events: WorkspaceEvent[]; warnings: string[];
   preferences: WorkspacePreferences; timezone: string; checkedAt: string;
+  native?: { available: boolean; authorized: boolean; systemDefault: string | null };
 };
 export type EventDraft = { title: string; start: string; end: string; location?: string; description?: string; calendarKey: string; type?: 'pro'|'perso'; requestId?: string };
 export const INTERNAL = 'hplus';

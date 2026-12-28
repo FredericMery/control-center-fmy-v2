@@ -75,3 +75,33 @@ test('provider Microsoft uses UTC, scoped calendar, true deletion 204, and prese
     assert.equal(calls.filter(c=>c.init.method==='DELETE').length,1);
   }finally{global.fetch=old;}
 });
+test('native bridge uses iOS system default dynamically, not Outlook or a saved override',async()=>{
+  const origWindow=global.window, origStorage=global.localStorage;
+  const store=new Map();let defaultKey='iphone:one',sent=[];
+  const now=new Date().toISOString();
+  global.localStorage={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};
+  global.window={webkit:{messageHandlers:{hplusCalendar:{postMessage:async p=>{sent.push(p);return {calendars:[{key:'iphone:one',writable:true,provider:'iphone',label:'One'},{key:'iphone:two',writable:true,provider:'iphone',label:'Two'}],events:[],warnings:[],timezone:'Europe/Paris',checkedAt:now,native:{available:true,authorized:true,systemDefault:defaultKey}};}}}}};
+  try{
+    const bridge=load('components/agenda/nativeCalendar.ts',{'@/store/authStore':{useAuthStore:{getState:()=>({user:{id:'fred'}})}},'@/lib/calendar/workspace/model':m});
+    assert.equal(bridge.usesNativeCalendar(),true);
+    let data=await bridge.nativeRead();assert.equal(data.preferences.defaultCalendar,'iphone:one');
+    bridge.saveNativePreferences({defaultCalendar:'other',hidden:['iphone:two'],ignoredForAvailability:['iphone:one']},data);
+    defaultKey='iphone:two';data=await bridge.nativeRead();assert.equal(data.preferences.defaultCalendar,'iphone:two');
+    assert.equal(data.preferences.hidden[0],'iphone:two');
+    await bridge.authorizeNativeCalendar();assert.equal(sent.at(-1).method,'authorize');
+    bridge.setCalendarMode('web');assert.equal(bridge.usesNativeCalendar(),false);
+    bridge.setCalendarMode('native');assert.equal(bridge.usesNativeCalendar(),true);
+  }finally{global.window=origWindow;global.localStorage=origStorage;}
+});
+test('native assistant sends only question interpretation, then evaluates local calendar events',async()=>{
+  const origWindow=global.window,origStorage=global.localStorage;
+  global.localStorage={getItem:()=>null,setItem:()=>{}};
+  const calls=[];const privateEvent={id:'private',calendarKey:'iphone:one',title:'Private test event',start:'2026-12-28T13:00:00Z',end:'2026-12-28T14:00:00Z',blocking:true,location:'',description:'private',provider:'iphone'};
+  global.window={webkit:{messageHandlers:{hplusCalendar:{postMessage:async p=>{calls.push(p);return {calendars:[{key:'iphone:one',provider:'iphone',writable:true}],events:p.start?[privateEvent]:[],warnings:[],timezone:'Europe/Paris',checkedAt:new Date().toISOString(),native:{available:true,authorized:true,systemDefault:'iphone:one'}};}}}}};
+  try{
+    const bridge=load('components/agenda/nativeCalendar.ts',{'@/store/authStore':{useAuthStore:{getState:()=>({user:{id:'fred'}})}},'@/lib/calendar/workspace/model':m});
+    let received;
+    const answer=await bridge.answerNative('mes rendez-vous',async zone=>{received=zone;return {intent:{kind:'list',from:'2026-12-28T00:00:00Z',to:'2026-12-29T00:00:00Z',duration:30,query:'',title:'',start:null},mode:'ia',workingHours:prefs};});
+    assert.equal(received,'Europe/Paris');assert.equal(answer.events[0].title,'Private test event');assert.equal(calls.length,2);assert.equal(calls[1].method,'read');
+  }finally{global.window=origWindow;global.localStorage=origStorage;}
+});

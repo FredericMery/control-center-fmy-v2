@@ -10,7 +10,9 @@ export async function POST(req:NextRequest){
     const uid=await userFor(req);if(!uid)return json({error:'Connexion requise.'},401);
     const body=await req.json(),prompt=String(body.prompt||'').trim();
     if(!prompt||prompt.length>1000)return json({error:'Écris une question de 1 à 1 000 caractères.'},400);
-    const prefs=await getSchedulingPreferences(uid),zone=prefs.timezone,now=new Date();
+    const prefs=await getSchedulingPreferences(uid),now=new Date();
+    let zone=prefs.timezone;
+    if(body.interpretOnly===true&&typeof body.deviceTimezone==='string'&&body.deviceTimezone.length<100){try{new Intl.DateTimeFormat('fr-FR',{timeZone:body.deviceTimezone});zone=body.deviceTimezone;}catch{/* use account timezone */}}
     let intent:Intent=fallbackIntent(prompt,zone,now),mode='simple';
     // The model receives only the question and the local reference date, not the contents of the calendars.
     if(process.env.OPENAI_API_KEY){
@@ -19,6 +21,7 @@ export async function POST(req:NextRequest){
         const data=await r.json();if(r.ok){intent=normalizeIntent(JSON.parse(data.choices[0].message.content),zone,now);mode='ia';}
       }catch{/* fallback local, reported explicitly */}
     }
+    if(body.interpretOnly===true)return json({intent,mode,workingHours:{day_start_time:prefs.day_start_time,day_end_time:prefs.day_end_time,lunch_start_time:prefs.lunch_start_time,lunch_end_time:prefs.lunch_end_time,minimum_buffer_minutes:prefs.minimum_buffer_minutes,allow_meetings_on_weekends:prefs.allow_meetings_on_weekends,protected_time_blocks:prefs.protected_time_blocks}});
     if(intent.kind==='unknown')return json({answer:'Je peux rechercher tes rendez-vous, vérifier tes disponibilités ou préparer un rendez-vous. Pour déplacer ou supprimer un événement, ouvre sa fiche.',mode,slots:[],events:[],warnings:[]});
     const result=await workspace(uid,{start:intent.from,end:intent.to});
     const events=result.events.filter(e=>overlaps(e.start,e.end,intent.from,intent.to));
