@@ -20,3 +20,6 @@
 ## Tests
 node --test tests/agenda-workspace/*.cjs
 Tester sur iPhone: lecture d’un événement existant, créer « Test H+ » dans Outlook, vérifier dans Calendrier iOS, déplacer depuis H+, modifier depuis iOS et actualiser H+, supprimer uniquement le test. Tester une recherche de disponibilité, un conflit, une connexion expirée et une source en lecture seule.
+
+## Priorité iPhone
+Le besoin est l'accès à l'agrégateur Calendrier iOS, distinct d'un compte iCloud ou Outlook. La PWA ne peut pas appeler EventKit : le choix « Calendrier de l’iPhone » est mis en avant, mais n’est pas une connexion active. Une future version iOS native doit demander l’accès complet via EventKit, lire les calendriers autorisés et créer sur defaultCalendarForNewEvents, sans doubler les connexions fournisseurs. Les réglages web restent disponibles pour les autres utilisateurs. Aucun changement de calendrier de destination effectif avant disponibilité du pont natif.
