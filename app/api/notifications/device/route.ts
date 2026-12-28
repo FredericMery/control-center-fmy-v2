@@ -8,10 +8,32 @@ export const maxDuration = 30;
 
 const preview = process.env.VERCEL_ENV !== "production";
 
+// Ne jamais renvoyer les valeurs secrètes : seuls les noms manquants sont affichés.
+function missingVapidKeys() {
+  const missing: string[] = [];
+  if (!process.env.VAPID_PUBLIC_KEY?.trim()) missing.push("VAPID_PUBLIC_KEY");
+  if (!process.env.VAPID_PRIVATE_KEY?.trim()) missing.push("VAPID_PRIVATE_KEY");
+  return missing;
+}
+
+function vapidUnavailable(missing: string[]) {
+  const environment = process.env.VERCEL_ENV || "local";
+  const branch = process.env.VERCEL_GIT_COMMIT_REF || "inconnue";
+  const revision = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || "inconnue";
+  const error = preview
+    ? `VAPID non configuré : ${missing.join(", ")}. Environnement : ${environment} ; branche : ${branch} ; version : ${revision}.`
+    : "Notifications non configurées côté serveur (VAPID).";
+  return NextResponse.json({ error }, { status: 503, headers: { "Cache-Control": "no-store" } });
+}
+
 export async function GET(request: NextRequest) {
   if (!await getUserIdFromRequest(request)) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  const publicKey = process.env.VAPID_PUBLIC_KEY || null;
-  return NextResponse.json({ publicKey, configured: Boolean(publicKey && process.env.VAPID_PRIVATE_KEY), preview });
+  const missing = missingVapidKeys();
+  if (missing.length) return vapidUnavailable(missing);
+  return NextResponse.json(
+    { publicKey: process.env.VAPID_PUBLIC_KEY!.trim(), configured: true, preview },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }
 
 export async function POST(request: NextRequest) {
@@ -20,9 +42,8 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   const subscription = parseDeviceSubscription(body?.subscription);
   if (!subscription) return NextResponse.json({ error: "Abonnement push invalide" }, { status: 400 });
-  if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) {
-    return NextResponse.json({ error: "Notifications non configurées côté serveur (VAPID)." }, { status: 503 });
-  }
+  const missing = missingVapidKeys();
+  if (missing.length) return vapidUnavailable(missing);
   try {
     const admin = getSupabaseAdminClient();
 
