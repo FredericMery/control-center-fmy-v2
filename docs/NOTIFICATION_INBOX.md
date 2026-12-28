@@ -1,0 +1,8 @@
+# Boîte de réception des notifications
+
+- À l’accueil, chaque module montre seulement son nombre de notifications non lues avec son accent officiel. Appuyer sur le module ouvre le module ; toucher le compteur ouvre le centre filtré. Le module permanent Notifications indique le total, y compris les alertes générales et celles des modules masqués.
+- La boîte de réception s’affiche par défaut sur les non-lues. Ouvrir une carte enregistre la lecture en base avant la navigation vers sa tâche ou son module. Les notifications générales s’ouvrent dans un panneau de détail. Les alertes sans référence fiable restent générales.
+- Les notifications lues ne sont pas supprimées : l’historique est chargé par pages, et une lecture accidentelle peut être annulée via « Remettre en non lue ». Les états se répercutent sur le centre, les compteurs d’accueil, et la pastille existante de l’icône.
+- Le store partagé charge toutes les alertes non lues par pages, avec une classification déduite des références de tâches réelles du compte connecté. Le provider maintient le comptage exact de la pastille iOS et actualise la boîte de réception sur les événements Supabase, retour au premier plan et périodiquement.
+- Aucun changement de schéma, VAPID, ou mécanisme push. Ouvrir seulement un module ou le centre ne marque pas ses alertes comme lues. Les clics depuis les bandeaux push conservent le comportement précédent, sans lecture automatique.
+- La Preview peut partager les données du compte de production : la lecture ou la remise en non-lue d’une notification réelle modifie son état partout. Utiliser une notification de test pour contrôler le fonctionnement sans toucher aux autres alertes.

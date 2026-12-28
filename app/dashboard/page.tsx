@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import Link from "next/link";
 import styles from "./dashboard-home.module.css";
 import { useTaskStore } from "@/store/taskStore";
+import { useNotificationStore } from "@/store/notificationStore";
+import { MODULE_LABELS } from "@/lib/notifications/presentation";
 import { useAuthStore } from "@/store/authStore";
 import { getMonthNameFr } from "@/lib/monthHelper";
 import { supabase } from "@/lib/supabase/client";
@@ -84,6 +86,12 @@ export default function DashboardPage() {
   const { t, language } = useI18n();
   const user = useAuthStore((state) => state.user);
   const { tasks, fetchTasks } = useTaskStore();
+  const notificationAccount = useNotificationStore(state => state.accountId);
+  const notificationReady = useNotificationStore(state => state.ready);
+  const moduleNotifications = useNotificationStore(state => state.moduleCounts);
+  const unreadNotifications = useNotificationStore(state => state.unreadCount);
+  const countsAvailable = notificationAccount === user?.id && notificationReady;
+  const totalNotifications = countsAvailable ? unreadNotifications : 0;
   const [visionCountMonth, setVisionCountMonth] = useState(0);
   const [activeMemoryCount, setActiveMemoryCount] = useState(0);
   const [enabledModules, setEnabledModules] = useState<DashboardModuleId[]>([]);
@@ -1576,17 +1584,26 @@ export default function DashboardPage() {
         </section>
 
         <section aria-label="Fonctionnalités" className={styles.modules}>
-          {cards.map((module) => (
-            <Link
-              key={module.id}
-              href={module.link}
-              className={styles.module}
-              style={{ "--module-accent": DASHBOARD_MODULE_THEMES[module.id].accent } as CSSProperties}
-            >
-              <HomeIcon name={module.id} />
-              <span>{({ memoire: "Mémoire", expenses: "Dépenses", reunions: "Réunions" } as Partial<Record<DashboardModuleId, string>>)[module.id] || module.title}</span>
-            </Link>
-          ))}
+          {cards.map((module) => {
+            const count = countsAvailable ? moduleNotifications[module.id] : 0;
+            const label = MODULE_LABELS[module.id];
+            return (
+              <div key={module.id} className={styles.moduleTile}
+                style={{ "--module-accent": DASHBOARD_MODULE_THEMES[module.id].accent } as CSSProperties}>
+                <Link href={module.link} className={styles.module}>
+                  <HomeIcon name={module.id} />
+                  <span>{label}</span>
+                </Link>
+                {count > 0 && (
+                  <Link href={`/dashboard/notifications?module=${module.id}`}
+                    className={styles.moduleBadgeLink}
+                    aria-label={`${label} : ${count} notification${count > 1 ? "s" : ""} non lue${count > 1 ? "s" : ""}`}>
+                    <span className={styles.moduleBadge}>{count > 99 ? "99+" : count}</span>
+                  </Link>
+                )}
+              </div>
+            );
+          })}
           {isNewcomer && (
             <button
               type="button"
@@ -1597,6 +1614,13 @@ export default function DashboardPage() {
               <span>Configurer</span>
             </button>
           )}
+          <Link href="/dashboard/notifications" className={`${styles.module} ${styles.notificationModule}`}
+            aria-label={`Notifications : ${totalNotifications} non lues`}>
+            <span className={styles.notificationModuleLabel}><HomeIcon name="notifications" /><span>Notifications</span></span>
+            {countsAvailable && totalNotifications > 0 ? (
+              <span className={styles.notificationTotal}>{totalNotifications} <span>non lue{totalNotifications > 1 ? "s" : ""}</span></span>
+            ) : countsAvailable ? <span className={styles.notificationQuiet}>À jour</span> : <span aria-hidden="true" className={styles.notificationQuiet}>—</span>}
+          </Link>
         </section>
 
         <section aria-label="Actions rapides" className={styles.dock}>
@@ -2384,6 +2408,7 @@ function HomeIcon({ name }: { name: string }) {
     vocal: "M12 15a3 3 0 0 0 3-3V7a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3z M6 12a6 6 0 0 0 12 0 M12 18v3",
     guide: "M5 4h14v16H5z M9 8l6 4-6 4z",
     propositions: "M12 3l1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5z M19 16v5 M16.5 18.5h5",
+    notifications: "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9 M10 21h4",
     settings: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M12 3v2 M12 19v2 M3 12h2 M19 12h2 M5.6 5.6L7 7 M17 17l1.4 1.4 M18.4 5.6L17 7 M7 17l-1.4 1.4",
   };
   return (

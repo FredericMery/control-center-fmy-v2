@@ -54,3 +54,44 @@ test("batch notifications open center, unknown privacy mode is discreet", async 
   assert.equal(m.normalizeMode("anything"), "discreet");
   assert.equal(m.presentPush([task, { ...task, moduleHint: "perso" }], "detailed").url, m.NOTIFICATION_CENTER);
 });
+
+test("per-module markers count only unique unread notifications for the active account", async () => {
+  const m = await mod;
+  const taskId = "12345678-1234-1234-1234-123456789abc";
+  const personalId = "22345678-1234-1234-1234-123456789abc";
+  const notice = (id, type, extras = {}) => ({ id, user_id: "fred", read: false, type, title: "Test", message: "Test", ...extras });
+  const rows = [
+    notice("1", "deadline", { ref_key: "deadline-" + taskId }),
+    notice("2", "task_pro"),
+    notice("3", "deadline", { ref_key: "deadline-" + personalId }),
+    notice("4", "courrier"),
+    notice("5", "summary"),
+    notice("6", "email", { read: true }),
+    notice("7", "reunion", { user_id: "other" }),
+    notice("1", "deadline", { ref_key: "deadline-" + taskId }),
+  ];
+  const types = { [taskId]: "pro", [personalId]: "perso" };
+  const counted = m.countUnreadByModule(rows, "fred", types);
+  assert.equal(counted.total, 5);
+  assert.equal(counted.byModule.pro, 2);
+  assert.equal(counted.byModule.perso, 1);
+  assert.equal(counted.byModule.courrier, 1);
+  assert.equal(counted.byModule.general, 1);
+  assert.equal(counted.byModule.emails, 0);
+  assert.equal(Object.values(counted.byModule).reduce((a,b) => a+b, 0), counted.total);
+  const read = m.countUnreadByModule(rows.map(n => n.id === "4" ? { ...n, read: true } : n), "fred", types);
+  assert.equal(read.total, 4);
+  assert.equal(read.byModule.courrier, 0);
+  assert.equal(m.countUnreadByModule(rows, null, types).total, 0);
+});
+
+test("unknown task classification remains general and reassigns without duplicating count", async () => {
+  const m = await mod;
+  const rows = [{ ...task, id: "1", user_id: "fred", read: false, moduleHint: undefined }];
+  const unknown = m.countUnreadByModule(rows, "fred", {});
+  assert.equal(unknown.byModule.general, 1);
+  const reassigned = m.countUnreadByModule(rows, "fred", { [id]: "perso" });
+  assert.equal(reassigned.byModule.general, 0);
+  assert.equal(reassigned.byModule.perso, 1);
+  assert.equal(reassigned.total, 1);
+});
