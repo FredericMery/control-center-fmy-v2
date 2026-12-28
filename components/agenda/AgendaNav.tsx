@@ -5,8 +5,8 @@ type AgendaNavKey = 'overview' | 'pro' | 'assistant' | 'multi' | 'dayplan' | 'pr
 const ITEMS: Array<{ key: AgendaNavKey; href: string; label: string; helper: string }> = [
   {
     key: 'overview',
-    href: '/dashboard/agenda',
-    label: 'Vue generale',
+    href: '/dashboard/agenda/avance',
+    label: 'Vue générale avancée',
     helper: 'Vision rapide et suivi multi-jours',
   },
   {
@@ -56,6 +56,7 @@ const ITEMS: Array<{ key: AgendaNavKey; href: string; label: string; helper: str
 export default function AgendaNav({ active }: { active: AgendaNavKey }) {
   return (
     <div className="mb-5 overflow-x-auto pb-1">
+      <Link href="/dashboard/agenda" className="mb-3 inline-flex rounded-xl border border-teal-300/25 px-3 py-2 text-sm text-teal-200">← Agenda principal</Link>
       <div className="flex min-w-max gap-2">
         {ITEMS.map((item) => {
           const isActive = item.key === active;

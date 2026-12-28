@@ -38,6 +38,7 @@ export async function PUT(request: NextRequest) {
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await request.json();
+    const current = await getSchedulingPreferences(userId);
     const payload = {
       user_id: userId,
       day_start_time: String(body?.day_start_time || '09:00'),
@@ -55,7 +56,7 @@ export async function PUT(request: NextRequest) {
       timezone: String(body?.timezone || 'Europe/Paris'),
       professional_email: body?.professional_email ? String(body.professional_email).toLowerCase() : null,
       holiday_country: body?.holiday_country ? String(body.holiday_country).toUpperCase() : 'FR',
-      metadata: body?.metadata || {},
+      metadata: { ...current.metadata, ...(body?.metadata || {}) },
     };
 
     const { data, error } = await supabase

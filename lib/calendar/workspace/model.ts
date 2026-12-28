@@ -1,0 +1,86 @@
+export type CalendarChoice = {
+  key: string; sourceId: string | null; calendarId: string | null;
+  provider: string; label: string; writable: boolean; primary: boolean;
+};
+export type WorkspaceEvent = {
+  id: string; calendarKey: string; remoteId: string | null; version: string | null;
+  title: string; start: string; end: string; allDay: boolean; blocking: boolean;
+  location: string; description: string; editable: boolean; provider: string;
+};
+export type WorkspacePreferences = { defaultCalendar: string; hidden: string[]; ignoredForAvailability: string[] };
+export type WorkspaceData = {
+  calendars: CalendarChoice[]; events: WorkspaceEvent[]; warnings: string[];
+  preferences: WorkspacePreferences; timezone: string; checkedAt: string;
+};
+export type EventDraft = { title: string; start: string; end: string; location?: string; description?: string; calendarKey: string; type?: 'pro'|'perso'; requestId?: string };
+export const INTERNAL = 'hplus';
+export const CALENDAR_ACCENT = '#A8D9D0';
+export function calendarKey(sourceId: string, calendarId: string) { return sourceId + ':' + encodeURIComponent(calendarId); }
+export function overlaps(start: string, end: string, from: string, to: string) {
+  return Date.parse(start) < Date.parse(to) && Date.parse(end) > Date.parse(from);
+}
+export function normalizePrefs(value: unknown): WorkspacePreferences {
+  const x = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+  const safe = (v: unknown) => Array.isArray(v) ? [...new Set(v.filter((s): s is string => typeof s === 'string' && s.length <= 2048))].slice(0, 100) : [];
+  return { defaultCalendar: typeof x.defaultCalendar === 'string' && x.defaultCalendar.length <= 2048 ? x.defaultCalendar : INTERNAL,
+    hidden: safe(x.hidden), ignoredForAvailability: safe(x.ignoredForAvailability) };
+}
+export function validRange(start: string, end: string, maxDays = 93) {
+  const a = Date.parse(start), b = Date.parse(end);
+  return Number.isFinite(a) && Number.isFinite(b) && a < b && b - a <= maxDays * 86400000;
+}
+export function validateDraft(input: unknown): EventDraft {
+  if (!input || typeof input !== 'object') throw new Error('Rendez-vous manquant.');
+  const d = input as Record<string, unknown>;
+  if (typeof d.title !== 'string' || !d.title.trim() || d.title.length > 200) throw new Error('Indique un titre (200 caractères maximum).');
+  if (typeof d.start !== 'string' || typeof d.end !== 'string' || !validRange(d.start,d.end,7)) throw new Error('Dates ou durée invalides.');
+  if (typeof d.calendarKey !== 'string' || d.calendarKey.length > 2048) throw new Error('Calendrier invalide.');
+  return { title:d.title.trim(), start:new Date(d.start).toISOString(), end:new Date(d.end).toISOString(), calendarKey:d.calendarKey,
+    location:typeof d.location==='string'?d.location.slice(0,500):'', description:typeof d.description==='string'?d.description.slice(0,4000):'',
+    type:d.type==='perso'?'perso':'pro',requestId:typeof d.requestId==='string' && /^[a-f0-9-]{36}$/i.test(d.requestId)?d.requestId:undefined };
+}
+export function localDay(iso: string | Date, zone: string) {
+  const p=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(iso));
+  return ['year','month','day'].map(k=>p.find(x=>x.type===k)?.value).join('-');
+}
+export function addDay(key: string, count: number) {
+  const d=new Date(key+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+count);return d.toISOString().slice(0,10);
+}
+// Find the UTC instant matching the wall clock, including DST. Reject impossible local times.
+export function wallTime(day: string, time: string, zone: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)||!/^\d{2}:\d{2}$/.test(time)) throw new Error('Date ou heure invalide.');
+  const target=Date.parse(day+'T'+time+':00Z');if(!Number.isFinite(target))throw new Error('Date invalide.');
+  let instant=target;
+  const fmt=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  const parts=(ms:number)=>{const p=fmt.formatToParts(new Date(ms));const get=(k:string)=>p.find(x=>x.type===k)?.value;return get('year')+'-'+get('month')+'-'+get('day')+'T'+get('hour')+':'+get('minute');};
+  for(let i=0;i<4;i++){const actual=Date.parse(parts(instant)+':00Z');if(actual===target)break;instant+=target-actual;}
+  if(parts(instant)!==day+'T'+time)throw new Error('Cette heure locale n’existe pas (changement d’heure).');
+  return new Date(instant).toISOString();
+}
+export function rangeForDay(day:string, zone:string, days=1) {return {start:wallTime(day,'00:00',zone),end:wallTime(addDay(day,days),'00:00',zone)};}
+export function clock(iso:string,zone:string){return new Intl.DateTimeFormat('fr-FR',{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(iso));}
+export function dateLabel(iso:string,zone:string){return new Intl.DateTimeFormat('fr-FR',{timeZone:zone,weekday:'short',day:'numeric',month:'short'}).format(new Date(iso));}
+export type WorkingHours = { day_start_time:string;day_end_time:string;lunch_start_time:string|null;lunch_end_time:string|null;minimum_buffer_minutes:number;allow_meetings_on_weekends:boolean;protected_time_blocks?:Array<Record<string,unknown>> };
+export function freeSlots(events:WorkspaceEvent[], from:string,to:string,zone:string,prefs:WorkingHours, duration:number, ignored:string[] = [],max=20) {
+  if(!validRange(from,to)||!Number.isFinite(duration)||duration<5||duration>720)return [];
+  const buffer=Math.max(0,Math.min(180,Number(prefs.minimum_buffer_minutes)||0))*60000;
+  const busy=events.filter(e=>e.blocking&&!ignored.includes(e.calendarKey)).map(e=>[Date.parse(e.start)-buffer,Date.parse(e.end)+buffer]);
+  const slots:{start:string;end:string}[]=[];
+  for(let day=localDay(from,zone);day<=localDay(to,zone);day=addDay(day,1)){
+    const weekday=new Date(day+'T12:00:00Z').getUTCDay();if(!prefs.allow_meetings_on_weekends&&[0,6].includes(weekday))continue;
+    const start=Math.max(Date.parse(from),Date.parse(wallTime(day,prefs.day_start_time.slice(0,5),zone)));
+    const end=Math.min(Date.parse(to),Date.parse(wallTime(day,prefs.day_end_time.slice(0,5),zone)));
+    const blocks=[...busy];
+    const add=(a:unknown,b:unknown)=>{if(typeof a==='string'&&typeof b==='string')blocks.push([Date.parse(wallTime(day,a.slice(0,5),zone)),Date.parse(wallTime(day,b.slice(0,5),zone))]);};
+    add(prefs.lunch_start_time,prefs.lunch_end_time);
+    for(const p of prefs.protected_time_blocks||[])add(p.startTime,p.endTime);
+    for(let t=Math.ceil(start/900000)*900000;t+duration*60000<=end;t+=900000){
+      const finish=t+duration*60000;
+      if(blocks.some(([a,b])=>t<b&&finish>a))continue;
+      slots.push({start:new Date(t).toISOString(),end:new Date(finish).toISOString()});
+      if(slots.length>=max)return slots;
+      t=finish-900000; // non-overlapping suggestions
+    }
+  }
+  return slots;
+}

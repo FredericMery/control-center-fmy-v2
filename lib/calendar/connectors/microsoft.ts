@@ -266,7 +266,7 @@ export async function deleteMicrosoftEvent(args: { accessToken: string; eventId:
   });
 }
 
-async function getValidMicrosoftAccessToken(source: CalendarSource): Promise<{
+export async function getValidMicrosoftAccessToken(source: CalendarSource): Promise<{
   accessToken: string;
   refreshedSource: CalendarSource;
 }> {
@@ -291,6 +291,7 @@ async function getValidMicrosoftAccessToken(source: CalendarSource): Promise<{
       updated_at: new Date().toISOString(),
     })
     .eq('id', source.id)
+    .eq('user_id', source.user_id)
     .select('*')
     .single();
 
