@@ -1,3 +1,71 @@
+// Compteur absolu, limité au compte connecté sur cette installation.
+const badgeCacheName = 'control-center-app-badge-v1';
+const badgeCacheKey = new URL('/__control_center_app_badge_state__', self.location.origin).href;
+let badgeQueue = Promise.resolve();
+let badgeState;
+
+function enqueueBadge(job) {
+  const operation = badgeQueue.then(job, job);
+  badgeQueue = operation.catch(() => undefined);
+  return operation.catch(() => undefined);
+}
+
+async function readBadgeState() {
+  if (badgeState !== undefined) return badgeState;
+  try {
+    const cache = await caches.open(badgeCacheName);
+    const saved = await cache.match(badgeCacheKey);
+    badgeState = saved ? await saved.json() : null;
+  } catch { badgeState = null; }
+  return badgeState;
+}
+
+async function saveBadgeState(state) {
+  badgeState = state;
+  try {
+    const cache = await caches.open(badgeCacheName);
+    await cache.put(badgeCacheKey, new Response(JSON.stringify(state)));
+  } catch { /* Continue même si CacheStorage est indisponible. */ }
+}
+
+async function renderBadge(count) {
+  if (count === 0 && typeof self.navigator.clearAppBadge === 'function') {
+    await self.navigator.clearAppBadge();
+  } else if (typeof self.navigator.setAppBadge === 'function') {
+    await self.navigator.setAppBadge(count);
+  }
+}
+
+function validBadgeCount(count) {
+  return Number.isSafeInteger(count) && count >= 0;
+}
+
+self.addEventListener('message', (event) => {
+  const data = event.data;
+  if (data?.type !== 'control-center:badge-sync' || !validBadgeCount(data.count) ||
+      !Number.isFinite(data.updatedAt) || (data.userId !== null && typeof data.userId !== 'string')) return;
+  event.waitUntil(enqueueBadge(async () => {
+    const prior = await readBadgeState();
+    if (prior && prior.userId === data.userId && prior.updatedAt > data.updatedAt) return;
+    await saveBadgeState({ userId: data.userId, count: data.count, updatedAt: data.updatedAt });
+    await renderBadge(data.count);
+  }));
+});
+
+async function applyPushBadge(data) {
+  if (!validBadgeCount(data.badgeCount) || typeof data.badgeUserId !== 'string' ||
+      !Number.isFinite(data.badgeUpdatedAt)) return;
+  await enqueueBadge(async () => {
+    const prior = await readBadgeState();
+    // Un ancien push d'un autre compte ou arrivé en retard ne réactive pas la pastille.
+    if (!prior || prior.userId !== data.badgeUserId || prior.updatedAt > data.badgeUpdatedAt) return;
+    await saveBadgeState({ userId: data.badgeUserId, count: data.badgeCount, updatedAt: data.badgeUpdatedAt });
+    await renderBadge(data.badgeCount);
+  });
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  for (const client of windows) client.postMessage({ type: 'control-center:badge-push' });
+}
+
 // Handlers push fusionnés au service worker généré par next-pwa (customWorkerDir: "worker").
 self.addEventListener('push', (event) => {
   let data = {};
@@ -26,7 +94,10 @@ self.addEventListener('push', (event) => {
     ];
   }
 
-  event.waitUntil(self.registration.showNotification(data.title || 'Control Center', options));
+  event.waitUntil(Promise.all([
+    self.registration.showNotification(data.title || 'Control Center', options),
+    applyPushBadge(data).catch(() => undefined),
+  ]));
 });
 
 self.addEventListener('notificationclick', (event) => {

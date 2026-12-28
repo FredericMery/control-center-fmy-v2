@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { activateBadgeDevice, sendDeviceBadgeTest } from "@/lib/notifications/deviceClient";
 import { supabase } from "@/lib/supabase/client";
 import { useAuthStore } from "@/store/authStore";
 import { useI18n } from "@/components/providers/LanguageProvider";
@@ -18,6 +20,10 @@ export default function NotificationSettingsPage() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deviceBusy, setDeviceBusy] = useState(false);
+  const [deviceMessage, setDeviceMessage] = useState("");
+  const [deviceError, setDeviceError] = useState(false);
+  const [deviceReady, setDeviceReady] = useState(false);
 
   const [settings, setSettings] = useState({
     daily_summary: true,
@@ -88,6 +94,38 @@ export default function NotificationSettingsPage() {
     setSaving(false);
   };
 
+  const activateDevice = async () => {
+    if (!user || deviceBusy) return;
+    setDeviceBusy(true);
+    setDeviceError(false);
+    setDeviceMessage("");
+    try {
+      const result = await activateBadgeDevice(user.id);
+      if (!result.preview) setSettings((prev) => ({ ...prev, push_enabled: true }));
+      setDeviceReady(true);
+      setDeviceMessage(result.preview
+        ? "Appareil prêt pour les tests Preview (pas d’activation globale en production)."
+        : "Notifications et pastille activées sur cet appareil.");
+    } catch (error) {
+      setDeviceError(true);
+      setDeviceMessage(error instanceof Error ? error.message : "Activation impossible");
+    } finally { setDeviceBusy(false); }
+  };
+
+  const testDevice = async () => {
+    if (!deviceReady || deviceBusy) return;
+    setDeviceBusy(true);
+    setDeviceError(false);
+    setDeviceMessage("Test dans quelques secondes. Reviens sur l’écran d’accueil pour voir la pastille.");
+    try {
+      await sendDeviceBadgeTest();
+      setDeviceMessage("Test programmé dans 8 secondes. Reviens à l’écran d’accueil ; ensuite, marque la notification de test comme lue pour vérifier la décrémentation.");
+    } catch (error) {
+      setDeviceError(true);
+      setDeviceMessage(error instanceof Error ? error.message : "Test impossible");
+    } finally { setDeviceBusy(false); }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-black text-white flex items-center justify-center">
@@ -104,6 +142,23 @@ export default function NotificationSettingsPage() {
       </h1>
 
       <div className="space-y-6 max-w-xl">
+
+        <section className="space-y-3 rounded-2xl border border-sky-300/20 bg-white/5 p-4">
+          <h2 className="text-sm font-semibold text-slate-100">Pastille sur l’icône</h2>
+          <p className="text-xs leading-relaxed text-slate-400">
+            Sur l’app installée, affiche le nombre de notifications non lues. Autorise également les pastilles dans les réglages iOS.
+          </p>
+          <button type="button" onClick={activateDevice} disabled={deviceBusy}
+            className="w-full rounded-xl border border-sky-300/30 bg-sky-400/15 px-4 py-3 text-sm text-sky-100 disabled:opacity-50">
+            {deviceReady ? "Vérifier l’activation" : "Activer sur cet appareil"}
+          </button>
+          <button type="button" onClick={testDevice} disabled={!deviceReady || deviceBusy}
+            className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-slate-200 disabled:opacity-50">
+            Envoyer une notification de test
+          </button>
+          {deviceMessage && <p role="status" className={`text-xs leading-relaxed ${deviceError ? "text-rose-300" : "text-slate-300"}`}>{deviceMessage}</p>}
+          <Link href="/dashboard/notifications" className="inline-block text-xs text-sky-300 underline underline-offset-4">Ouvrir le centre de notifications</Link>
+        </section>
 
         {/* TOGGLES */}
         {toggleItems.map((item) => (

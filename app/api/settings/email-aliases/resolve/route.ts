@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { getUserIdFromRequest } from '@/lib/auth/serverAuth';
+import { publishNotificationBadge } from '@/lib/notifications/server';
 import { Resend } from 'resend';
 
 const supabase = createClient(
@@ -122,7 +123,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Erreur validation demande alias' }, { status: 500 });
       }
 
-      await supabase
+      const { error: notificationError } = await supabase
         .from('notifications')
         .insert({
           user_id: userId,
@@ -137,6 +138,7 @@ export async function POST(request: NextRequest) {
         .update({ read: true })
         .eq('user_id', userId)
         .eq('ref_key', `alias-review-${requestId}`);
+      if (!notificationError) await publishNotificationBadge(userId);
 
       return NextResponse.json({
         success: true,
@@ -163,7 +165,7 @@ export async function POST(request: NextRequest) {
 
     await sendAliasGuidanceEmail(normalizeEmail(String(pending.sender_email || '')));
 
-    await supabase
+    const { error: notificationError } = await supabase
       .from('notifications')
       .insert({
         user_id: userId,
@@ -178,6 +180,7 @@ export async function POST(request: NextRequest) {
       .update({ read: true })
       .eq('user_id', userId)
       .eq('ref_key', `alias-review-${requestId}`);
+      if (!notificationError) await publishNotificationBadge(userId);
 
     return NextResponse.json({
       success: true,

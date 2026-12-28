@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
 import { supabase } from "@/lib/supabase/client";
+import { getAuthHeaders } from "@/lib/auth/clientSession";
 import { useI18n } from "@/components/providers/LanguageProvider";
 import styles from "./dashboard-home.module.css";
 
@@ -43,7 +44,8 @@ export default function DashboardLayout({
   useEffect(() => {
     if (!loading && user) {
       // Call the check-overdue API when app loads
-      fetch("/api/notifications/check-overdue")
+      getAuthHeaders(false)
+        .then((headers) => fetch("/api/notifications/check-overdue", { headers }))
         .then((res) => res.json())
         .catch((err) => console.error("Failed to check overdue tasks:", err));
     }

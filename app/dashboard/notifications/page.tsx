@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useNotificationStore } from "@/store/notificationStore";
 import { useAuthStore } from "@/store/authStore";
 import { useI18n } from "@/components/providers/LanguageProvider";
@@ -11,10 +11,14 @@ export default function NotificationsPage() {
   const {
     notifications,
     fetchNotifications,
-    markAsRead
+    markAsRead,
+    markAllAsRead,
+    unreadCount
   } = useNotificationStore();
 
   const { user, loading } = useAuthStore();
+  const [markingAll, setMarkingAll] = useState(false);
+  const [markError, setMarkError] = useState(false);
 
   useEffect(() => {
     // Only fetch notifications when auth is ready and user exists
@@ -29,6 +33,19 @@ export default function NotificationsPage() {
       <h1 className="text-xl font-light mb-8">
         {t('notifications.center')}
       </h1>
+      {unreadCount > 0 && (
+        <button type="button" disabled={markingAll}
+          onClick={async () => {
+            setMarkingAll(true);
+            setMarkError(false);
+            try { setMarkError(!await markAllAsRead()); } catch { setMarkError(true); }
+            finally { setMarkingAll(false); }
+          }}
+          className="mb-5 rounded-xl border border-sky-300/25 bg-sky-500/10 px-4 py-2 text-sm text-sky-200 disabled:opacity-50">
+          Tout marquer comme lu
+        </button>
+      )}
+      {markError && <p role="alert" className="mb-4 text-sm text-rose-300">Impossible de marquer les notifications comme lues.</p>}
 
       {loading && (
         <div className="text-gray-400">{t('common.loading')}</div>

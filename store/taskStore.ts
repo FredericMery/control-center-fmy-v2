@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import { supabase } from "@/lib/supabase/client";
+import { getAuthHeaders } from "@/lib/auth/clientSession";
+import { announceNotificationsChanged } from "@/lib/notifications/appBadge";
 import { useAuthStore } from "./authStore";
 
 export type Task = {
@@ -101,7 +103,7 @@ export const useTaskStore = create<TaskState>((set) => ({
       set((state) => ({ tasks: [normalizedTask, ...state.tasks] }));
 
       // 🔔 Check for overdue tasks after adding a new task
-      fetch("/api/notifications/check-overdue")
+      getAuthHeaders(false).then((headers) => fetch("/api/notifications/check-overdue", { headers }))
         .catch((err) => console.error("Failed to check overdue tasks:", err));
     }
   },
@@ -130,10 +132,11 @@ export const useTaskStore = create<TaskState>((set) => ({
         .from("notifications")
         .delete()
         .eq("ref_key", `deadline-${id}`);
+      announceNotificationsChanged();
     }
 
     // 🔔 Check for overdue tasks after status update
-    fetch("/api/notifications/check-overdue")
+    getAuthHeaders(false).then((headers) => fetch("/api/notifications/check-overdue", { headers }))
       .catch((err) => console.error("Failed to check overdue tasks:", err));
   },
 
