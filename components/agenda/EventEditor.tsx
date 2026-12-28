@@ -33,7 +33,7 @@ export default function EventEditor({event,seed,calendars,defaultCalendar,zone,o
   const quickDuration=(mins:number)=>{try{const d=new Date(Date.parse(wallTime(day,time,zone))+mins*60000);setEndDay(localDay(d,zone));setEndTime(clock(d.toISOString(),zone));setWarning(null);}catch{setError('Heure invalide.');}};
   return <div className={styles.form}>
     <div className={styles.row}><h2>{event?'Rendez-vous':'Nouveau rendez-vous'}</h2><button className={styles.icon} onClick={onClose} aria-label="Fermer" disabled={busy}>×</button></div>
-    {readOnly&&<div className={styles.warn}>Événement en lecture seule ici (invitation, série, calendrier partagé ou journée entière). Modifie-le dans son agenda d’origine.</div>}
+    {readOnly&&<div className={styles.warn}>{event?.provider==='iphone'?'Créneau professionnel importé depuis ton iPhone. Modifie le rendez-vous dans son agenda d’origine.':'Événement en lecture seule ici (invitation, série, calendrier partagé ou journée entière). Modifie-le dans son agenda d’origine.'}</div>}
     {error&&<div role="alert" className={styles.error}>{error}</div>}
     <form className={styles.form} onSubmit={onSubmit} onChange={()=>setWarning(null)}>
       <label>Titre<input required maxLength={200} value={title} onChange={e=>setTitle(e.target.value)} placeholder="Ex. Point avec Abdou" disabled={readOnly}/></label>
