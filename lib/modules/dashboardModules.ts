@@ -1,5 +1,19 @@
 export type DashboardModuleId = 'pro' | 'perso' | 'memoire' | 'expenses' | 'planning' | 'courrier' | 'emails' | 'reunions' | 'english';
 
+// Palette officielle des modules : réutiliser accent comme couleur de thème
+// dans les futurs écrans pour garder l'identité visuelle cohérente.
+export const DASHBOARD_MODULE_THEMES = {
+  pro: { name: 'Bleu pervenche', accent: '#A7BDEB' },
+  perso: { name: 'Rose poudré', accent: '#EAB7C7' },
+  memoire: { name: 'Vert sauge', accent: '#B6D1A5' },
+  expenses: { name: 'Champagne', accent: '#E8CF9A' },
+  planning: { name: 'Turquoise d’eau', accent: '#A8D9D0' },
+  courrier: { name: 'Lavande', accent: '#CDBDEC' },
+  emails: { name: 'Pêche', accent: '#E9BCAA' },
+  reunions: { name: 'Bleu glacier', accent: '#A9D4EF' },
+  english: { name: 'Mauve orchidée', accent: '#DDB4E4' },
+} as const satisfies Record<DashboardModuleId, { name: string; accent: string }>;
+
 export type DashboardModule = {
   id: DashboardModuleId;
   title: string;

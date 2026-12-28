@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import styles from "./dashboard-home.module.css";
 import { useTaskStore } from "@/store/taskStore";
@@ -11,6 +11,7 @@ import { getAuthHeaders } from "@/lib/auth/clientSession";
 import { useI18n } from "@/components/providers/LanguageProvider";
 import {
   DASHBOARD_MODULES,
+  DASHBOARD_MODULE_THEMES,
   loadEnabledDashboardModules,
   type DashboardModuleId,
 } from "@/lib/modules/dashboardModules";
@@ -1525,9 +1526,10 @@ export default function DashboardPage() {
       english: { id: 'english', label: 'English Coach', icon: '🇬🇧', link: '/dashboard/english' },
     };
 
-    return cards
-      .map((card) => byModuleId[card.id])
-      .filter((entry): entry is { id: string; label: string; icon: string; link: string } => Boolean(entry));
+    return cards.flatMap((card) => {
+      const option = byModuleId[card.id];
+      return option ? [{ ...option, moduleId: card.id }] : [];
+    });
   }, [cards]);
 
   const openOnboardingShowcase = openGuide; // alias conservé pour la section newcomer
@@ -1540,9 +1542,8 @@ export default function DashboardPage() {
           <div className={styles.radial}>
             {quickCreateOptions.map((option, index) => {
               const angle = (-90 + index * (360 / quickCreateOptions.length)) * (Math.PI / 180);
-              const radius = quickCreateOpen ? 94 : 0;
-              const x = Math.cos(angle) * radius;
-              const y = Math.sin(angle) * radius;
+              const x = Math.cos(angle).toFixed(6);
+              const y = Math.sin(angle).toFixed(6);
 
               return (
                 <Link
@@ -1550,8 +1551,11 @@ export default function DashboardPage() {
                   href={option.link}
                   className={`${styles.radialOption} ${quickCreateOpen ? styles.optionOpen : styles.optionClosed}`}
                   style={{
-                    transform: `translate(${x}px, ${y}px) scale(${quickCreateOpen ? 1 : 0.5})`,
-                  }}
+                    "--module-accent": DASHBOARD_MODULE_THEMES[option.moduleId].accent,
+                    transform: quickCreateOpen
+                      ? `translate(calc(var(--quick-radius) * ${x}), calc(var(--quick-radius) * ${y})) scale(1)`
+                      : "translate(0, 0) scale(0.5)",
+                  } as CSSProperties}
                   tabIndex={quickCreateOpen ? undefined : -1}
                 >
                   <HomeIcon name={option.id} />
@@ -1577,6 +1581,7 @@ export default function DashboardPage() {
               key={module.id}
               href={module.link}
               className={styles.module}
+              style={{ "--module-accent": DASHBOARD_MODULE_THEMES[module.id].accent } as CSSProperties}
             >
               <HomeIcon name={module.id} />
               <span>{({ memoire: "Mémoire", expenses: "Dépenses", reunions: "Réunions" } as Partial<Record<DashboardModuleId, string>>)[module.id] || module.title}</span>
