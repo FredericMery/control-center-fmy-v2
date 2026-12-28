@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { sendMeetingReminderEmail } from '@/lib/email/reunionEmails';
 import { generateFollowups } from '@/lib/reunion/followupService';
+import { isTrustedNotificationCron, publishNotificationBadge } from '@/lib/notifications/server';
 
 export function isReunionCronAuthorized(request: NextRequest): boolean {
   const cronHeader = request.headers.get('x-vercel-cron');
@@ -81,7 +82,7 @@ export async function runReunionFollowupCron(request: NextRequest, type: 'daily'
       continue;
     }
 
-    await supabase.from('notifications').insert({
+    const { error: notificationError } = await supabase.from('notifications').insert({
       user_id: userId,
       type: 'reunion_followup',
       ref_key: refKey,
@@ -89,6 +90,10 @@ export async function runReunionFollowupCron(request: NextRequest, type: 'daily'
       message: `${value.lateActions} action(s) critique(s) en retard sur ${value.meetings} reunion(s).`,
       read: false,
     });
+    if (!notificationError && isTrustedNotificationCron(request, process.env.REUNION_FOLLOWUP_CRON_SECRET)) {
+      await publishNotificationBadge(userId, [{ type: "reunion_followup", ref_key: refKey,
+        title: "Suivi réunion critique", message: `${value.lateActions} action(s) critique(s) en retard sur ${value.meetings} réunion(s).`, moduleHint: "reunions" }]);
+    }
   }
 
   return NextResponse.json({ ok: true, type, count: followups.length, report });

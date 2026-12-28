@@ -4,6 +4,7 @@ import { callOpenAi } from '@/lib/ai/client';
 import { createHmac, timingSafeEqual } from 'crypto';
 import PostalMime from 'postal-mime';
 import { Resend } from 'resend';
+import { publishNotificationBadge } from '@/lib/notifications/server';
 import { zonedDateTimeToUtcIso } from '@/lib/calendar/timezone';
 import { analyzeInboundEmailWithAi, generateReplySuggestionWithAi } from '@/lib/email/assistantService';
 import {
@@ -1815,6 +1816,10 @@ async function createAliasReviewNotification(args: {
 
   if (error) {
     console.error('create alias review notification failed', error);
+  } else if (process.env.RESEND_INBOUND_WEBHOOK_TOKEN?.trim()) {
+    // Le webhook a été authentifié par la route avant d'atteindre ce traitement.
+    await publishNotificationBadge(args.userId, [{ type: "alias_review", ref_key: `alias-review-${args.requestId}`,
+      title: "Validation expéditeur requise", message, moduleHint: "emails" }]);
   }
 }
 

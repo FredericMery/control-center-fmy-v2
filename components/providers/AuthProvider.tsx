@@ -2,6 +2,8 @@
 
 import { useEffect } from "react";
 import { useAuthStore } from "@/store/authStore";
+import AppBadgeProvider from "./AppBadgeProvider";
+import { getReadyServiceWorker } from "@/lib/notifications/serviceWorker";
 
 export default function AuthProvider({
   children,
@@ -12,7 +14,9 @@ export default function AuthProvider({
 
   useEffect(() => {
     initialize();
+    // Prépare le service worker sans demander d’autorisation de notifications.
+    void getReadyServiceWorker().catch(() => undefined);
   }, []);
 
-  return <>{children}</>;
+  return <><AppBadgeProvider />{children}</>;
 }

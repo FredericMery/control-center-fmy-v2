@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { supabase } from "@/lib/supabase/client";
 import { useAuthStore } from "./authStore";
+import { announceNotificationsChanged } from "@/lib/notifications/appBadge";
 
 export type Notification = {
   id: string;
@@ -19,6 +20,7 @@ type NotificationState = {
 
   fetchNotifications: () => Promise<void>;
   markAsRead: (id: string) => Promise<void>;
+  markAllAsRead: () => Promise<boolean>;
   subscribeRealtime: () => void;
   unsubscribeRealtime: () => void;
 };
@@ -52,6 +54,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
         return;
       }
 
+      if (useAuthStore.getState().user?.id !== user.id) return;
       set({
         notifications: data || [],
         unreadCount: data?.filter(n => !n.read).length || 0
@@ -65,11 +68,14 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
      MARK AS READ
   =============================*/
   markAsRead: async (id) => {
-    await supabase
+    const user = useAuthStore.getState().user;
+    if (!user) return;
+    const { error } = await supabase
       .from("notifications")
       .update({ read: true })
-      .eq("id", id);
-
+      .eq("id", id)
+      .eq("user_id", user.id);
+    if (error || useAuthStore.getState().user?.id !== user.id) return;
     set((state) => {
       const updated = state.notifications.map(n =>
         n.id === id ? { ...n, read: true } : n
@@ -80,6 +86,18 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
         unreadCount: updated.filter(n => !n.read).length
       };
     });
+    announceNotificationsChanged();
+  },
+
+  markAllAsRead: async () => {
+    const user = useAuthStore.getState().user;
+    if (!user) return false;
+    const { error } = await supabase.from("notifications")
+      .update({ read: true }).eq("user_id", user.id).eq("read", false);
+    if (error || useAuthStore.getState().user?.id !== user.id) return false;
+    await get().fetchNotifications();
+    announceNotificationsChanged();
+    return true;
   },
 
   /* ============================

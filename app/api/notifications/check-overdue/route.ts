@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { getUserIdFromRequest } from "@/lib/auth/serverAuth";
+import { isTrustedNotificationCron, publishNotificationBadge } from "@/lib/notifications/server";
+import type { Notice } from "@/lib/notifications/presentation";
 
 /**
  * API Route: Check overdue tasks and create notifications
@@ -9,6 +12,11 @@ import { createClient } from "@supabase/supabase-js";
  * And creates notifications for them (avoiding duplicates with ref_key)
  */
 export async function GET(req: NextRequest) {
+  const trustedCron = isTrustedNotificationCron(req);
+  // Conserver l'ancien cron pour les insertions en base, sans autoriser de push non authentifié.
+  const legacyCron = !process.env.CRON_SECRET && req.headers.get("x-vercel-cron") === "1";
+  const userId = trustedCron || legacyCron ? null : await getUserIdFromRequest(req);
+  if (!trustedCron && !legacyCron && !userId) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
   const supabase = createClient(
     process.env.SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!
@@ -22,9 +30,8 @@ export async function GET(req: NextRequest) {
   todayDate.setHours(0, 0, 0, 0);
 
   // Get all users
-  const { data: users } = await supabase
-    .from("notification_settings")
-    .select("*");
+  const settingsQuery = supabase.from("notification_settings").select("*");
+  const { data: users } = await (userId ? settingsQuery.eq("user_id", userId) : settingsQuery);
 
   if (!users || users.length === 0) {
     return NextResponse.json({ 
@@ -36,6 +43,7 @@ export async function GET(req: NextRequest) {
   let totalNotificationsCreated = 0;
 
   for (const user of users) {
+    const createdForUser: Notice[] = [];
     // Get all tasks for this user with:
     // - not archived
     // - status != "done"
@@ -83,8 +91,16 @@ export async function GET(req: NextRequest) {
 
         if (!error) {
           totalNotificationsCreated++;
+          createdForUser.push({
+            type: "deadline", ref_key: deadlineKey, title: "Tâche en retard",
+            message: `La tâche "${task.title}" a dépassé sa deadline.`,
+            moduleHint: task.type === "perso" ? "perso" : task.type === "pro" ? "pro" : undefined,
+          });
         }
       }
+    }
+    if (createdForUser.length > 0 && user.deadline_reminder !== false && (trustedCron || userId)) {
+      await publishNotificationBadge(user.user_id, createdForUser);
     }
   }
 
