@@ -10,9 +10,7 @@ export async function POST(req:NextRequest){
     const uid=await userFor(req);if(!uid)return json({error:'Connexion requise.'},401);
     const body=await req.json(),prompt=String(body.prompt||'').trim();
     if(!prompt||prompt.length>1000)return json({error:'Écris une question de 1 à 1 000 caractères.'},400);
-    const prefs=await getSchedulingPreferences(uid),now=new Date();
-    let zone=prefs.timezone;
-    if(body.interpretOnly===true&&typeof body.deviceTimezone==='string'&&body.deviceTimezone.length<100){try{new Intl.DateTimeFormat('fr-FR',{timeZone:body.deviceTimezone});zone=body.deviceTimezone;}catch{/* use account timezone */}}
+    const prefs=await getSchedulingPreferences(uid),zone=prefs.timezone,now=new Date();
     let intent:Intent=fallbackIntent(prompt,zone,now),mode='simple';
     // The model receives only the question and the local reference date, not the contents of the calendars.
     if(process.env.OPENAI_API_KEY){
@@ -21,12 +19,11 @@ export async function POST(req:NextRequest){
         const data=await r.json();if(r.ok){intent=normalizeIntent(JSON.parse(data.choices[0].message.content),zone,now);mode='ia';}
       }catch{/* fallback local, reported explicitly */}
     }
-    if(body.interpretOnly===true)return json({intent,mode,workingHours:{day_start_time:prefs.day_start_time,day_end_time:prefs.day_end_time,lunch_start_time:prefs.lunch_start_time,lunch_end_time:prefs.lunch_end_time,minimum_buffer_minutes:prefs.minimum_buffer_minutes,allow_meetings_on_weekends:prefs.allow_meetings_on_weekends,protected_time_blocks:prefs.protected_time_blocks}});
     if(intent.kind==='unknown')return json({answer:'Je peux rechercher tes rendez-vous, vérifier tes disponibilités ou préparer un rendez-vous. Pour déplacer ou supprimer un événement, ouvre sa fiche.',mode,slots:[],events:[],warnings:[]});
     const result=await workspace(uid,{start:intent.from,end:intent.to});
     const events=result.events.filter(e=>overlaps(e.start,e.end,intent.from,intent.to));
     const warnings=result.warnings,complete=warnings.length===0;
-    const internalOnly=!result.calendars.some(c=>c.provider==='microsoft'||c.provider==='google');
+    const internalOnly=!result.calendars.some(c=>['microsoft','google','icloud'].includes(c.provider));
     const label=(s:string)=>dateLabel(s,zone)+' à '+clock(s,zone);
     if(intent.kind==='create'&&intent.start){
       const end=new Date(Date.parse(intent.start)+intent.duration*60000).toISOString();
@@ -37,7 +34,7 @@ export async function POST(req:NextRequest){
       if(!complete)return json({answer:'Je ne peux pas confirmer tes disponibilités : certains calendriers ne sont pas vérifiés. Actualise ou reconnecte les comptes.',mode,warnings,slots:[],events:[]});
       const from=new Date(Math.max(Date.parse(intent.from),now.getTime())).toISOString();
       const slots=freeSlots(events,from,intent.to,zone,prefs,intent.duration,result.preferences.ignoredForAvailability,6).map(s=>({...s,title:intent.title||'Rendez-vous'}));
-      return json({answer:slots.length?'Voici '+slots.length+' créneau'+(slots.length>1?'x':'')+' de '+intent.duration+' minutes, selon tes horaires et les calendriers retenus.'+(internalOnly?' Aucun compte Outlook ou Google n’est connecté : seul H+ et les éventuelles sources internes sont vérifiés.':''):'Je n’ai trouvé aucun créneau de '+intent.duration+' minutes dans cette période.',mode,warnings,slots,events:[]});
+      return json({answer:slots.length?'Voici '+slots.length+' créneau'+(slots.length>1?'x':'')+' de '+intent.duration+' minutes, selon tes horaires et les calendriers retenus.'+(internalOnly?' Aucun compte Outlook, Google ou iCloud n’est connecté : seul H+ et les éventuelles sources internes sont vérifiés.':''):'Je n’ai trouvé aucun créneau de '+intent.duration+' minutes dans cette période.',mode,warnings,slots,events:[]});
     }
     const query=intent.query.toLocaleLowerCase('fr');const matches=events.filter(e=>!query||[e.title,e.location,e.description].some(v=>v.toLocaleLowerCase('fr').includes(query)));
     return json({answer:matches.length?(matches.length+' rendez-vous trouvé'+(matches.length>1?'s':'')+'. '+(intent.kind==='search'?'Dernier résultat : '+label(matches[matches.length-1].start)+'.':'')):(complete?'Aucun rendez-vous trouvé dans cette période.':'Aucun rendez-vous dans les sources consultées, mais la lecture est incomplète.'),mode,warnings,slots:[],events:matches.slice(0,40)});

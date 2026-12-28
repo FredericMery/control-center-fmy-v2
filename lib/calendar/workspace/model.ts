@@ -1,6 +1,6 @@
 export type CalendarChoice = {
   key: string; sourceId: string | null; calendarId: string | null;
-  provider: string; label: string; writable: boolean; primary: boolean;
+  provider: string; label: string; writable: boolean; primary: boolean; color?: string;
 };
 export type WorkspaceEvent = {
   id: string; calendarKey: string; remoteId: string | null; version: string | null;
@@ -10,8 +10,7 @@ export type WorkspaceEvent = {
 export type WorkspacePreferences = { defaultCalendar: string; hidden: string[]; ignoredForAvailability: string[] };
 export type WorkspaceData = {
   calendars: CalendarChoice[]; events: WorkspaceEvent[]; warnings: string[];
-  preferences: WorkspacePreferences; timezone: string; checkedAt: string;
-  native?: { available: boolean; authorized: boolean; systemDefault: string | null };
+  preferences: WorkspacePreferences; timezone: string; checkedAt: string; accounts?: string[];
 };
 export type EventDraft = { title: string; start: string; end: string; location?: string; description?: string; calendarKey: string; type?: 'pro'|'perso'; requestId?: string };
 export const INTERNAL = 'hplus';
@@ -84,4 +83,15 @@ export function freeSlots(events:WorkspaceEvent[], from:string,to:string,zone:st
     }
   }
   return slots;
+}
+
+export function informationalCalendar(label:string){
+  return /anniversaire|birthday|jours? férié|holiday|fêtes? \(/i.test(label);
+}
+export function pastelAccent(value:string|undefined,provider:string,label=''){
+  const names:Record<string,string>={lightblue:'#5794df',lightgreen:'#65a857',lightorange:'#dc903e',lightgray:'#999fa9',lightyellow:'#d8ba36',lightteal:'#4aa8aa',lightpink:'#d97f9e',lightbrown:'#a98e74',lightred:'#d64450',maxcolor:'#9a80cb'};
+  const fallback=/anniversaire|birthday/i.test(label)?'#e5939b':/jours? férié|holiday/i.test(label)?'#af8adb':/clara/i.test(label)?'#679dda':/commerciaux/i.test(label)?'#de935c':/famille/i.test(label)?'#d8b64e':provider==='microsoft'?'#65a857':provider==='icloud'?'#d8b64e':provider==='google'?'#ddb980':'#71bdb1';
+  const raw=names[(value||'').toLowerCase()]||value||'';
+  const hex=/^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(raw)?raw.slice(0,7):fallback;
+  return '#'+[1,3,5].map(i=>Math.round(parseInt(hex.slice(i,i+2),16)*0.58+255*0.42).toString(16).padStart(2,'0')).join('');
 }

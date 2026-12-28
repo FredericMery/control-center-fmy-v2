@@ -45,7 +45,7 @@ export function getMicrosoftAuthUrl(args: {
     response_type: 'code',
     redirect_uri: redirectUri,
     response_mode: 'query',
-    scope: 'offline_access User.Read Calendars.Read Calendars.ReadWrite',
+    scope: 'offline_access User.Read Calendars.Read Calendars.ReadWrite Calendars.ReadWrite.Shared',
     state: args.state,
   });
 
@@ -63,7 +63,7 @@ export async function exchangeMicrosoftCodeForToken(code: string) {
     code,
     redirect_uri: redirectUri,
     grant_type: 'authorization_code',
-    scope: 'offline_access User.Read Calendars.Read Calendars.ReadWrite',
+    scope: 'offline_access User.Read Calendars.Read Calendars.ReadWrite Calendars.ReadWrite.Shared',
   });
 
   const response = await fetch(getTokenUrl(), {
@@ -95,7 +95,6 @@ export async function refreshMicrosoftAccessToken(refreshToken: string) {
     refresh_token: refreshToken,
     redirect_uri: redirectUri,
     grant_type: 'refresh_token',
-    scope: 'offline_access User.Read Calendars.Read Calendars.ReadWrite',
   });
 
   const response = await fetch(getTokenUrl(), {

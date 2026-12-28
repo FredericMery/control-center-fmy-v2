@@ -39,7 +39,7 @@ export default function EventEditor({event,seed,calendars,defaultCalendar,zone,o
       <label>Titre<input required maxLength={200} value={title} onChange={e=>setTitle(e.target.value)} placeholder="Ex. Point avec Abdou" disabled={readOnly}/></label>
       <label>Calendrier<select value={calendar} disabled={Boolean(event)||busy} onChange={e=>setCalendar(e.target.value)}>
         {!writable.some(c=>c.key===calendar)&&<option value={calendar}>{calendars.find(c=>c.key===calendar)?.label||'Calendrier indisponible — sélectionne un autre calendrier'}</option>}
-        {writable.map(c=><option key={c.key} value={c.key}>{c.label} · {c.provider==='microsoft'?'Outlook':c.provider==='google'?'Google':'H+'}</option>)}
+        {writable.map(c=><option key={c.key} value={c.key}>{c.label} · {c.provider==='microsoft'?'Outlook':c.provider==='google'?'Google':c.provider==='icloud'?'iCloud':'H+'}</option>)}
       </select></label>
       <div className={styles.two}><label>Date<input type="date" required value={day} onChange={e=>changeDate(e.target.value)} disabled={readOnly}/></label><label>Début<input type="time" required value={time} onChange={e=>setTime(e.target.value)} disabled={readOnly}/></label></div>
       <div className={styles.two}><label>Date de fin<input type="date" required value={endDay} onChange={e=>setEndDay(e.target.value)} disabled={readOnly}/></label><label>Fin<input type="time" required value={endTime} onChange={e=>setEndTime(e.target.value)} disabled={readOnly}/></label></div>

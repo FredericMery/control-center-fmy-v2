@@ -75,33 +75,54 @@ test('provider Microsoft uses UTC, scoped calendar, true deletion 204, and prese
     assert.equal(calls.filter(c=>c.init.method==='DELETE').length,1);
   }finally{global.fetch=old;}
 });
-test('native bridge uses iOS system default dynamically, not Outlook or a saved override',async()=>{
-  const origWindow=global.window, origStorage=global.localStorage;
-  const store=new Map();let defaultKey='iphone:one',sent=[];
-  const now=new Date().toISOString();
-  global.localStorage={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};
-  global.window={webkit:{messageHandlers:{hplusCalendar:{postMessage:async p=>{sent.push(p);return {calendars:[{key:'iphone:one',writable:true,provider:'iphone',label:'One'},{key:'iphone:two',writable:true,provider:'iphone',label:'Two'}],events:[],warnings:[],timezone:'Europe/Paris',checkedAt:now,native:{available:true,authorized:true,systemDefault:defaultKey}};}}}}};
-  try{
-    const bridge=load('components/agenda/nativeCalendar.ts',{'@/store/authStore':{useAuthStore:{getState:()=>({user:{id:'fred'}})}},'@/lib/calendar/workspace/model':m});
-    assert.equal(bridge.usesNativeCalendar(),true);
-    let data=await bridge.nativeRead();assert.equal(data.preferences.defaultCalendar,'iphone:one');
-    bridge.saveNativePreferences({defaultCalendar:'other',hidden:['iphone:two'],ignoredForAvailability:['iphone:one']},data);
-    defaultKey='iphone:two';data=await bridge.nativeRead();assert.equal(data.preferences.defaultCalendar,'iphone:two');
-    assert.equal(data.preferences.hidden[0],'iphone:two');
-    await bridge.authorizeNativeCalendar();assert.equal(sent.at(-1).method,'authorize');
-    bridge.setCalendarMode('web');assert.equal(bridge.usesNativeCalendar(),false);
-    bridge.setCalendarMode('native');assert.equal(bridge.usesNativeCalendar(),true);
-  }finally{global.window=origWindow;global.localStorage=origStorage;}
+
+const mockError={CalendarError:class extends Error{constructor(message,status=400){super(message);this.status=status;}}};
+const credentials=load('lib/calendar/workspace/icloudCredentials.ts');
+const appleDav=load('lib/calendar/workspace/icloudDav.ts',{'./serverAuth':mockError});
+const apple=load('lib/calendar/workspace/icloud.ts',{'./serverAuth':mockError,'ical.js':{default:require('ical.js')}});
+test('iCloud credentials encrypted, authenticated and isolated by user',()=>{
+  const old=process.env.CALENDAR_CREDENTIAL_KEY;process.env.CALENDAR_CREDENTIAL_KEY='test-only-credential-key-32-chars-minimum';
+  try{const c={email:'test@example.com',password:'abcd-efgh-ijkl-mnop'};const secret=credentials.sealCredentials('a',c);assert.ok(!secret.includes(c.password)&&!secret.includes(c.email));assert.deepEqual(credentials.openCredentials('a',secret),c);assert.throws(()=>credentials.openCredentials('b',secret));assert.notEqual(credentials.sealCredentials('a',c),secret);}finally{if(old===undefined)delete process.env.CALENDAR_CREDENTIAL_KEY;else process.env.CALENDAR_CREDENTIAL_KEY=old;}
 });
-test('native assistant sends only question interpretation, then evaluates local calendar events',async()=>{
-  const origWindow=global.window,origStorage=global.localStorage;
-  global.localStorage={getItem:()=>null,setItem:()=>{}};
-  const calls=[];const privateEvent={id:'private',calendarKey:'iphone:one',title:'Private test event',start:'2026-12-28T13:00:00Z',end:'2026-12-28T14:00:00Z',blocking:true,location:'',description:'private',provider:'iphone'};
-  global.window={webkit:{messageHandlers:{hplusCalendar:{postMessage:async p=>{calls.push(p);return {calendars:[{key:'iphone:one',provider:'iphone',writable:true}],events:p.start?[privateEvent]:[],warnings:[],timezone:'Europe/Paris',checkedAt:new Date().toISOString(),native:{available:true,authorized:true,systemDefault:'iphone:one'}};}}}}};
+test('CalDAV URL rejects non-Apple origins and out-of-calendar event IDs',()=>{
+  assert.equal(appleDav.safeDavURL('https://p12-caldav.icloud.com/123/calendar/').hostname,'p12-caldav.icloud.com');
+  for(const s of ['http://caldav.icloud.com/','https://caldav.icloud.com.evil.example/','https://evil.example/','https://test@caldav.icloud.com/','https://caldav.icloud.com:8443/'])assert.throws(()=>appleDav.safeDavURL(s));
+  const c='https://p12-caldav.icloud.com/123/calendar/';
+  assert.throws(()=>appleDav.eventURL('../unrelated/e.ics',c));
+  assert.throws(()=>appleDav.eventURL('folder%2fe.ics',c));
+  assert.equal(appleDav.eventURL('test.ics',c),c+'test.ics');
+});
+test('CalDAV discovery includes private shared calendar and permission restrictions',async()=>{
+  const previous=global.fetch,seen=[];
+  const wrap=inner=>'<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/">'+inner+'</d:multistatus>';
+  const prop=(href,content)=>'<d:response><d:href>'+href+'</d:href><d:propstat><d:prop>'+content+'</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>';
+  const calendar=(name,permission)=>'<d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>'+name+'</d:displayname><d:current-user-privilege-set><d:privilege><d:'+permission+'/></d:privilege></d:current-user-privilege-set><c:supported-calendar-component-set><c:comp name="VEVENT"/></c:supported-calendar-component-set><a:calendar-color>#E8AC18FF</a:calendar-color>';
   try{
-    const bridge=load('components/agenda/nativeCalendar.ts',{'@/store/authStore':{useAuthStore:{getState:()=>({user:{id:'fred'}})}},'@/lib/calendar/workspace/model':m});
-    let received;
-    const answer=await bridge.answerNative('mes rendez-vous',async zone=>{received=zone;return {intent:{kind:'list',from:'2026-12-28T00:00:00Z',to:'2026-12-29T00:00:00Z',duration:30,query:'',title:'',start:null},mode:'ia',workingHours:prefs};});
-    assert.equal(received,'Europe/Paris');assert.equal(answer.events[0].title,'Private test event');assert.equal(calls.length,2);assert.equal(calls[1].method,'read');
-  }finally{global.window=origWindow;global.localStorage=origStorage;}
+    global.fetch=async(url,init)=>{seen.push({url:String(url),method:init.method,headers:init.headers}); if(seen.length===1)return new Response(wrap(prop('/','<d:current-user-principal><d:href>https://p12-caldav.icloud.com/123/principal/</d:href></d:current-user-principal>')),{status:207});if(seen.length===2)return new Response(wrap(prop('/123/principal/','<c:calendar-home-set><d:href>/123/calendars/</d:href></c:calendar-home-set>')),{status:207});return new Response(wrap(prop('/123/calendars/family/',calendar('Famille','write'))+prop('/123/calendars/info/',calendar('Info','read'))),{status:207});};
+    const c=await appleDav.dav({email:'test@example.com',password:'abcd-efgh-ijkl-mnop'}).discover();
+    assert.deepEqual(c.map(x=>[x.label,x.writable]),[['Famille',true],['Info',false]]);assert.ok(seen.every(x=>x.method==='PROPFIND'&&x.headers.Authorization.startsWith('Basic ')));
+  }finally{global.fetch=previous;}
+});
+test('CalDAV rejects foreign redirect without sending credentials',async()=>{
+  const previous=global.fetch;let calls=0;
+  try{global.fetch=async()=>{calls++;return new Response(null,{status:302,headers:{location:'https://evil.example'}});};await assert.rejects(appleDav.dav({email:'a@b.co',password:'abcd-efgh-ijkl-mnop'}).discover());assert.equal(calls,1);}finally{global.fetch=previous;}
+});
+const cal={key:'family',calendarId:'https://p12-caldav.icloud.com/123/calendar/',sourceId:'a',provider:'icloud',label:'Famille',writable:true,primary:false};
+const wrapIcs=lines=>['BEGIN:VCALENDAR','VERSION:2.0','BEGIN:VEVENT','UID:test','SUMMARY:Test famille',...lines,'END:VEVENT','END:VCALENDAR',''].join('\r\n');
+test('iCloud event times, all-day dates, transparency and read-only invitations',()=>{
+  const e=apple.mapResource(wrapIcs(['DTSTART:20261228T090000Z','DTEND:20261228T100000Z']),cal.calendarId+'test.ics','"1"',cal,zone)[0];
+  assert.equal(e.start,'2026-12-28T09:00:00.000Z');assert.equal(e.editable,true);
+  const a=apple.mapResource(wrapIcs(['DTSTART;VALUE=DATE:20261228','DTEND;VALUE=DATE:20261229','TRANSP:TRANSPARENT']),cal.calendarId+'test.ics','"2"',cal,zone)[0];
+  assert.equal(a.start,'2026-12-27T23:00:00.000Z');assert.equal(a.blocking,false);assert.equal(a.editable,false);
+  const i=apple.mapResource(wrapIcs(['DTSTART:20261228T090000Z','DTEND:20261228T100000Z','ATTENDEE:mailto:example@example.com']),cal.calendarId+'test.ics','"1"',cal,zone)[0];assert.equal(i.editable,false);
+  assert.throws(()=>apple.mapResource(wrapIcs(['DTSTART:20261228T090000Z','DTEND:20261228T100000Z','RRULE:FREQ=DAILY']),cal.calendarId+'test.ics','"1"',cal,zone));
+});
+test('pastel colors preserve individual source accents; holidays are informational',()=>{
+  assert.notEqual(m.pastelAccent('#CC3333','microsoft'),m.pastelAccent('#22BB55','microsoft'));
+  assert.equal(m.informationalCalendar('Jours fériés - France'),true);assert.equal(m.informationalCalendar('Famille'),false);
+});
+test('iCloud unexpanded recurring data produces concrete read-only occurrences within range',()=>{
+  const data=wrapIcs(['DTSTART:20261228T090000Z','DTEND:20261228T100000Z','RRULE:FREQ=DAILY;COUNT=4','EXDATE:20261229T090000Z']);
+  const e=apple.mapResource(data,cal.calendarId+'test.ics','"3"',cal,zone,'2026-12-28T00:00:00Z','2026-12-31T00:00:00Z');
+  assert.deepEqual(e.map(x=>x.start),['2026-12-28T09:00:00.000Z','2026-12-30T09:00:00.000Z']);assert.ok(e.every(x=>!x.editable));
 });

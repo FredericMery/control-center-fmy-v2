@@ -1,7 +1,9 @@
 import { getValidMicrosoftAccessToken } from '@/lib/calendar/connectors/microsoft';
 import type { CalendarSource } from '@/lib/calendar/types';
 import { db, CalendarError } from './serverAuth';
-import { calendarKey, wallTime, type CalendarChoice, type WorkspaceEvent, type EventDraft } from './model';
+import { isICloudSource } from "./icloudCredentials";
+import { icloudClient } from "./icloud";
+import { calendarKey, wallTime, pastelAccent, type CalendarChoice, type WorkspaceEvent, type EventDraft } from './model';
 const GRAPH='https://graph.microsoft.com/v1.0', GOOGLE='https://www.googleapis.com/calendar/v3';
 type RecordData=Record<string, any>; // external JSON, normalized at the boundary
 export function googleConfigured(){return Boolean(process.env.GOOGLE_CALENDAR_CLIENT_ID&&process.env.GOOGLE_CALENDAR_CLIENT_SECRET&&process.env.GOOGLE_CALENDAR_REDIRECT_URI);}
@@ -14,6 +16,7 @@ async function googleToken(source:CalendarSource){
   if(error)throw new CalendarError('Impossible de renouveler la connexion Google.',502);return String(x.access_token);
 }
 export async function providerClient(source:CalendarSource){
+  if(isICloudSource(source))return icloudClient(source);
   if(source.provider!=='microsoft'&&source.provider!=='google')throw new CalendarError('Calendrier en lecture seule.',403);
   const ms=source.provider==='microsoft';
   const base=ms?GRAPH:GOOGLE;
@@ -36,8 +39,8 @@ export async function providerClient(source:CalendarSource){
     if(next)throw new CalendarError('Calendrier trop volumineux pour cette période.',502);return rows;
   };
   const listCalendars=async():Promise<CalendarChoice[]>=>{
-    const rows=await paged(ms?'/me/calendars?$top=100&$select=id,name,canEdit,isDefaultCalendar':'/users/me/calendarList?maxResults=250&showHidden=false');
-    return rows.filter(x=>typeof x.id==='string'&&x.id).map(x=>({key:calendarKey(source.id,x.id),sourceId:source.id,calendarId:x.id,provider:source.provider,label:String(ms?x.name:x.summaryOverride||x.summary||'Google Agenda'),writable:ms?x.canEdit===true:['owner','writer'].includes(x.accessRole),primary:ms?Boolean(x.isDefaultCalendar):Boolean(x.primary)}));
+    const rows=await paged(ms?'/me/calendars?$top=100&$select=id,name,canEdit,isDefaultCalendar,hexColor,color':'/users/me/calendarList?maxResults=250&showHidden=false');
+    return rows.filter(x=>typeof x.id==='string'&&x.id).map(x=>({key:calendarKey(source.id,x.id),sourceId:source.id,calendarId:x.id,provider:source.provider,label:String(ms?x.name:x.summaryOverride||x.summary||'Google Agenda'),writable:ms?x.canEdit===true:['owner','writer'].includes(x.accessRole),primary:ms?Boolean(x.isDefaultCalendar):Boolean(x.primary),color:pastelAccent(ms?x.hexColor||x.color:x.backgroundColor,source.provider,String(ms?x.name:x.summaryOverride||x.summary||""))}));
   };
   const path=(calendar:CalendarChoice,id?:string)=> (ms?'/me/calendars/':'/calendars/')+encodeURIComponent(calendar.calendarId!)+'/events'+(id?'/'+encodeURIComponent(id):'');
   const map=(raw:RecordData,cal:CalendarChoice,zone:string):WorkspaceEvent|null=>{

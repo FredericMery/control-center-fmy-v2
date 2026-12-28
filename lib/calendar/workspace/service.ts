@@ -2,8 +2,9 @@ import { db, CalendarError } from './serverAuth';
 import { getSchedulingPreferences } from '@/lib/calendar/availability';
 import { createInternalEvent,updateInternalEvent,deleteInternalEvent } from '@/lib/calendar/eventService';
 import type { CalendarSource, CalendarEvent } from '@/lib/calendar/types';
-import { INTERNAL, normalizePrefs, overlaps, type WorkspaceEvent, type CalendarChoice, type WorkspaceData, type EventDraft } from './model';
+import { INTERNAL, normalizePrefs, overlaps, informationalCalendar, type WorkspaceEvent, type CalendarChoice, type WorkspaceData, type EventDraft } from './model';
 import { providerClient } from './provider';
+import { isLiveSource,isICloudSource } from './icloudCredentials';
 const internal:CalendarChoice={key:INTERNAL,sourceId:null,calendarId:null,provider:'hplus',label:'H+ · Interne',writable:true,primary:false};
 function fromInternal(e:CalendarEvent):WorkspaceEvent{
   return {id:e.id,calendarKey:e.source_provider==='hplus'?INTERNAL:'legacy:'+e.source_provider,remoteId:null,version:e.updated_at,title:e.title,start:e.start_at,end:e.end_at,allDay:e.all_day,blocking:e.is_blocking,location:e.location||'',description:e.description||'',editable:e.source_provider==='hplus'&&!e.is_read_only&&!e.all_day,provider:e.source_provider};
@@ -17,7 +18,7 @@ export async function workspace(userId:string,range?:{start:string;end:string}):
   const prefs=await getSchedulingPreferences(userId);
   const preferences=normalizePrefs(prefs.metadata?.agenda_workspace);
   const sources=await activeSources(userId), calendars:CalendarChoice[]=[internal],events:WorkspaceEvent[]=[],warnings:string[]=[];
-  const external=sources.filter(s=>s.provider==='microsoft'||s.provider==='google');
+  const external=sources.filter(isLiveSource);
   // No automatic writes to the shared database: live reads are authoritative and do not duplicate imported events.
   await Promise.all(external.map(async s=>{
     try{
@@ -39,7 +40,7 @@ export async function workspace(userId:string,range?:{start:string;end:string}):
       if(error)throw new CalendarError('Impossible de charger les rendez-vous H+.',502);
       for(const row of (data||[]) as CalendarEvent[]){
         // Outlook/Google live calendars replace their old cached rows only when an active account exists.
-        if(external.some(s=>s.provider===row.source_provider))continue;
+        if(external.some(s=>!isICloudSource(s)&&s.provider===row.source_provider))continue;
         if(row.source_provider==='microsoft'||row.source_provider==='google'){
           if(!warnings.includes('Certains événements sont issus d’une ancienne synchronisation.'))warnings.push('Certains événements sont issus d’une ancienne synchronisation.');
         }
@@ -50,18 +51,19 @@ export async function workspace(userId:string,range?:{start:string;end:string}):
       offset+=500;
       if(offset>=10000){warnings.push('Trop d’événements pour garantir une recherche exhaustive.');break;}
     }
-    for(const s of sources.filter(s=>s.provider!=='microsoft'&&s.provider!=='google')){
+    for(const s of sources.filter(s=>!isLiveSource(s))){
       if(s.provider==='blackwaves')warnings.push('Black Waves : événements de la dernière synchronisation, pas de vérification en direct.');
       else if(s.provider!=='hplus'&&s.provider!=='manual')warnings.push('Source non vérifiée : '+s.label+'.');
     }
   }
   calendars.sort((a,b)=>a.key===INTERNAL?-1:b.key===INTERNAL?1:a.provider.localeCompare(b.provider)||Number(b.primary)-Number(a.primary)||a.label.localeCompare(b.label));
   if(!prefs.metadata?.agenda_workspace){
-    const first=calendars.find(c=>c.provider==='microsoft'&&c.primary&&c.writable)||calendars.find(c=>c.provider==='google'&&c.primary&&c.writable);
+    const first=calendars.find(c=>c.provider==='microsoft'&&c.primary&&c.writable)||calendars.find(c=>c.provider==='google'&&c.primary&&c.writable)||calendars.find(c=>c.provider==='icloud'&&c.writable);
     if(first)preferences.defaultCalendar=first.key;
+    preferences.ignoredForAvailability=calendars.filter(c=>c.key!==preferences.defaultCalendar&&informationalCalendar(c.label)).map(c=>c.key);
   }
   events.sort((a,b)=>a.start.localeCompare(b.start)||a.id.localeCompare(b.id));
-  return {calendars,events,warnings,preferences,timezone:prefs.timezone,checkedAt:new Date().toISOString()};
+  return {calendars,events,warnings,preferences,timezone:prefs.timezone,accounts:[...new Set(external.map(s=>isICloudSource(s)?'icloud':s.provider))],checkedAt:new Date().toISOString()};
 }
 export async function saveWorkspacePreferences(userId:string,value:unknown){
   const next=normalizePrefs(value);const view=await workspace(userId);
