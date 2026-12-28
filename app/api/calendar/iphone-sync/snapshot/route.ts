@@ -5,5 +5,5 @@ import { receiveSnapshot,readBridgeBody } from '@/lib/calendar/workspace/iphoneS
 export const dynamic='force-dynamic';
 export async function POST(req:NextRequest){
   try{const token=req.headers.get('authorization')?.match(/^Bearer (.+)$/i)?.[1];tokenId(token,'sync');return json(await receiveSnapshot(token,await readBridgeBody(req)));}
-  catch(e){return json({error:e instanceof BridgeError?e.message:'Synchronisation iPhone indisponible.'},e instanceof BridgeError?e.status:500);}
+  catch(e){const message=e instanceof BridgeError?e.message:'Synchronisation iPhone indisponible.';return json({accepted:false,message,error:message},e instanceof BridgeError?e.status:500);}
 }

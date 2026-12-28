@@ -106,3 +106,21 @@ test('bounded JSON body rejects oversized and malformed inputs',async()=>{
   await assert.rejects(a.readBridgeBody(new Request('https://example.com',{method:'POST',body:'x'.repeat(100)}),50),/volumineux/);
   await assert.rejects(a.readBridgeBody(new Request('https://example.com',{method:'POST',body:'bad'}),50),/JSON/);
 });
+test('snapshot rejects raw event objects and exposes a safe message on the error response',async()=>{
+  const data=payload(now,lines);
+  for(const raw of [
+    {...data,intervals:[{title:'private',start:lines[0].split('|')[0]}],count:1},
+    {...data,events:[{title:'private'}]},
+    {...data,intervals:JSON.stringify([{title:'private'}]),count:1}
+  ])assert.throws(()=>m.parseSnapshot(raw,now));
+  const route=load('app/api/calendar/iphone-sync/snapshot/route.ts',{
+    '@/lib/calendar/workspace/serverAuth':{json:(body,status=200)=>({body,status})},
+    '@/lib/calendar/workspace/iphoneSyncModel':m,
+    '@/lib/calendar/workspace/iphoneSync':{readBridgeBody:async()=>({...data,events:[{title:'private'}]}),receiveSnapshot:async(_token,body)=>m.parseSnapshot(body,now)}
+  });
+  const result=await route.POST(new Request('https://example.com',{method:'POST',headers:{authorization:'Bearer '+m.issueSecret('sync',m.sourceId('alpha',key))}}));
+  assert.equal(result.status,400);
+  assert.equal(result.body.accepted,false);
+  assert.equal(result.body.message,result.body.error);
+  assert.ok(!JSON.stringify(result.body).includes('private'));
+});
