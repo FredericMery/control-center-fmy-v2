@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import AuthScreen from "@/components/auth/AuthScreen";
+import styles from "@/components/auth/AuthScreen.module.css";
 import { supabase } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import { useI18n } from "@/components/providers/LanguageProvider";
@@ -75,85 +77,84 @@ export default function AuthPage() {
     setLoading(false);
   };
 
+  const title = resetMode
+    ? t('auth.reset')
+    : isLogin
+    ? t('login.signIn')
+    : t('auth.createAccount');
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
-      <div className="bg-white p-8 rounded-3xl shadow-lg w-full max-w-md space-y-6">
-
-        <h1 className="text-xl font-semibold text-blue-950 text-center">
-          My Hyppocampe
-        </h1>
-
-        <input
-          type="email"
-          placeholder="Email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          className="w-full p-3 border rounded-xl"
-        />
+    <AuthScreen tagline={t('login.remember')} title={title}>
+      <form className={styles.form} onSubmit={(event) => {
+        event.preventDefault();
+        if (!loading) void handleAuth();
+      }}>
+        <div className={styles.field}>
+          <label htmlFor="auth-email" className={styles.label}>Email</label>
+          <input
+            id="auth-email"
+            type="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            placeholder="email@exemple.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className={styles.input}
+            required
+          />
+        </div>
 
         {!isLogin && !resetMode && (
-          <input
-            placeholder="Pseudo"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            className="w-full p-3 border rounded-xl"
-          />
+          <div className={styles.field}>
+            <label htmlFor="auth-username" className={styles.label}>Pseudo</label>
+            <input
+              id="auth-username"
+              autoComplete="username"
+              placeholder="Pseudo"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              className={styles.input}
+            />
+          </div>
         )}
 
         {!resetMode && (
-          <>
+          <div className={styles.field}>
+            <label htmlFor="auth-password" className={styles.label}>{t('login.password')}</label>
             <input
+              id="auth-password"
               type="password"
-              placeholder={t('login.password')}
+              autoComplete={isLogin ? "current-password" : "new-password"}
+              placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full p-3 border rounded-xl"
+              className={styles.input}
+              required
             />
-
             {!isLogin && (
-              <p className="text-xs text-gray-500">
+              <p className={styles.note}>
                 8 caractères minimum, 1 majuscule, 1 chiffre
               </p>
             )}
-          </>
+          </div>
         )}
 
-        <button
-          onClick={handleAuth}
-          disabled={loading}
-          className="w-full py-3 bg-black text-white rounded-xl"
-        >
-          {loading
-            ? t('common.loading')
-            : resetMode
-            ? t('auth.reset')
-            : isLogin
-            ? t('login.signIn')
-            : t('auth.createAccount')}
+        <button type="submit" disabled={loading} className={styles.submit}>
+          {loading ? t('common.loading') : title}
+          {!loading && <span className={styles.arrow} aria-hidden="true">→</span>}
         </button>
+      </form>
 
-        <div className="text-sm text-center text-gray-500 space-y-2">
-          {!resetMode && (
-            <p
-              onClick={() => setIsLogin(!isLogin)}
-              className="cursor-pointer"
-            >
-              {isLogin
-                ? t('auth.createAccount')
-                : t('auth.hasAccount')}
-            </p>
-          )}
-
-          <p
-            onClick={() => setResetMode(!resetMode)}
-            className="cursor-pointer"
-          >
-            {resetMode
-              ? t('auth.back')
-              : t('auth.forgotPassword')}
-          </p>
-        </div>
+      <div className={styles.assistance}>
+        {!resetMode && (
+          <button type="button" disabled={loading} onClick={() => setIsLogin(!isLogin)} className={styles.link}>
+            {isLogin ? t('auth.createAccount') : t('auth.hasAccount')}
+          </button>
+        )}
+        <button type="button" disabled={loading} onClick={() => setResetMode(!resetMode)} className={styles.link}>
+          {resetMode ? t('auth.back') : t('auth.forgotPassword')}
+        </button>
       </div>
-    </div>
+    </AuthScreen>
   );
 }

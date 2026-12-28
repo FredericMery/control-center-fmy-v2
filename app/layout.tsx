@@ -10,15 +10,15 @@ export const metadata = {
     "H+ est votre espace personnel intelligent pour mémoriser, organiser et agir sur ce qui compte.",
   applicationName: "H+",
   manifest: "/manifest.json",
-  themeColor: "#0f172a",
+  themeColor: "#080b12",
   icons: {
-    icon: "/favicon.ico",
-    apple: "/apple-touch-icon.png",
+    icon: "/favicon.ico?v=2",
+    apple: "/apple-touch-icon.png?v=2",
   },
 };
 
 export const viewport = {
-  themeColor: "#4f46e5",
+  themeColor: "#080b12",
 };
 
 export default function RootLayout({

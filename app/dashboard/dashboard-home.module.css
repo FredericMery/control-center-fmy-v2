@@ -101,6 +101,9 @@
 }
 
 .radial {
+  isolation: isolate;
+  --dial-size: 138px;
+  --dial-inner-size: 116px;
   position: relative;
   display: flex;
   flex: none;
@@ -111,8 +114,36 @@
   background: radial-gradient(circle, #7397c51a 0%, #7397c50d 30%, transparent 68%);
 }
 
+/* Subtle instrument-style graduations, independent of the quick-create menu. */
+.radial::before,
+.radial::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 0;
+  border-radius: 50%;
+}
+
+.radial::before {
+  width: var(--dial-size);
+  height: var(--dial-size);
+  background: repeating-conic-gradient(from -1deg, #a5bddb70 0deg 1.1deg, transparent 1.1deg 15deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 7px) calc(100% - 1px), transparent 100%);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 7px) calc(100% - 1px), transparent 100%);
+}
+
+.radial::after {
+  width: var(--dial-inner-size);
+  height: var(--dial-inner-size);
+  border: 1px solid #9bb9dc29;
+}
+
 .radialOption {
   position: absolute;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -151,7 +182,7 @@
 
 .quickButton {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   display: grid;
   width: 88px;
   height: 88px;
@@ -275,7 +306,7 @@
   .headerInner { min-height: 44px; padding-top: 0; padding-bottom: 0; }
   .home { padding-top: 0; }
   .sectionLabel { line-height: 12px; }
-  .radial { width: 232px; height: 232px; }
+  .radial { width: 232px; height: 232px; --dial-size: 124px; --dial-inner-size: 102px; }
   .quickButton { width: 76px; height: 76px; border-radius: 24px; font-size: 44px; }
   .radialOption { width: 44px; height: 44px; border-radius: 14px; font-size: 8px; }
   .radialOption svg { width: 14px; height: 14px; }
