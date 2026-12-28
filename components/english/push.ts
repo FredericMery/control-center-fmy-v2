@@ -1,6 +1,7 @@
 'use client';
 
 import { eapi } from './client';
+import { getReadyServiceWorker } from '@/lib/notifications/serviceWorker';
 
 function urlBase64ToUint8Array(base64: string) {
   const padding = '='.repeat((4 - (base64.length % 4)) % 4);
@@ -26,7 +27,7 @@ export async function enablePushNotifications(): Promise<{ ok: boolean; message:
   try {
     const { publicKey } = await eapi<{ publicKey: string | null }>('push');
     if (!publicKey) return { ok: false, message: 'Notifications non configurées côté serveur (clé VAPID manquante).' };
-    const registration = await navigator.serviceWorker.ready;
+    const registration = await getReadyServiceWorker();
     const existing = await registration.pushManager.getSubscription();
     const subscription =
       existing ||

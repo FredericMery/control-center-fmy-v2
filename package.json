@@ -10,7 +10,7 @@
     "lint": "eslint",
     "test:ai-memory:smoke": "node scripts/smoke-ai-memory-api.mjs",
     "test:reunion:smoke": "node scripts/smoke-reunion-module.mjs",
-    "test:notification-badge": "node --test tests/notification-badge/"
+    "test:notification-badge": "node --test tests/notification-badge/*.cjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.9.0",

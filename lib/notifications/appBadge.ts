@@ -25,7 +25,7 @@ export async function syncAppBadge(userId: string | null, count: number) {
   if ("serviceWorker" in nav) {
     try {
       const registration = await nav.serviceWorker.getRegistration();
-      (nav.serviceWorker.controller || registration?.active)?.postMessage(state);
+      (registration?.active || nav.serviceWorker.controller)?.postMessage(state);
     } catch { /* La prochaine synchronisation réessaiera. */ }
   }
 }

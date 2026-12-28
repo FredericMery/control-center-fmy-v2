@@ -4,22 +4,24 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const workerSource = fs.readFileSync(path.join(__dirname, "../../worker/index.js"), "utf8");
+const workerSource = fs.readFileSync(path.join(__dirname, "../../public/sw.js"), "utf8");
 
 function makeWorker(saved = new Map(), badging = true) {
   const handlers = new Map();
   const badgeCalls = [];
   const notifications = [];
   const messages = [];
+  const lifecycle = [];
   const navigator = badging ? {
     setAppBadge: async (count) => { badgeCalls.push(count); },
     clearAppBadge: async () => { badgeCalls.push(0); },
   } : {};
   const self = {
+    skipWaiting: async () => { lifecycle.push('install'); },
     location: { origin: "https://example.test" }, navigator,
     addEventListener: (name, fn) => handlers.set(name, fn),
     registration: { showNotification: async (title, options) => notifications.push({ title, options }) },
-    clients: { matchAll: async () => [{ postMessage: (data) => messages.push(data) }] },
+    clients: { claim: async () => { lifecycle.push('activate'); }, matchAll: async () => [{ postMessage: (data) => messages.push(data) }] },
   };
   const caches = { open: async () => ({
     match: async (key) => saved.get(key)?.clone(),
@@ -40,7 +42,7 @@ function makeWorker(saved = new Map(), badging = true) {
   const push = (userId, count, updatedAt, extras = {}) => dispatch("push", {
     title: "Test", message: "Message", badgeCount: count, badgeUserId: userId, badgeUpdatedAt: updatedAt, ...extras,
   });
-  return { sync, push, dispatch, badgeCalls, notifications, messages };
+  return { sync, push, dispatch, badgeCalls, notifications, messages, lifecycle };
 }
 
 test("unread count is absolute and persists across service worker restarts", async () => {
@@ -84,4 +86,12 @@ test("unsupported badge API does not prevent notification display", async () => 
   await w.push("fred", 3, 2000);
   assert.equal(w.notifications.length, 1);
   assert.deepEqual(w.badgeCalls, []);
+});
+
+test("standalone worker installs and claims root clients without precache or network", async () => {
+  const w = makeWorker();
+  await w.dispatch("install");
+  await w.dispatch("activate");
+  assert.deepEqual(w.lifecycle, ["install", "activate"]);
+  assert.doesNotMatch(workerSource, /importScripts\s*\(|precacheAndRoute/);
 });

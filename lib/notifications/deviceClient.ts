@@ -2,6 +2,7 @@
 
 import { getAuthHeaders } from "@/lib/auth/clientSession";
 import { syncAppBadge } from "./appBadge";
+import { getReadyServiceWorker } from "./serviceWorker";
 
 type Config = { publicKey: string | null; configured: boolean; preview: boolean };
 type Result = { ok: boolean; preview?: boolean; unreadCount?: number; scheduled?: boolean };
@@ -28,15 +29,6 @@ function support() {
     "PushManager" in window && "Notification" in window;
 }
 
-async function readyRegistration() {
-  return Promise.race([
-    navigator.serviceWorker.ready,
-    new Promise<never>((_, reject) => {
-      setTimeout(() => reject(new Error("Service de notifications non prêt. Rouvre l’application et réessaie.")), 12000);
-    }),
-  ]);
-}
-
 export async function activateBadgeDevice(userId: string): Promise<Result> {
   if (!support()) throw new Error("Sur iPhone, installe d’abord l’application depuis Safari sur l’écran d’accueil et ouvre-la depuis son icône.");
   // La permission doit être demandée à partir du clic de l'utilisateur (iOS).
@@ -44,7 +36,7 @@ export async function activateBadgeDevice(userId: string): Promise<Result> {
   if (permission !== "granted") throw new Error("Autorise les notifications et les pastilles dans les réglages de ton appareil.");
   const config = await deviceApi<Config>();
   if (!config.configured || !config.publicKey) throw new Error("Clés de notification VAPID absentes sur cet environnement.");
-  const registration = await readyRegistration();
+  const registration = await getReadyServiceWorker();
   const subscription = await registration.pushManager.getSubscription() ||
     await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeVapid(config.publicKey) });
   const result = await deviceApi<Result>({ action: "register", subscription: subscription.toJSON() });
@@ -54,7 +46,7 @@ export async function activateBadgeDevice(userId: string): Promise<Result> {
 
 export async function sendDeviceBadgeTest(): Promise<Result> {
   if (!support() || Notification.permission !== "granted") throw new Error("Active d’abord les notifications sur cet appareil.");
-  const registration = await readyRegistration();
+  const registration = await getReadyServiceWorker();
   const subscription = await registration.pushManager.getSubscription();
   if (!subscription) throw new Error("Active d’abord les notifications sur cet appareil.");
   return deviceApi<Result>({ action: "test", subscription: subscription.toJSON() });
