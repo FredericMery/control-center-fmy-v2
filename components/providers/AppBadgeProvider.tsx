@@ -12,6 +12,7 @@ export default function AppBadgeProvider() {
 
   useEffect(() => {
     if (loading) return;
+    useNotificationStore.getState().setAccount(userId || null);
     if (!userId) {
       void syncAppBadge(null, 0);
       return;
@@ -22,6 +23,8 @@ export default function AppBadgeProvider() {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const refresh = async () => {
       const id = ++requestId;
+      // Charger la boîte de réception partagée en parallèle du compteur exact iOS.
+      void useNotificationStore.getState().fetchNotifications();
       try {
         const { count, error } = await supabase.from("notifications")
           .select("id", { count: "exact", head: true })
@@ -46,11 +49,20 @@ export default function AppBadgeProvider() {
       if (event.data?.type === "control-center:badge-push") schedule();
     };
 
-    // Le compteur exact reste indépendant du nombre de lignes chargées par le centre.
+    const onDataChange = () => {
+      if (disposed || useAuthStore.getState().user?.id !== userId) return;
+      useNotificationStore.getState().invalidateUnread();
+      schedule();
+    };
+    // Le compteur iOS reste un comptage exact côté serveur, les badges par module
+    // sont issus de la même boîte non lue partagée.
     const channel = supabase.channel(`app-badge-${userId}-${Date.now()}`)
       .on("postgres_changes", {
         event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${userId}`,
-      }, schedule)
+      }, onDataChange)
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "tasks", filter: `user_id=eq.${userId}`,
+      }, onDataChange)
       .subscribe((status) => { if (status === "SUBSCRIBED") schedule(); });
     const unsubscribe = useNotificationStore.subscribe((state, previous) => {
       if (state.unreadCount !== previous.unreadCount) schedule();

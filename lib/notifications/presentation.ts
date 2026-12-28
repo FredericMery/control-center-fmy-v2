@@ -97,3 +97,24 @@ export function presentPush(notices: Notice[], mode: PushMode) {
     url: destination, icon: info.icon,
   };
 }
+
+export type ReadableNotice = Notice & { id: string; user_id: string; read: boolean };
+export type ModuleCounts = Record<NotificationModule, number>;
+
+export function emptyModuleCounts(): ModuleCounts {
+  return { pro: 0, perso: 0, memoire: 0, expenses: 0, planning: 0, courrier: 0, emails: 0, reunions: 0, english: 0, general: 0 };
+}
+
+// Une notification non lue appartient à un seul module. Les notifications globales
+// ou sans référence fiable restent au centre, jamais attribuées au hasard.
+export function countUnreadByModule(rows: ReadableNotice[], userId: string | null, taskTypes: Record<string, string>) {
+  const byModule = emptyModuleCounts();
+  const seen = new Set<string>();
+  if (userId) for (const notice of rows) {
+    if (notice.user_id !== userId || notice.read !== false || seen.has(notice.id)) continue;
+    seen.add(notice.id);
+    const { module } = describeNotice(notice, taskTypes[taskReference(notice) || ""]);
+    byModule[module]++;
+  }
+  return { byModule, total: seen.size };
+}
