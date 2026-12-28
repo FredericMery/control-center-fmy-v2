@@ -89,6 +89,8 @@
   flex: none;
   flex-direction: column;
   align-items: center;
+  gap: 6px;
+  padding-top: 10px;
 }
 
 .sectionLabel {
@@ -104,13 +106,15 @@
   isolation: isolate;
   --dial-size: 138px;
   --dial-inner-size: 116px;
+  --quick-radius: 112px;
   position: relative;
   display: flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 244px;
-  height: 244px;
+  width: 280px;
+  max-width: 100%;
+  height: 280px;
   background: radial-gradient(circle, #7397c51a 0%, #7397c50d 30%, transparent 68%);
 }
 
@@ -152,10 +156,18 @@
   height: 56px;
   padding: 3px;
   border: 1px solid #d2d4d4;
+  border-color: color-mix(in srgb, #f1f2f1 65%, var(--module-accent, #c6c9cc) 35%);
   border-radius: 17px;
   background:
     repeating-linear-gradient(108deg, #ffffff0a 0 1px, #353b4208 1px 3px),
     linear-gradient(145deg, #e7e8e7 0%, #c6c9cc 38%, #a6aab0 70%, #777f88 100%);
+  background:
+    repeating-linear-gradient(108deg, #ffffff0a 0 1px, #353b4208 1px 3px),
+    linear-gradient(145deg,
+      color-mix(in srgb, #f1f2f1 64%, var(--module-accent, #c6c9cc) 36%) 0%,
+      color-mix(in srgb, #d2d5d9 62%, var(--module-accent, #c6c9cc) 38%) 40%,
+      color-mix(in srgb, #a6aab0 70%, var(--module-accent, #c6c9cc) 30%) 75%,
+      color-mix(in srgb, #858d97 80%, var(--module-accent, #c6c9cc) 20%) 100%);
   box-shadow:
     inset 0 1px 1px #ffffffd9,
     inset 0 -1px 2px #333b4652,
@@ -224,7 +236,7 @@
   display: grid;
   margin-top: auto;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: 10px;
 }
 
 .module {
@@ -236,8 +248,12 @@
   gap: 7px;
   padding: 4px;
   border: 1px solid #ffffff0d;
+  border-color: color-mix(in srgb, var(--module-accent, #8eacd1) 23%, #111620);
   border-radius: 13px;
   background: #111620;
+  background: linear-gradient(145deg,
+    color-mix(in srgb, var(--module-accent, #8eacd1) 9%, #111620),
+    #111620 80%);
   color: #e4ebf6;
   font-size: 12px;
   font-weight: 600;
@@ -250,7 +266,22 @@
   color: #8eacd1;
 }
 
-.module:hover, .dockAction:hover, .dockActive {
+.module svg {
+  color: var(--module-accent, #8eacd1);
+}
+
+.module:hover {
+  border-color: var(--module-accent, #688fbe);
+  background: #1a2636;
+  background: color-mix(in srgb, var(--module-accent, #8eacd1) 14%, #111620);
+}
+
+.module:focus-visible {
+  outline: 2px solid var(--module-accent, #668fc3);
+  outline-offset: 3px;
+}
+
+.dockAction:hover, .dockActive {
   border-color: #688fbe;
   background: #1a2636;
 }
@@ -294,9 +325,18 @@
   line-height: 1.1;
 }
 
+@media (max-width: 339px) and (min-height: 601px) {
+  .radial { width: 264px; height: 264px; --quick-radius: 104px; }
+  .radialOption { width: 52px; height: 52px; border-radius: 16px; }
+  .modules { gap: 8px; }
+  .module { gap: 4px; font-size: 11px; }
+  .module svg { width: 16px; height: 16px; }
+}
+
 @media (max-height: 700px) {
   .headerInner { min-height: 48px; }
   .home { padding-top: 2px; padding-bottom: max(4px, env(safe-area-inset-bottom)); }
+  .quickSection { padding-top: 8px; gap: 5px; }
   .module { min-height: 44px; font-size: 11px; }
   .dock { padding: 2px; }
   .dockAction { min-height: 44px; }
@@ -306,11 +346,14 @@
   .headerInner { min-height: 44px; padding-top: 0; padding-bottom: 0; }
   .home { padding-top: 0; }
   .sectionLabel { line-height: 12px; }
-  .radial { width: 232px; height: 232px; --dial-size: 124px; --dial-inner-size: 102px; }
+  .quickSection { padding-top: 5px; gap: 3px; }
+  .radial { width: 244px; height: 244px; --quick-radius: 100px; --dial-size: 124px; --dial-inner-size: 102px; }
   .quickButton { width: 76px; height: 76px; border-radius: 24px; font-size: 44px; }
   .radialOption { width: 44px; height: 44px; border-radius: 14px; font-size: 8px; }
   .radialOption svg { width: 14px; height: 14px; }
-  .modules { gap: 0; }
+  .modules { gap: 6px; }
+  .module { gap: 4px; }
+  .module svg { width: 16px; height: 16px; }
   .dock { padding: 0; }
 }
 
