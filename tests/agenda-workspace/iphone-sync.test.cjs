@@ -124,3 +124,29 @@ test('snapshot rejects raw event objects and exposes a safe message on the error
   assert.equal(result.body.message,result.body.error);
   assert.ok(!JSON.stringify(result.body).includes('private'));
 });
+test('bridge diagnostic logs identify stages without logging credentials or calendar content',async()=>{
+  const id=m.sourceId('alpha',key),code=m.issueSecret('pair',id),token=m.issueSecret('sync',id);
+  const sample=payload(now,lines),logged=[],original=console.info;
+  const common={
+    '@/lib/calendar/workspace/serverAuth':{json:(body,status=200)=>({body,status})},
+    '@/lib/calendar/workspace/iphoneSyncModel':m,
+    '@/lib/calendar/workspace/iphoneSync':{
+      readBridgeBody:async req=>req.json(),
+      acceptPairing:async()=>({token,connected:true}),
+      receiveSnapshot:async()=>({accepted:true})
+    }
+  };
+  const pair=load('app/api/calendar/iphone-sync/pair/route.ts',common);
+  const sync=load('app/api/calendar/iphone-sync/snapshot/route.ts',common);
+  try{
+    console.info=(...args)=>logged.push(args.join(' '));
+    assert.equal((await pair.POST(new Request('https://example.com',{method:'POST',body:JSON.stringify({code})}))).status,200);
+    assert.equal((await sync.POST(new Request('https://example.com',{method:'POST',headers:{authorization:'Bearer '+token},body:JSON.stringify(sample)}))).status,200);
+    assert.equal((await sync.POST(new Request('https://example.com',{method:'POST',headers:{authorization:'Bearer INVALID-CREDENTIAL'}}))).status,401);
+  }finally{console.info=original;}
+  const log=logged.join('\n');
+  assert.match(log,/pair succeeded/);
+  assert.match(log,/snapshot finished accepted=true/);
+  assert.match(log,/snapshot rejected stage=authorization-format status=401/);
+  for(const secret of [token,code,'INVALID-CREDENTIAL',lines[0],lines[1],id]) assert.ok(!log.includes(secret));
+});
