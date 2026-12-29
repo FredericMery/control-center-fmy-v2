@@ -5,8 +5,8 @@ import type { CalendarSource, CalendarEvent } from '@/lib/calendar/types';
 import { INTERNAL, normalizePrefs, overlaps, informationalCalendar, type WorkspaceEvent, type CalendarChoice, type WorkspaceData, type EventDraft } from './model';
 import { providerClient } from './provider';
 import { isLiveSource,isICloudSource } from './icloudCredentials';
-import { isIPhoneSource,bridgeCalendar,bridgeView } from './iphoneSyncModel';
-import { isMultiSource,multiView } from './iphoneMultiModel';
+import { bridgeCalendar,bridgeView } from './iphoneSyncModel';
+import { isMultiSource,multiView,workspaceLegacyBridges } from './iphoneMultiModel';
 const internal:CalendarChoice={key:INTERNAL,sourceId:null,calendarId:null,provider:'hplus',label:'H+ · Interne',writable:true,primary:false};
 function fromInternal(e:CalendarEvent):WorkspaceEvent{
   return {id:e.id,calendarKey:e.source_provider==='hplus'?INTERNAL:'legacy:'+e.source_provider,remoteId:null,version:e.updated_at,title:e.title,start:e.start_at,end:e.end_at,allDay:e.all_day,blocking:e.is_blocking,location:e.location||'',description:e.description||'',editable:e.source_provider==='hplus'&&!e.is_read_only&&!e.all_day,provider:e.source_provider};
@@ -21,7 +21,7 @@ export async function workspace(userId:string,range?:{start:string;end:string}):
   const preferences=normalizePrefs(prefs.metadata?.agenda_workspace);
   const sources=await activeSources(userId), calendars:CalendarChoice[]=[internal],events:WorkspaceEvent[]=[],warnings:string[]=[];
   const external=sources.filter(isLiveSource);
-  const bridges=sources.filter(isIPhoneSource);
+  const bridges=workspaceLegacyBridges(sources,preferences);
   for(const source of bridges){
     const cal=bridgeCalendar(source);calendars.push(cal);
     if(range){const view=bridgeView(source,range);events.push(...view.events);if(!preferences.ignoredForAvailability.includes(cal.key))warnings.push(...view.warnings);}

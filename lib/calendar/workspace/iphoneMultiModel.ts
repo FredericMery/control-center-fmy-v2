@@ -1,6 +1,6 @@
 import type { CalendarSource } from '@/lib/calendar/types';
-import { BridgeError,parseSnapshot,decideSnapshot,hashSecret,sourceId,STALE_MS,type Snapshot } from './iphoneSyncModel';
-import { overlaps,type CalendarChoice,type WorkspaceEvent } from './model';
+import { BridgeError,parseSnapshot,decideSnapshot,hashSecret,sourceId,STALE_MS,isIPhoneSource,bridgeCalendar,type Snapshot } from './iphoneSyncModel';
+import { overlaps,type CalendarChoice,type WorkspaceEvent,type WorkspacePreferences } from './model';
 export const MULTI_ADAPTER='iphone-busy-v2';
 export const MULTI_LABEL='Mes agendas iPhone';
 const MAX_NAMES=50, MAX_SELECTED=20;
@@ -119,4 +119,16 @@ export function multiView(s:CalendarSource,range?:{start:string;end:string},now=
 export function publicMulti(s:CalendarSource|null){
   const m=s?readMulti(s):initialMulti();
   return {connected:!!(s?.is_enabled&&s.access_token),pairPending:!!(s?.refresh_token&&s.token_expires_at&&Date.parse(s.token_expires_at)>Date.now()),catalog:m.catalog,selected:m.selected,revision:m.revision,showTitles:m.showTitles===true,maskTitles:m.maskTitles===true,titlesReceivedAt:m.showTitles===true?m.titlesReceivedAt||null:null,catalogAt:m.catalogAt||null,lastSync:s?.last_sync_at||null,calendars:m.selected.map(name=>{const e=m.entries.find(x=>x.name===name);return {name,color:s?multiCalendar(s,name).color:undefined,count:e?.snapshot?.count??null,lastCapture:e?.snapshot?.capturedAt||null,review:!!e?.review,stale:s?.last_sync_status==='waiting'||!e?.snapshot||Date.now()-Date.parse(e.snapshot.capturedAt)>STALE_MS};})};
+}
+
+/** Keep compatibility for accounts still relying on a legacy bridge. Once the new
+ * connection has synced and the user explicitly excluded the old calendar from
+ * both display and availability, do not expose that obsolete source in the workspace.
+ * No token, stored snapshot or source row is changed. */
+export function workspaceLegacyBridges(sources:CalendarSource[],prefs:WorkspacePreferences){
+  const migrated=sources.some(s=>isMultiSource(s)&&s.is_enabled&&!!s.access_token&&!!s.last_sync_at&&readMulti(s).selected.length>0);
+  return sources.filter(isIPhoneSource).filter(s=>{
+    const key=bridgeCalendar(s).key;
+    return !migrated||!prefs.hidden.includes(key)||!prefs.ignoredForAvailability.includes(key);
+  });
 }

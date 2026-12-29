@@ -145,3 +145,18 @@ test('display-only masking keeps snapshots and consent, including in-flight name
  assert.ok(revoked.entries.every(e=>!e.named));assert.equal(revoked.titlesReceivedAt,undefined);
  assert.throws(()=>m.receiveMulti(revoked,payload([named(a,'Nouveau titre')],now+120000,3,{format:'titles-v1'}),now+120000),e=>e.status===403);
 });
+
+test('retire a previously excluded legacy bridge from the interface only after successful migration',()=>{
+ const legacy={id:'legacy',provider:'manual',metadata:{adapter:v1.IPHONE_ADAPTER},is_enabled:true,access_token:'hash'};
+ const key=v1.bridgeCalendar(legacy).key;
+ const active={...source(select()),last_sync_at:new Date(now).toISOString()};
+ const prefs={defaultCalendar:'hplus',hidden:[key],ignoredForAvailability:[key]};
+ assert.deepEqual(m.workspaceLegacyBridges([legacy,active],prefs),[]);
+ assert.deepEqual(m.workspaceLegacyBridges([legacy],prefs),[legacy]);
+ assert.deepEqual(m.workspaceLegacyBridges([legacy,{...active,last_sync_at:null}],prefs),[legacy]);
+ assert.deepEqual(m.workspaceLegacyBridges([legacy,{...active,metadata:m.initialMulti()}],prefs),[legacy]);
+ assert.deepEqual(m.workspaceLegacyBridges([legacy,active],{...prefs,hidden:[]}),[legacy]);
+ assert.deepEqual(m.workspaceLegacyBridges([legacy,active],{...prefs,ignoredForAvailability:[]}),[legacy]);
+ assert.equal(legacy.is_enabled,true);
+ assert.equal(legacy.access_token,'hash');
+});
