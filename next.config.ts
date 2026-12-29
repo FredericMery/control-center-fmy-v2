@@ -12,6 +12,14 @@ const nextConfig: NextConfig = {
         { key: "Cache-Control", value: "no-store, max-age=0, must-revalidate" },
         { key: "Service-Worker-Allowed", value: "/" },
       ],
+    }, {
+      source: "/shortcuts/HPlus-Multi-Agendas.shortcut",
+      headers: [
+        { key: "Content-Type", value: "application/octet-stream" },
+        { key: "Content-Disposition", value: 'attachment; filename="HPlus-Multi-Agendas.shortcut"' },
+        { key: "Cache-Control", value: "no-store, max-age=0, must-revalidate" },
+        { key: "X-Content-Type-Options", value: "nosniff" },
+      ],
     }];
   },
 };
