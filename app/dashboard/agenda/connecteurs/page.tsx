@@ -1,181 +1,30 @@
-"use client";
-
-import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
-import AgendaNav from '@/components/agenda/AgendaNav';
-import { useAgendaStore } from '@/store/agendaStore';
-import { getAuthHeaders } from '@/lib/auth/clientSession';
-
-export default function AgendaConnecteursPage() {
-  const { loading, error, sources, loadSources, syncSource } = useAgendaStore();
-  const [isConnectingMicrosoft, setIsConnectingMicrosoft] = useState(false);
-  const [connectError, setConnectError] = useState<string | null>(null);
-  const [syncingId, setSyncingId] = useState<string | null>(null);
-  const searchParams = useSearchParams();
-
-  const oauthErrorMessage = useMemo(() => {
-    const oauthError = searchParams.get('error');
-    if (!oauthError) return null;
-    const messages: Record<string, string> = {
-      oauth_denied: 'Connexion Microsoft annulée.',
-      oauth_invalid: 'Réponse OAuth invalide.',
-      oauth_state: 'Session OAuth invalide ou expirée. Réessayez.',
-      oauth_callback: 'Échec du callback Microsoft. Vérifiez la configuration OAuth.',
-    };
-    return messages[oauthError] ?? 'Erreur de connexion Microsoft.';
-  }, [searchParams]);
-
-  const justConnected = searchParams.get('connected');
-
-  useEffect(() => {
-    loadSources();
-  }, [loadSources]);
-
-  const connectMicrosoft = async () => {
-    setConnectError(null);
-    setIsConnectingMicrosoft(true);
-    try {
-      const response = await fetch('/api/calendar/connect/microsoft?redirectPath=/dashboard/agenda/connecteurs', {
-        headers: await getAuthHeaders(false),
-      });
-      const json = await response.json();
-      if (!response.ok) throw new Error(json?.error || 'Impossible de lancer la connexion Microsoft');
-      if (!json?.authorizationUrl) throw new Error("URL d'autorisation Microsoft manquante");
-      window.location.assign(json.authorizationUrl);
-    } catch (err) {
-      setConnectError(err instanceof Error ? err.message : 'Erreur inconnue');
-    } finally {
-      setIsConnectingMicrosoft(false);
-    }
-  };
-
-  const handleSync = async (sourceId: string) => {
-    setSyncingId(sourceId);
-    await syncSource(sourceId);
-    setSyncingId(null);
-  };
-
-  const enabledCount = sources.filter((s) => s.is_enabled).length;
-
-  return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
-      <AgendaNav active="connectors" />
-
-      <h1 className="text-2xl font-semibold text-white">Connecteurs agenda</h1>
-      <p className="mt-1 text-sm text-slate-400">Connectez et synchronisez vos calendriers.</p>
-
-      {/* Banners */}
-      {justConnected && (
-        <div className="mt-4 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-100">
-          ✓ Calendrier <span className="font-medium capitalize">{justConnected}</span> connecté avec succès.
-        </div>
-      )}
-      {error && (
-        <div className="mt-4 rounded-xl border border-rose-400/40 bg-rose-400/10 px-4 py-3 text-sm text-rose-100">
-          {error}
-        </div>
-      )}
-      {(oauthErrorMessage || connectError) && (
-        <div className="mt-4 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
-          {oauthErrorMessage ?? connectError}
-        </div>
-      )}
-
-      {/* Connectors */}
-      <div className="mt-5 rounded-2xl border border-white/10 bg-slate-900/70 p-4">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-400">Ajouter une source</h2>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-500/15 text-lg">
-              🏢
-            </div>
-            <div>
-              <p className="text-sm font-medium text-white">Microsoft 365</p>
-              <p className="text-xs text-slate-400">OAuth Graph API · lecture/écriture</p>
-            </div>
-          </div>
-          <button
-            onClick={connectMicrosoft}
-            disabled={isConnectingMicrosoft}
-            className="flex items-center gap-1.5 rounded-xl border border-cyan-300/30 bg-cyan-400/15 px-4 py-2 text-sm font-medium text-cyan-100 transition hover:bg-cyan-400/25 disabled:opacity-50"
-          >
-            {isConnectingMicrosoft ? (
-              <>
-                <span className="h-3.5 w-3.5 animate-spin rounded-full border border-cyan-300 border-t-transparent" />
-                Connexion…
-              </>
-            ) : (
-              'Connecter Microsoft'
-            )}
-          </button>
-        </div>
-      </div>
-
-      {/* Sources list */}
-      <div className="mt-5 rounded-2xl border border-white/10 bg-slate-900/70 p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-base font-semibold text-white">Sources configurées</h2>
-          {enabledCount > 0 && (
-            <span className="text-xs text-emerald-300">
-              {enabledCount} active{enabledCount > 1 ? 's' : ''}
-            </span>
-          )}
-        </div>
-
-        {loading && sources.length === 0 ? (
-          <div className="space-y-2">
-            {[...Array(2)].map((_, i) => (
-              <div key={i} className="rounded-xl border border-white/10 bg-slate-950/60 p-3">
-                <div className="h-4 w-40 animate-pulse rounded bg-slate-700/60" />
-                <div className="mt-2 h-3 w-28 animate-pulse rounded bg-slate-700/40" />
-              </div>
-            ))}
-          </div>
-        ) : sources.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-8 text-center">
-            <div className="mb-2 text-3xl">🔗</div>
-            <p className="text-sm text-slate-400">Aucune source connectée pour le moment.</p>
-            <p className="mt-1 text-xs text-slate-500">Connectez Microsoft 365 ci-dessus pour commencer.</p>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {sources.map((source) => (
-              <div
-                key={source.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-slate-950/60 p-3 transition hover:border-white/20"
-              >
-                <div className="flex items-center gap-3">
-                  <div className={`h-2.5 w-2.5 rounded-full ${source.is_enabled ? 'bg-emerald-400' : 'bg-slate-600'}`} />
-                  <div>
-                    <p className="text-sm font-medium text-white">{source.label}</p>
-                    <p className="text-xs uppercase tracking-wide text-slate-500">{source.provider}</p>
-                    <p className="mt-0.5 text-xs text-slate-500">
-                      Sync :{' '}
-                      {source.last_sync_at
-                        ? new Date(source.last_sync_at).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
-                        : 'jamais'}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => handleSync(source.id)}
-                  disabled={loading || syncingId === source.id}
-                  className="flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-xs text-slate-200 transition hover:bg-slate-800 disabled:opacity-50"
-                >
-                  {syncingId === source.id ? (
-                    <>
-                      <span className="h-3 w-3 animate-spin rounded-full border border-slate-400 border-t-transparent" />
-                      Sync…
-                    </>
-                  ) : (
-                    'Synchroniser'
-                  )}
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
+'use client';
+import { useEffect,useState } from 'react';
+import Link from 'next/link';
+import { readWorkspace,workspaceRequest } from '@/components/agenda/workspaceClient';
+import type { WorkspaceData,WorkspacePreferences } from '@/lib/calendar/workspace/model';
+import styles from '@/components/agenda/Workspace.module.css';
+import IPhoneMultiSetup from '@/components/agenda/IPhoneMultiSetup';
+import IPhoneSyncSetup from '@/components/agenda/IPhoneSyncSetup';
+export default function AgendaSettings(){
+  const [view,setView]=useState<(WorkspaceData&{googleConfigured:boolean})|null>(null),[prefs,setPrefs]=useState<WorkspacePreferences|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+  const [appleEmail,setAppleEmail]=useState(''),[applePassword,setApplePassword]=useState(''),[showApple,setShowApple]=useState(false);
+  async function load(){setBusy(true);setError('');try{const data=await readWorkspace();setView(data);setPrefs(data.preferences);}catch(e){setError(e instanceof Error?e.message:'Chargement impossible.');}finally{setBusy(false);}}
+  useEffect(()=>{void load();const q=new URLSearchParams(location.search);if(q.get('connected'))setNotice('Compte autorisé. Choisis maintenant le calendrier par défaut.');if(q.get('error'))setNotice('Connexion interrompue ou expirée. Réessaie depuis cette page.');},[]);
+  const connect=async(p:'microsoft'|'google')=>{setBusy(true);setError('');try{const data=await workspaceRequest('/api/calendar/connect/'+p);if(!data.authorizationUrl)throw new Error('Autorisation indisponible.');window.location.assign(data.authorizationUrl);}catch(e){setError(e instanceof Error?e.message:'Connexion impossible.');setBusy(false);}};
+  const connectApple=async()=>{setBusy(true);setError('');setNotice('');try{const r=await workspaceRequest('/api/calendar/connect/icloud','POST',{email:appleEmail,password:applePassword});setShowApple(false);setAppleEmail('');setNotice(r.count+' calendrier(s) iCloud connecté(s).');await load();}catch(e){setError(e instanceof Error?e.message:'Connexion iCloud impossible.');}finally{setApplePassword('');setBusy(false);}};
+  const disconnectApple=async()=>{if(!window.confirm('Déconnecter iCloud de H+ ? Aucun rendez-vous ne sera supprimé.'))return;setBusy(true);setError('');try{await workspaceRequest('/api/calendar/connect/icloud','DELETE');setNotice('iCloud déconnecté.');await load();}catch(e){setError(e instanceof Error?e.message:'Déconnexion impossible.');}finally{setBusy(false);}};
+  const save=async()=>{if(!prefs)return;setBusy(true);setError('');setNotice('');try{const data=await workspaceRequest('/api/calendar/workspace','PATCH',prefs);setPrefs(data.preferences);setNotice('Préférences enregistrées.');}catch(e){setError(e instanceof Error?e.message:'Enregistrement impossible.');}finally{setBusy(false);}};
+  const toggle=(key:string,field:'hidden'|'ignoredForAvailability',checked:boolean)=>{setNotice('');setPrefs(p=>p?{...p,[field]:checked?p[field].filter(x=>x!==key):[...new Set([...p[field],key])]}:p);};
+  return <main className={styles.shell}><header className={styles.top}><div><h1>Mes calendriers</h1><p>Choisir et connecter mes calendriers</p></div><Link className={styles.button} href="/dashboard/agenda">Retour</Link></header>
+    {error&&<div role="alert" className={styles.error}>{error}</div>}{notice&&<div role="status" className={styles.warn}>{notice}</div>}
+    <IPhoneMultiSetup onRefresh={()=>void load()}/>
+    <details className={styles.panel}><summary className={styles.settingsSummary}>Connexion iPhone précédente (V1)</summary><IPhoneSyncSetup onRefresh={()=>void load()}/></details>
+    
+    {view&&prefs&&<section className={styles.panel} aria-label="Calendrier de création"><h2>Où créer mes rendez-vous ?</h2><p>Choisis un calendrier modifiable. L’agenda iPhone synchronisé sert à lire tes indisponibilités.</p><select aria-label="Calendrier de création" className={styles.input} value={prefs.defaultCalendar} onChange={e=>{const key=e.target.value;setPrefs({...prefs,defaultCalendar:key,ignoredForAvailability:prefs.ignoredForAvailability.filter(x=>x!==key)});setNotice('');}}>{!view.calendars.some(c=>c.key===prefs.defaultCalendar)&&<option value={prefs.defaultCalendar}>Calendrier indisponible</option>}{view.calendars.filter(c=>c.writable).map(c=><option key={c.key} value={c.key}>{c.label} · {c.provider}</option>)}</select><button className={styles.primary} disabled={busy||!view.calendars.some(c=>c.key===prefs.defaultCalendar&&c.writable)} onClick={()=>void save()}>Enregistrer mon choix</button></section>}
+    <details className={styles.panel}><summary className={styles.settingsSummary}>Autres comptes et connexions directes</summary><div className={styles.settingsContent}><div className={styles.source}><strong>Microsoft 365 / Outlook</strong><p>{view?.calendars.some(c=>c.provider==='microsoft')?'Compte connecté · Les modifications sont envoyées à Outlook.':'Connexion directe facultative, pour les comptes qui autorisent l’accès à H+. Inutile si tu connectes ton agenda via l’iPhone.'}</p><button className={styles.primary} disabled={busy} onClick={()=>void connect('microsoft')}>{view?.calendars.some(c=>c.provider==='microsoft')?'Reconnecter Microsoft':'Connecter Microsoft'}</button></div><div className={styles.source}><strong>Google Agenda</strong><p>{view?.calendars.some(c=>c.provider==='google')?'Compte connecté.':view?.googleConfigured?'Ajoute tes calendriers Google.':'Configuration OAuth requise avant la première connexion.'}</p><button className={styles.button} disabled={busy||!view?.googleConfigured} onClick={()=>void connect('google')}>{view?.calendars.some(c=>c.provider==='google')?'Reconnecter Google':'Connecter Google'}</button></div><div className={styles.source}><strong>Apple iCloud</strong><p>{view?.calendars.some(c=>c.provider==='icloud')?'Compte connecté · Calendriers iCloud privés et partagés.':view?.accounts?.includes('icloud')?'Compte enregistré, accès à vérifier.':'Connecte tes calendriers iCloud privés et partagés, sans lien public.'}</p><div className={styles.row}><button className={styles.button} disabled={busy} onClick={()=>setShowApple(v=>!v)}>{view?.accounts?.includes('icloud')?'Reconnecter iCloud':'Connecter iCloud'}</button>{view?.accounts?.includes('icloud')&&<button className={styles.button} disabled={busy} onClick={()=>void disconnectApple()}>Déconnecter</button>}</div>{showApple&&<form className={styles.form} onSubmit={e=>{e.preventDefault();void connectApple();}}><p>Sur <a className={styles.link} href="https://account.apple.com/" target="_blank" rel="noopener noreferrer">account.apple.com</a>, crée un mot de passe spécifique à l’application H+ (Connexion et sécurité). Ne saisis pas ton mot de passe Apple habituel.</p><label>Identifiant Apple<input type="email" autoCapitalize="none" autoCorrect="off" autoComplete="username" value={appleEmail} onChange={e=>setAppleEmail(e.target.value)} required/></label><label>Mot de passe spécifique<input type="password" autoComplete="off" autoCapitalize="none" spellCheck={false} value={applePassword} onChange={e=>setApplePassword(e.target.value)} required placeholder="xxxx-xxxx-xxxx-xxxx"/></label><button className={styles.primary} type="submit" disabled={busy||!appleEmail||!applePassword}>Autoriser iCloud</button><button type="button" className={styles.button} onClick={()=>{setShowApple(false);setApplePassword('');}}>Annuler</button></form>}</div><button className={styles.button} disabled={busy} onClick={()=>void load()}>↻ Vérifier les connexions</button>{view?.warnings.map(w=><div key={w} className={styles.warn}>{w}</div>)}</div></details>
+    
+    {view&&prefs&&<details className={styles.panel}><summary className={styles.settingsSummary}>Visibilité et disponibilités</summary><div className={styles.settingsContent}><h2 style={{marginTop:8}}>Afficher et vérifier</h2><p>Un calendrier masqué peut toujours compter pour tes disponibilités.</p>{view.calendars.map(c=><div className={styles.source} key={c.key}><strong><span aria-hidden="true" style={{display:"inline-block",width:10,height:10,borderRadius:"50%",background:c.color||"#A8D9D0",marginRight:8}}/> {c.label} <span className={styles.small}>· {c.provider}{c.writable?'':' · Lecture seule'}</span></strong><label className={styles.check}><input type="checkbox" checked={!prefs.hidden.includes(c.key)} onChange={e=>toggle(c.key,'hidden',e.target.checked)}/> Afficher dans l’agenda</label><label className={styles.check}><input type="checkbox" checked={!prefs.ignoredForAvailability.includes(c.key)} disabled={c.key===prefs.defaultCalendar} onChange={e=>toggle(c.key,'ignoredForAvailability',e.target.checked)}/> Prendre en compte pour mes disponibilités</label></div>)}<button className={styles.primary} disabled={busy} onClick={()=>void save()}>Enregistrer les préférences</button></div></details>}
+    <Link className={styles.link} href="/dashboard/agenda/preferences">Horaires de travail, pause déjeuner et marges entre rendez-vous</Link><Link className={styles.link} href="/dashboard/agenda/avance">Fonctions avancées</Link>
+  </main>;
 }

@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
 
     const { data, error } = await supabase
       .from('calendar_sources')
-      .select('*')
+      .select('id,user_id,provider,label,is_enabled,sync_mode,last_sync_at,last_sync_status,created_at,updated_at')
       .eq('user_id', userId)
       .order('updated_at', { ascending: false });
 
@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
         is_enabled: body?.isEnabled ?? true,
         metadata: body?.metadata || {},
       })
-      .select('*')
+      .select('id,user_id,provider,label,is_enabled,sync_mode,last_sync_at,last_sync_status,created_at,updated_at')
       .single();
 
     if (error) throw new Error(error.message);

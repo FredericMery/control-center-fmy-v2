@@ -1528,7 +1528,7 @@ export default function DashboardPage() {
       memoire: { id: 'memoire', label: 'Memoire', icon: '📚', link: '/dashboard/memoire/quick-add' },
       courrier: { id: 'courrier', label: 'Courrier', icon: '📬', link: '/dashboard/courrier' },
       emails: { id: 'emails', label: 'Email', icon: '✉️', link: '/dashboard/emails' },
-      planning: { id: 'planning', label: 'Agenda', icon: '📅', link: '/dashboard/agenda/pro' },
+      planning: { id: 'planning', label: 'Agenda', icon: '📅', link: '/dashboard/agenda/new' },
       expenses: { id: 'expenses', label: 'Depense', icon: '💰', link: '/dashboard/expenses' },
       reunions: { id: 'reunion', label: 'Reunion', icon: '🎙️', link: '/dashboard/reunions' },
       english: { id: 'english', label: 'English Coach', icon: '🇬🇧', link: '/dashboard/english' },
