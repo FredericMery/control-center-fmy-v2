@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import type { ShortcutVersion } from './iphoneOnboarding';
 import type { CalendarSource } from '@/lib/calendar/types';
 import { overlaps, type CalendarChoice, type WorkspaceEvent } from './model';
 
@@ -9,7 +10,7 @@ export const MAX_BODY=300000, STALE_MS=2*3600000, PAIR_MS=10*60000;
 type Busy={start:string;end:string};
 export type Snapshot={capturedAt:string;from:string;to:string;count:number;blocks:Busy[]};
 type Review={fingerprint:string;firstAt:string;latestAt:string};
-type Meta={adapter:string;snapshot?:Snapshot;review?:Review};
+type Meta={adapter:string;snapshot?:Snapshot;review?:Review;shortcutVersion?:ShortcutVersion;pendingShortcutVersion?:ShortcutVersion;pairedAt?:string};
 export class BridgeError extends Error{constructor(message:string,public status=400){super(message);}}
 export function sourceId(uid:string,key:string){
   if(!key||key.length<32)throw new BridgeError('Configuration de connexion iPhone indisponible.',503);
@@ -60,7 +61,7 @@ export function parseSnapshot(value:unknown,now=Date.now()):Snapshot{
 }
 export function readMeta(s:CalendarSource):Meta{
   const v=s.metadata as unknown as Meta;
-  return {adapter:IPHONE_ADAPTER,snapshot:v.snapshot,review:v.review};
+  return {adapter:IPHONE_ADAPTER,snapshot:v.snapshot,review:v.review,shortcutVersion:v.shortcutVersion==='universal-v1'?'universal-v1':undefined,pendingShortcutVersion:v.pendingShortcutVersion==='universal-v1'?'universal-v1':undefined,pairedAt:v.pairedAt};
 }
 const fingerprint=(s:Snapshot)=>hashSecret(JSON.stringify([s.from,s.to,s.blocks]));
 export function decideSnapshot(meta:Meta,next:Snapshot){
@@ -80,10 +81,10 @@ export function decideSnapshot(meta:Meta,next:Snapshot){
   if(risky){
     const sig=fingerprint(next);
     if(!review||review.fingerprint!==sig||Date.parse(next.capturedAt)-Date.parse(review.firstAt)<5*60000){
-      return {accepted:false,changed:true,meta:{adapter:IPHONE_ADAPTER,snapshot:prev,review:{fingerprint:sig,firstAt:review?.fingerprint===sig?review.firstAt:next.capturedAt,latestAt:next.capturedAt}} as Meta};
+      return {accepted:false,changed:true,meta:{...meta,adapter:IPHONE_ADAPTER,snapshot:prev,review:{fingerprint:sig,firstAt:review?.fingerprint===sig?review.firstAt:next.capturedAt,latestAt:next.capturedAt}} as Meta};
     }
   }
-  return {accepted:true,changed:true,meta:{adapter:IPHONE_ADAPTER,snapshot:next} as Meta};
+  return {accepted:true,changed:true,meta:{...meta,adapter:IPHONE_ADAPTER,snapshot:next,review:undefined} as Meta};
 }
 export function bridgeCalendar(s:CalendarSource):CalendarChoice{
   return {key:'iphone:'+s.id,sourceId:s.id,calendarId:null,provider:'iphone',label:IPHONE_LABEL,writable:false,primary:false,color:'#84ACDF'};
@@ -104,5 +105,5 @@ export function bridgeView(s:CalendarSource,range:{start:string;end:string},now=
 }
 export function publicBridge(s:CalendarSource|null,now=Date.now()){
   const meta=s?readMeta(s):null,snapshot=meta?.snapshot;
-  return {connected:Boolean(s?.is_enabled&&s.access_token),pairPending:Boolean(s?.refresh_token&&s.token_expires_at&&Date.parse(s.token_expires_at)>now),lastSync:s?.last_sync_at||null,count:snapshot?.count??null,blocks:snapshot?.blocks.length??null,from:snapshot?.from||null,to:snapshot?.to||null,review:Boolean(meta?.review),waiting:s?.last_sync_status==='waiting',stale:Boolean(snapshot&&now-Date.parse(snapshot.capturedAt)>STALE_MS)};
+  return {shortcutVersion:meta?.shortcutVersion||'legacy',pairedAt:meta?.pairedAt||null,connected:Boolean(s?.is_enabled&&s.access_token),pairPending:Boolean(s?.refresh_token&&s.token_expires_at&&Date.parse(s.token_expires_at)>now),lastSync:s?.last_sync_at||null,count:snapshot?.count??null,blocks:snapshot?.blocks.length??null,from:snapshot?.from||null,to:snapshot?.to||null,review:Boolean(meta?.review),waiting:s?.last_sync_status==='waiting',stale:Boolean(snapshot&&now-Date.parse(snapshot.capturedAt)>STALE_MS)};
 }

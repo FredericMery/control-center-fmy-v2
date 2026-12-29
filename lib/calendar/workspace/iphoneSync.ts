@@ -1,3 +1,4 @@
+import type { ShortcutVersion } from './iphoneOnboarding';
 import type { CalendarSource } from '@/lib/calendar/types';
 import { db } from './serverAuth';
 import { BridgeError, IPHONE_ADAPTER, IPHONE_LABEL, MAX_BODY, PAIR_MS, sourceId, issueSecret, tokenId, hashSecret, matchesSecret, isIPhoneSource, publicBridge, readMeta, parseSnapshot, decideSnapshot } from './iphoneSyncModel';
@@ -17,21 +18,22 @@ async function cas(s:CalendarSource,values:Record<string,unknown>){
   if(!data)throw new BridgeError('Synchronisation concurrente. Réessaie.',409);
 }
 export async function bridgeStatus(uid:string){return publicBridge(await find(idFor(uid),uid));}
-export async function startPairing(uid:string){
-  const id=idFor(uid),code=issueSecret('pair',id),expiresAt=new Date(Date.now()+PAIR_MS).toISOString(),s=await find(id,uid);
-  const values={refresh_token:hashSecret(code),token_expires_at:expiresAt};
+export async function startPairing(uid:string,version:ShortcutVersion='legacy'){
+  const id=idFor(uid),code=issueSecret('pair',id),issuedAt=new Date().toISOString(),expiresAt=new Date(Date.parse(issuedAt)+PAIR_MS).toISOString(),s=await find(id,uid);
+  const metadata={...(s?readMeta(s):{adapter:IPHONE_ADAPTER}),pendingShortcutVersion:version==='universal-v1'?version:undefined};
+  const values={refresh_token:hashSecret(code),token_expires_at:expiresAt,metadata};
   if(s)await cas(s,values);
   else{
-    const {error}=await db.from('calendar_sources').insert({id,user_id:uid,provider:'manual',label:IPHONE_LABEL,sync_mode:'read',is_enabled:false,metadata:{adapter:IPHONE_ADAPTER},...values});
+    const {error}=await db.from('calendar_sources').insert({id,user_id:uid,provider:'manual',label:IPHONE_LABEL,sync_mode:'read',is_enabled:false,...values});
     if(error)throw new BridgeError('Impossible de préparer la connexion. Réessaie.',409);
   }
-  return {code,expiresAt};
+  return {code,expiresAt,issuedAt};
 }
 export async function acceptPairing(code:unknown){
   const id=tokenId(code,'pair'),s=await find(id);
   if(!s||!s.token_expires_at||Date.parse(s.token_expires_at)<=Date.now()||!matchesSecret(code as string,s.refresh_token))throw new BridgeError('Code d’association invalide ou expiré.',401);
   const token=issueSecret('sync',id);
-  await cas(s,{access_token:hashSecret(token),refresh_token:null,token_expires_at:null,is_enabled:true,last_sync_status:'waiting',metadata:{adapter:IPHONE_ADAPTER,snapshot:readMeta(s).snapshot}});
+  await cas(s,{access_token:hashSecret(token),refresh_token:null,token_expires_at:null,is_enabled:true,last_sync_status:'waiting',metadata:{adapter:IPHONE_ADAPTER,snapshot:readMeta(s).snapshot,shortcutVersion:readMeta(s).pendingShortcutVersion,pairedAt:new Date().toISOString()}});
   return {token,connected:true};
 }
 export async function disconnectBridge(uid:string){

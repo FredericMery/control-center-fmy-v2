@@ -12,7 +12,7 @@ async function preferences(uid:string){
 }
 function fail(e:unknown){return json({error:e instanceof BridgeError?e.message:'Paramétrage iPhone indisponible.'},e instanceof BridgeError?e.status:500);}
 export async function GET(req:NextRequest){
-  try{const uid=await userFor(req);if(!uid)return json({error:'Connexion requise.'},401);return json({selection:readSelection((await preferences(uid))[KEY])});}catch(e){return fail(e);}
+  try{const uid=await userFor(req);if(!uid)return json({error:'Connexion requise.'},401);const status=await bridgeStatus(uid),selection=readSelection((await preferences(uid))[KEY]);return json({selection:status.connected&&selection&&(!status.pairedAt||Date.parse(selection.receipt)>=Date.parse(status.pairedAt))?selection:null});}catch(e){return fail(e);}
 }
 // Start a verification with a server timestamp, without changing pairing or occupancy.
 export async function POST(req:NextRequest){

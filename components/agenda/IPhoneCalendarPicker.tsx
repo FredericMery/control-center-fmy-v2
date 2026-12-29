@@ -1,14 +1,15 @@
 'use client';
 import {useCallback,useEffect,useState} from 'react';
 import {workspaceRequest} from './workspaceClient';
-import {calendarChangePrompt,OPEN_SHORTCUT,RUN_SHORTCUT,receivedAfter,type IPhoneSelection,type SelectionStatus} from '@/lib/calendar/workspace/iphoneSelectionClient';
+import {calendarChangePrompt,receivedAfter,type IPhoneSelection,type SelectionStatus} from '@/lib/calendar/workspace/iphoneSelectionClient';
+import { LEGACY_SHORTCUT_NAME,shortcutOpen,shortcutRun } from '@/lib/calendar/workspace/iphoneOnboarding';
 import ui from './IPhoneSyncSetup.module.css';
 import styles from './Workspace.module.css';
 
 const API='/api/calendar/iphone-sync/selection';
 const STATUS='/api/calendar/iphone-sync';
 const date=(v:string)=>new Date(v).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'});
-export default function IPhoneCalendarPicker({onSaved}:{onSaved:()=>void}){
+export default function IPhoneCalendarPicker({onSaved,shortcut=LEGACY_SHORTCUT_NAME}:{onSaved:()=>void;shortcut?:string}){
   const [saved,setSaved]=useState<IPhoneSelection|null>(null),[loaded,setLoaded]=useState(false);
   const [stage,setStage]=useState<0|1|2|3>(0),[name,setName]=useState(''),[consent,setConsent]=useState(false);
   const [after,setAfter]=useState<string|null>(null),[status,setStatus]=useState<SelectionStatus|null>(null),[launched,setLaunched]=useState(false),[confirmedReceipt,setConfirmedReceipt]=useState('');
@@ -38,7 +39,7 @@ export default function IPhoneCalendarPicker({onSaved}:{onSaved:()=>void}){
     catch(e){setError(e instanceof Error?e.message:'Enregistrement impossible.');await check();}
     finally{setBusy(false);}
   }
-  async function copy(){try{await navigator.clipboard.writeText(calendarChangePrompt(name));setCopied(true);}catch{setError('Copie automatique indisponible. Tu peux sélectionner le texte dans la zone ci-dessous.');}}
+  async function copy(){try{await navigator.clipboard.writeText(calendarChangePrompt(name,shortcut));setCopied(true);}catch{setError('Copie automatique indisponible. Tu peux sélectionner le texte dans la zone ci-dessous.');}}
   return <div className={ui.picker} aria-label="Paramétrer le calendrier de l’iPhone">
     {stage===0?<>
       <div className={ui.pickerSummary}><div><small>Calendrier iPhone</small><strong>{saved?.name||'À identifier'}</strong><p>{saved?'Choix confirmé le '+date(saved.confirmedAt):'Choisis le calendrier qui alimente tes disponibilités.'}</p></div><span className={ui.pickerIcon} aria-hidden="true">▦</span></div>
@@ -56,15 +57,15 @@ export default function IPhoneCalendarPicker({onSaved}:{onSaved:()=>void}){
       {stage===2&&<div className={ui.stage}>
         <h3>Sélectionne « {name.trim()} »</h3>
         <p>H+ ne peut pas accéder directement à la liste locale de tes calendriers. Ouvre ton raccourci existant pour choisir le calendrier dans le sélecteur Apple.</p>
-        <a className={ui.primary} href={OPEN_SHORTCUT}>Ouvrir H+ Calendar Sync ↗</a>
+        <a className={ui.primary} href={shortcutOpen(shortcut)}>Ouvrir {shortcut} ↗</a>
         <ol className={ui.shortSteps}><li>Ouvre <strong>Modifier</strong> si nécessaire.</li><li>Repère <strong>Rechercher les événements du calendrier</strong>.</li><li>Touche le calendrier du filtre <strong>Calendrier est</strong> et choisis « {name.trim()} » dans le bon compte. Enregistre.</li></ol>
         <div className={ui.callout}><strong>Ne change rien d’autre</strong><p>Conserve tes clés, les en-têtes HTTP, le fichier JSON, les dates, le corps de la requête et les automatismes déjà installés.</p><p>Avant de lire un agenda réel, vérifie que le champ intervals contient uniquement le texte des horaires début|fin, jamais les événements bruts. N’autorise pas l’envoi de détails de rendez-vous.</p></div>
-        <details className={ui.details}><summary>Je préfère utiliser Apple Intelligence</summary><p>Copie ce prompt et colle-le dans « Décrivez une modification », sur le raccourci existant.</p><button className={ui.secondary} onClick={()=>void copy()}>{copied?'✓ Prompt copié':'Copier le prompt de modification'}</button><textarea value={calendarChangePrompt(name)} readOnly rows={5} aria-label="Prompt de modification du calendrier"/><p className={ui.hint}>Après la génération, vérifie que les deux en-têtes et les six valeurs JSON n’ont pas été modifiés. Si Apple Intelligence a changé d’autres actions, annule cette modification.</p></details>
+        <details className={ui.details}><summary>Je préfère utiliser Apple Intelligence</summary><p>Copie ce prompt et colle-le dans « Décrivez une modification », sur le raccourci existant.</p><button className={ui.secondary} onClick={()=>void copy()}>{copied?'✓ Prompt copié':'Copier le prompt de modification'}</button><textarea value={calendarChangePrompt(name,shortcut)} readOnly rows={5} aria-label="Prompt de modification du calendrier"/><p className={ui.hint}>Après la génération, vérifie que les en-têtes existants et les six valeurs JSON n’ont pas été modifiés. Si Apple Intelligence a changé d’autres actions, annule cette modification.</p></details>
         <button className={ui.primary} disabled={busy} onClick={()=>void prepare()}>{busy?'Préparation…':'J’ai sélectionné mon calendrier →'}</button>
       </div>}
       {stage===3&&<div className={ui.stage}>
         <h3>Vérifions la connexion</h3><p>Lance une lecture du calendrier « {name.trim()} », puis reviens ici. Ta clé reste la même.</p>
-        <a className={ui.primary} href={RUN_SHORTCUT} onClick={()=>{setLaunched(true);setConfirmedReceipt('');setError('');}}>Tester la synchronisation ↗</a>
+        <a className={ui.primary} href={shortcutRun(shortcut)} onClick={()=>{setLaunched(true);setConfirmedReceipt('');setError('');}}>Tester la synchronisation ↗</a>
         <div className={ui.wait} role="status"><span className={ui.statusDot} data-ready={fresh}/>{fresh?'Nouvelle réception validée':status?.review?'Nouvelle lecture nécessaire':launched?'En attente d’une nouvelle réception':'Prêt pour le test'}
           {fresh&&status?.lastSync?<p>{status.count??0} rendez-vous lus · {date(status.lastSync)}</p>:<p>{status?.review?'Les données précédentes restent conservées. Refais un test dans au moins 5 minutes.':'Ce test ne valide pas une ancienne synchronisation.'}</p>}
         </div>
