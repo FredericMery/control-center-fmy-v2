@@ -1,51 +1,105 @@
 'use client';
-import { useCallback,useEffect,useMemo,useRef,useState,type CSSProperties,type FormEvent } from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties,type FormEvent} from 'react';
 import Link from 'next/link';
-import { useAuthStore } from '@/store/authStore';
-import { addDay,clock,dateLabel,localDay,overlaps,rangeForDay,wallTime,type WorkspaceEvent,type WorkspaceData } from '@/lib/calendar/workspace/model';
+import {useAuthStore} from '@/store/authStore';
+import {addDay,clock,dateLabel,localDay,overlaps,rangeForDay,wallTime,type WorkingHours,type WorkspaceEvent,type WorkspaceData} from '@/lib/calendar/workspace/model';
+import {occupationForDay,occupationForPeriod} from '@/lib/calendar/workspace/occupation';
 import EventEditor,{type Seed} from './EventEditor';
-import { readWorkspace,workspaceRequest } from './workspaceClient';
+import AgendaVoice,{type AgendaAnswer} from './AgendaVoice';
+import {readWorkspace,workspaceRequest} from './workspaceClient';
 import styles from './Workspace.module.css';
+import ux from './AgendaExperience.module.css';
+
 type Mode='day'|'week'|'month';
-type Answer={answer:string;mode:string;warnings:string[];slots:{start:string;end:string;title:string}[];events:WorkspaceEvent[]};
 const initialZone='Europe/Paris';
-const color=(p:string)=>p==='microsoft'?'#A7BDEB':p==='google'?'#E8CF9A':p==='hplus'?'#A8D9D0':'#CDBDEC';
+const color=(p:string)=>p==='microsoft'?'#A7BDEB':p==='google'?'#E8CF9A':p==='hplus'||p==='iphone'?'#A8D9D0':'#CDBDEC';
 function startWeek(day:string){const w=new Date(day+'T12:00Z').getUTCDay();return addDay(day,-((w+6)%7));}
+const label=(d:string)=>new Intl.DateTimeFormat('fr-FR',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(d+'T12:00Z'));
+const shortDay=(d:string)=>new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(d+'T12:00Z'));
+const monthLabel=(d:string)=>new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(d+'T12:00Z'));
+function duration(n:number){const m=Math.round(n);return Math.floor(m/60)+' h'+(m%60?' '+String(m%60).padStart(2,'0'):'');}
 export default function AgendaWorkspace(){
   const uid=useAuthStore(s=>s.user?.id);
   const [zone,setZone]=useState(initialZone),[day,setDay]=useState(()=>localDay(new Date(),initialZone)),[mode,setMode]=useState<Mode>('day');
-  const [data,setData]=useState<WorkspaceData|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState('');
+  const [loaded,setLoaded]=useState<{key:string;view:WorkspaceData;hours:WorkingHours|null}|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState('');
   const [editor,setEditor]=useState<{event?:WorkspaceEvent;seed?:Seed}|null>(null);
-  const [prompt,setPrompt]=useState(''),[answer,setAnswer]=useState<Answer|null>(null),[asking,setAsking]=useState(false),[askError,setAskError]=useState('');
-  const seq=useRef(0),askSeq=useRef(0);
+  const [prompt,setPrompt]=useState(''),[answer,setAnswer]=useState<AgendaAnswer|null>(null),[asking,setAsking]=useState(false),[askError,setAskError]=useState(''),[voice,setVoice]=useState(false);
+  const seq=useRef(0),askSeq=useRef(0),requesting=useRef(false);
+  const today=localDay(new Date(),zone);
   const first=mode==='month'?startWeek(day.slice(0,7)+'-01'):startWeek(day);
   const days=useMemo(()=>Array.from({length:mode==='month'?42:7},(_,i)=>addDay(first,i)),[first,mode]);
-  const range=useMemo(()=>rangeForDay(first,zone,days.length),[first,zone,days.length]);
-  const load=useCallback(async()=>{if(!uid)return;const ticket=++seq.current;setLoading(true);setError('');try{const view=await readWorkspace(range);if(seq.current!==ticket)return;setData(view);if(view.timezone!==zone)setZone(view.timezone);}catch(e){if(seq.current===ticket){setData(null);setError(e instanceof Error?e.message:'Agenda indisponible.');}}finally{if(seq.current===ticket)setLoading(false);}},[uid,range,zone]);
-  useEffect(()=>{setData(null);setAnswer(null);setEditor(null);askSeq.current++;setAsking(false);},[uid]);
-  useEffect(()=>{void load();const focus=()=>{if(document.visibilityState==='visible')void load();};const t=window.setInterval(focus,120000);window.addEventListener('focus',focus);document.addEventListener('visibilitychange',focus);return ()=>{seq.current++;clearInterval(t);window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus);};},[load]);
+  const rangeStart=mode==='day'?day:first;
+  const rangeLength=mode==='day'?1:days.length;
+  const range=useMemo(()=>rangeForDay(rangeStart,zone,rangeLength),[rangeStart,zone,rangeLength]);
+  const key=uid+'|'+range.start+'|'+range.end;
+  const data=loaded?.key===key?loaded.view:null;
+  const hours=loaded?.key===key?loaded.hours:null;
+  const load=useCallback(async()=>{
+    if(!uid)return;
+    const ticket=++seq.current;setLoading(true);setError('');
+    try{
+      const [view,prefs]=await Promise.all([readWorkspace(range),workspaceRequest('/api/calendar/preferences').catch(()=>null)]);
+      if(seq.current!==ticket)return;
+      if(view.timezone!==zone){setZone(view.timezone);return;}
+      setLoaded({key,view,hours:prefs?.preferences||null});
+    }catch(e){if(seq.current===ticket){setLoaded(null);setError(e instanceof Error?e.message:'Agenda indisponible.');}}
+    finally{if(seq.current===ticket)setLoading(false);}
+  },[uid,range,zone,key]);
+  useEffect(()=>{setLoaded(null);setAnswer(null);setEditor(null);setVoice(false);askSeq.current++;requesting.current=false;setAsking(false);},[uid]);
+  useEffect(()=>{void load();const focus=()=>{if(document.visibilityState==='visible')void load();};const t=window.setInterval(focus,120000);window.addEventListener('focus',focus);document.addEventListener('visibilitychange',focus);return()=>{seq.current++;clearInterval(t);window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus);};},[load]);
   const visible=(data?.events||[]).filter(e=>!data?.preferences.hidden.includes(e.calendarKey));
-  const items=mode==='week'?visible:visible.filter(e=>{const r=rangeForDay(day,zone);return overlaps(e.start,e.end,r.start,r.end);});
-  const grouped=mode==='week'?days.map(d=>({d,events:items.filter(e=>{const r=rangeForDay(d,zone);return overlaps(e.start,e.end,r.start,r.end);})})): [{d:day,events:items}];
-  const label=(d:string)=>new Intl.DateTimeFormat('fr-FR',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(d+'T12:00Z'));
+  const eventsFor=(d:string)=>{const r=rangeForDay(d,zone);return visible.filter(e=>overlaps(e.start,e.end,r.start,r.end));};
+  const items=mode==='week'?visible:eventsFor(day);
+  const grouped=mode==='week'?days.map(d=>({d,events:eventsFor(d)})):[{d:day,events:items}];
+  const relevantDays=mode==='week'?days:[day];
+  const stats=data&&hours?occupationForPeriod(relevantDays,zone,hours,data.events,data.preferences.ignoredForAvailability):null;
+  const verified=!!data&&!loading&&!error&&!data.warnings.length;
+  const percent=verified&&stats&&stats.workingMinutes>0?Math.round(stats.bookedMinutes/stats.workingMinutes*100):null;
+  const sources=data?.calendars.filter(c=>c.provider!=='hplus')||[];
+  const eligibleSources=data&&sources.length>0;
   function move(delta:number){if(mode==='month'){const d=new Date(day.slice(0,7)+'-01T12:00Z');d.setUTCMonth(d.getUTCMonth()+delta);setDay(d.toISOString().slice(0,10));}else setDay(addDay(day,delta*(mode==='week'?7:1)));}
-  function openNew(){const s=wallTime(day,'09:00',zone),start=day===localDay(new Date(),zone)&&Date.parse(s)<Date.now()?new Date(Math.ceil(Date.now()/1800000)*1800000).toISOString():s;setEditor({seed:{start,end:new Date(Date.parse(start)+1800000).toISOString()}});}
-  async function ask(value=prompt){if(!value.trim()||asking)return;const current=++askSeq.current;setPrompt(value);setAsking(true);setAskError('');setAnswer(null);try{const a=await workspaceRequest('/api/calendar/workspace/ask','POST',{prompt:value});if(askSeq.current===current)setAnswer(a);}catch(e){if(askSeq.current===current)setAskError(e instanceof Error?e.message:'Assistant indisponible.');}finally{if(askSeq.current===current)setAsking(false);}}
-  const renderEvent=(e:WorkspaceEvent,d:string)=><button key={e.id+'-'+d} className={styles.event} onClick={()=>setEditor({event:e})} style={{'--event-accent':data?.calendars.find(c=>c.key===e.calendarKey)?.color||color(e.provider)} as CSSProperties}>
-    <span className={styles.eventTime}>{e.allDay?'Journée':clock(e.start,zone)}<small>{e.allDay?'entière':clock(e.end,zone)}</small></span><span className={styles.eventBody}><strong>{e.title}</strong><small>{data?.calendars.find(c=>c.key===e.calendarKey)?.label||e.provider}{e.location?' · '+e.location:''}{!e.editable?' · Lecture seule':''}</small></span>
+  function openNew(d=day){const s=wallTime(d,'09:00',zone),start=d===today&&Date.parse(s)<Date.now()?new Date(Math.ceil(Date.now()/1800000)*1800000).toISOString():s;setEditor({seed:{start,end:new Date(Date.parse(start)+1800000).toISOString()}});}
+  const askAgenda=useCallback(async(value:string):Promise<AgendaAnswer>=>{return workspaceRequest('/api/calendar/workspace/ask','POST',{prompt:value});},[]);
+  async function ask(value=prompt){if(!value.trim()||requesting.current)return;const current=++askSeq.current;requesting.current=true;setPrompt(value);setAsking(true);setAskError('');setAnswer(null);try{const a=await askAgenda(value);if(askSeq.current===current)setAnswer(a);}catch(e){if(askSeq.current===current)setAskError(e instanceof Error?e.message:'Assistant indisponible.');}finally{if(askSeq.current===current){requesting.current=false;setAsking(false);}}}
+  const renderEvent=(e:WorkspaceEvent,d:string)=><button key={e.id+'-'+d} className={ux.event} onClick={()=>setEditor({event:e})} style={{'--event-accent':data?.calendars.find(c=>c.key===e.calendarKey)?.color||color(e.provider)} as CSSProperties}>
+    <span className={ux.eventTime}>{e.allDay?'Journée':clock(e.start,zone)}<small>{e.allDay?'entière':clock(e.end,zone)}</small></span><span className={ux.eventBody}><strong>{e.title}</strong><small>{data?.calendars.find(c=>c.key===e.calendarKey)?.label||e.provider}{e.location?' · '+e.location:''}{!e.editable?' · Lecture seule':''}</small></span><span className={ux.chevron} aria-hidden="true">›</span>
   </button>;
-  return <main className={styles.shell}>
-    <header className={styles.top}><div><h1>Agenda</h1><p>{loading?'Actualisation…':data?data.warnings.length?'Synchronisation partielle':'Calendriers actualisés à '+clock(data.checkedAt,zone):'Connecte tes calendriers'}</p></div><div className={styles.actions}><Link className={styles.icon} href="/dashboard/agenda/connecteurs" aria-label="Paramètres agenda">⚙</Link><button className={styles.primary} onClick={openNew} disabled={!data}>＋ RDV</button></div></header>
-    <div className={styles.tabs}>{([['day','Jour'],['week','Semaine'],['month','Mois']] as const).map(([m,t])=><button key={m} className={styles.tab} aria-pressed={mode===m} onClick={()=>setMode(m)}>{t}</button>)}</div>
-    <section className={styles.dates}><div className={styles.dateHead}><button className={styles.icon} onClick={()=>move(-1)} aria-label="Précédent">‹</button><h2>{mode==='month'?new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(day+'T12:00Z')):label(day)}</h2><button className={styles.icon} onClick={()=>move(1)} aria-label="Suivant">›</button></div><div className={styles.days}>{days.map((d,i)=><button key={d} className={styles.day+' '+(mode==='month'&&!d.startsWith(day.slice(0,7))?styles.ghost:'')} aria-current={day===d?'date':undefined} onClick={()=>setDay(d)} aria-label={label(d)}>{i<7&&<small>{['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'][i]}</small>}{Number(d.slice(8))}<span className={visible.some(e=>{const r=rangeForDay(d,zone);return overlaps(e.start,e.end,r.start,r.end);})?styles.dot:''}/></button>)}</div><div className={styles.row} style={{marginTop:9}}><button className={styles.button} onClick={()=>setDay(localDay(new Date(),zone))}>Aujourd’hui</button><button className={styles.button} onClick={()=>void load()} disabled={loading}>↻ Actualiser</button></div></section>
+  const plan=(s:Seed)=>{setVoice(false);setEditor({seed:s});};
+  return <main className={styles.shell+' '+ux.shell}>
+    <header className={ux.header}><div><p className={ux.kicker}>{monthLabel(today)}</p><h1>Mon agenda</h1></div><div className={ux.headerActions}><Link className={ux.roundButton} href="/dashboard/agenda/connecteurs" aria-label="Gérer les connexions">⚙</Link><button className={ux.add} onClick={()=>openNew()} disabled={!data}>＋ <span>RDV</span></button></div></header>
+    <div className={ux.connection}><div className={ux.connectionText}><span data-state={verified&&eligibleSources?'ok':loading?'loading':'warning'} className={ux.statusDot}/><span>{loading?'Vérification des calendriers…':error?'Agenda indisponible':data?.warnings.length?'Vérification nécessaire':eligibleSources?'Calendriers actualisés à '+clock(data!.checkedAt,zone):'Connecter tes calendriers'}</span></div><Link href="/dashboard/agenda/connecteurs">{eligibleSources?'Gérer':'Connecter'} ›</Link></div>
+    <section className={ux.assistant}>
+      <button type="button" className={ux.assistantLaunch} disabled={!uid||asking} onClick={()=>setVoice(true)}><span className={ux.miniOrb} aria-hidden="true">✦</span><span><strong>Parler à mon assistant</strong><small>Mes rendez-vous, mes disponibilités</small></span><span className={ux.arrow} aria-hidden="true">↗</span></button>
+      <form className={ux.askRow} onSubmit={(e:FormEvent)=>{e.preventDefault();void ask();}}><input aria-label="Question à l’assistant" placeholder="Suis-je libre demain à 14 h ?" value={prompt} onChange={e=>setPrompt(e.target.value)} maxLength={1000}/><button type="submit" disabled={asking||!prompt.trim()} aria-label="Envoyer">{asking?'…':'→'}</button></form>
+      {askError&&<div role="alert" className={styles.error}>{askError}</div>}
+      {answer&&<div className={ux.answer}><p>{answer.answer}</p>{answer.mode==='simple'&&<small>Interprétation locale (IA indisponible).</small>}{answer.warnings.map((w,i)=><small key={i}>{w}</small>)}{answer.slots.map(s=><button type="button" className={ux.slot} key={s.start} disabled={!data} onClick={()=>plan(s)}>{dateLabel(s.start,zone)} · {clock(s.start,zone)}–{clock(s.end,zone)} <span>Planifier ↗</span></button>)}{answer.events.map(e=>renderEvent(e,localDay(e.start,zone)))}</div>}
+    </section>
+    <div className={ux.calendarGrid}>
+      <section className={ux.calendarPanel}>
+        <div className={ux.tabs}>{([['day','Jour'],['week','Semaine'],['month','Mois']] as const).map(([m,t])=><button key={m} aria-pressed={mode===m} onClick={()=>setMode(m)}>{t}</button>)}</div>
+        <div className={ux.dateHead}><button className={ux.nav} onClick={()=>move(-1)} aria-label="Précédent">‹</button><div><h2>{mode==='month'?monthLabel(day):mode==='week'?shortDay(first)+' – '+shortDay(days[6]):label(day)}</h2>{day===today&&mode==='day'&&<small>Aujourd’hui</small>}</div><button className={ux.nav} onClick={()=>move(1)} aria-label="Suivant">›</button></div>
+        <div className={ux.weekLabels}>{['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].map(t=><span key={t}>{t}</span>)}</div>
+        <div className={ux.days}>{days.map(d=>{
+          const events=mode==='day'&&d!==day?[]:eventsFor(d);
+          const daily=verified&&hours&&data&&(mode!=='day'||d===day)?occupationForDay(d,zone,hours,data.events,data.preferences.ignoredForAvailability):null;
+          const filling=daily&&daily.workingMinutes>0?daily.bookedMinutes/daily.workingMinutes:null;
+          return <button key={d} data-ghost={mode==='month'&&!d.startsWith(day.slice(0,7))} data-today={d===today} aria-current={day===d?'date':undefined} onClick={()=>setDay(d)} aria-label={label(d)+(filling!==null?', '+Math.round(filling*100)+' % occupé':'')}><strong>{Number(d.slice(8))}</strong><span className={ux.dayMarker}>{filling!==null?<span className={ux.dayFill} style={{width:Math.min(100,filling*100)+'%'}}/>:events.length>0?<span className={ux.dayDot}/>:null}</span></button>;
+        })}</div>
+        <div className={ux.dateActions}><button onClick={()=>setDay(today)}>Aujourd’hui</button><button onClick={()=>void load()} disabled={loading}>↻ Actualiser</button></div>
+      </section>
+      <section aria-label="Indicateurs d’occupation" className={ux.statsPanel}>
+        <div className={ux.statsHead}><div><h2>{mode==='week'?'Occupation de la semaine':'Occupation de la journée'}</h2><p>{mode==='week'?'Sur les jours travaillés':label(day)}</p></div><span className={ux.statsBadge}>{verified?(stats?'Vérifié':'Horaires à vérifier'):'À vérifier'}</span></div>
+        <div className={ux.statMain}><div className={ux.ring} style={{'--filled':(percent??0)+'%'} as CSSProperties}><div><strong>{percent===null?'—':percent+'%'}</strong><small>occupé</small></div></div><div className={ux.statDetail}><div><i className={ux.filledLegend}/><span>Temps réservé</span><strong>{verified&&stats?duration(stats.bookedMinutes):'—'}</strong></div><div><i className={ux.emptyLegend}/><span>Non réservé</span><strong>{verified&&stats?duration(stats.unbookedMinutes):'—'}</strong></div><div><i className={ux.hourLegend}/><span>Temps de travail</span><strong>{verified&&stats?duration(stats.workingMinutes):'—'}</strong></div></div></div>
+        <p className={ux.statsNote}>{!verified?'Calcul indisponible : les sources doivent être vérifiées sur toute la période.':!stats?'Horaires indisponibles.':stats.workingMinutes===0?'Aucun horaire de travail prévu.':(eligibleSources?'':'Aucun agenda externe connecté. ')+'Hors pauses et plages protégées. Le temps non réservé ne garantit pas un créneau disponible (marges non incluses).'}</p>
+      </section>
+    </div>
     {error&&<div role="alert" className={styles.error}>{error}</div>}
-    {data?.warnings.length? <div className={styles.warn}>{data.warnings.map((w,i)=><div key={i}>{w}</div>)}</div>:null}
-    {data&&!data.calendars.some(c=>['microsoft','google','icloud','iphone'].includes(c.provider))&&<div className={styles.panel}><strong>Ton calendrier iPhone</strong><p>Connecte Outlook, iCloud, Google ou ton agenda professionnel depuis l’iPhone.</p><Link className={styles.button} href="/dashboard/agenda/connecteurs">Connecter un calendrier</Link></div>}
-    <section className={styles.assistant}><div className={styles.row}><strong style={{color:'#A8D9D0'}}>✧ Assistant Agenda</strong></div><form className={styles.askRow} onSubmit={(e:FormEvent)=>{e.preventDefault();void ask();}}><input className={styles.input} placeholder="Suis-je libre demain à 14h ?" value={prompt} onChange={e=>setPrompt(e.target.value)} maxLength={1000}/><button className={styles.primary} disabled={asking||!prompt.trim()} type="submit">{asking?'…':'→'}</button></form><div className={styles.suggestions}>{['Mes rendez-vous demain','Un créneau libre demain après-midi','Mes rendez-vous cette semaine'].map(t=><button key={t} className={styles.button} disabled={asking} onClick={()=>void ask(t)}>{t}</button>)}</div><p className={styles.small}>Tu peux aussi dicter ta demande avec le micro du clavier iPhone.</p>{askError&&<div className={styles.error}>{askError}</div>}{answer&&<div className={styles.answer}><span>{answer.answer}</span>{answer.mode==='simple'&&<small className={styles.small}>Interprétation locale (IA indisponible).</small>}{answer.warnings.map((w,i)=><small key={i} style={{color:'#E8CF9A'}}>{w}</small>)}{answer.slots.map(s=><button className={styles.free} key={s.start} disabled={!data} onClick={()=>setEditor({seed:s})}>{dateLabel(s.start,zone)} · {clock(s.start,zone)} – {clock(s.end,zone)} · Planifier</button>)}{answer.events.map(e=>renderEvent(e,localDay(e.start,zone)))}</div>}</section>
-    <div className={styles.summary}><div><strong>{loading?'Consultation…':items.length+' rendez-vous'}</strong><small>{mode==='week'?'Cette semaine':label(day)}{data?.preferences.hidden.length?' · Filtres actifs':''}</small></div><button className={styles.button} disabled={!data} onClick={openNew}>＋ Ajouter</button></div>
-    {grouped.map(g=><section key={g.d} className={styles.eventList}><div className={styles.sectionHead}><h2>{label(g.d)}</h2><span className={styles.small}>{g.events.length} RDV</span></div>{g.events.map(e=>renderEvent(e,g.d))}{!g.events.length&&!loading&&!error&&<div className={styles.empty}>{data?.warnings.length?'Aucun événement dans les sources consultées.':'Aucun rendez-vous dans les calendriers affichés.'}<button className={styles.button} onClick={()=>setEditor({seed:{start:wallTime(g.d,'09:00',zone),end:wallTime(g.d,'09:30',zone)}})} disabled={!data}>Planifier</button></div>}</section>)}
-
-    <Link className={styles.link} href="/dashboard/agenda/avance">Fonctions avancées · Planification, propositions et préférences</Link>
+    {!!data?.warnings.length&&<details className={ux.warning}><summary>Disponibilités non confirmées · {data.warnings.length} alerte{data.warnings.length>1?'s':''}</summary>{data.warnings.map((w,i)=><p key={i}>{w}</p>)}<Link href="/dashboard/agenda/connecteurs">Vérifier mes connexions ›</Link></details>}
+    <section className={ux.schedule}><div className={ux.scheduleHead}><div><h2>{mode==='week'?'Cette semaine':day===today?'Aujourd’hui':label(day)}</h2><p>{loading?'Consultation…':data?items.length+' rendez-vous affichés':'Agenda à vérifier'}{data?.preferences.hidden.length?' · Filtres actifs':''}</p></div><button className={ux.textButton} disabled={!data} onClick={()=>openNew()}>＋ Ajouter</button></div>
+      {grouped.map(g=><div key={g.d} className={ux.eventList}>{mode==='week'&&<div className={ux.groupHead}><h3>{label(g.d)}</h3><span>{g.events.length} RDV</span></div>}{g.events.map(e=>renderEvent(e,g.d))}{!g.events.length&&!loading&&!error&&data&&<div className={ux.empty}><span>{data.warnings.length?'Aucun événement dans les sources consultées.':'Aucun rendez-vous dans les calendriers affichés.'}</span><button type="button" onClick={()=>openNew(g.d)}>Planifier un rendez-vous</button></div>}</div>)}
+    </section>
+    <footer className={ux.footer}><Link href="/dashboard/agenda/connecteurs">Calendriers ›</Link><Link href="/dashboard/agenda/preferences">Mes horaires ›</Link><Link href="/dashboard/agenda/avance">Fonctions avancées ›</Link></footer>
+    {voice&&<AgendaVoice ask={askAgenda} onClose={()=>setVoice(false)} onPlan={s=>{if(data)plan(s);}} canPlan={!!data} zone={zone}/>}
     {editor&&data&&<div role="dialog" aria-modal="true" aria-label="Rendez-vous" className={styles.overlay}><div className={styles.sheet}><EventEditor key={editor.event?.id||editor.seed?.start||'new'} event={editor.event} seed={editor.seed} calendars={data.calendars} defaultCalendar={data.preferences.defaultCalendar} zone={zone} onClose={()=>setEditor(null)} onSaved={()=>{setEditor(null);setAnswer(null);void load();}}/></div></div>}
   </main>;
 }
