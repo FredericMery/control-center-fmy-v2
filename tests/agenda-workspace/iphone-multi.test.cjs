@@ -79,7 +79,9 @@ test('service scopes tokens to V2 and account; pairing is one-time, re-pair revo
  assert.deepEqual(await server.deviceConfig(token),{revision:1,selected:a+'\n'+b});
  await assert.rejects(server.changeMulti('beta',{selected:[a],revision:1}),e=>e.status===409);
  const next=await server.multiPair('alpha');assert.equal((await server.deviceConfig(token)).revision,1);
+ const pending=await server.multiStatus('alpha');assert.equal(pending.connected,true);assert.equal(pending.pairPending,true);assert.deepEqual(pending.selected,[a,b]);
  const renewed=await server.claimMulti(next.code);await assert.rejects(server.deviceConfig(token),e=>e.status===401);assert.equal((await server.deviceConfig(renewed.token)).revision,1);
+ const after=await server.multiStatus('alpha');assert.equal(after.connected,true);assert.equal(after.pairPending,false);assert.deepEqual(after.selected,[a,b]);
  await server.disconnectMulti('alpha');await assert.rejects(server.deviceConfig(renewed.token),e=>e.status===401);assert.equal(rows.get(v1id).access_token,'existing');assert.equal(rows.get(v1id).is_enabled,true);
 });
 test('named snapshot requires explicit title consent and does not expose titles in status',()=>{

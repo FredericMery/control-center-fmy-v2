@@ -16,7 +16,7 @@ const nextConfig: NextConfig = {
       source: "/shortcuts/HPlus-Multi-Agendas.shortcut",
       headers: [
         { key: "Content-Type", value: "application/octet-stream" },
-        { key: "Content-Disposition", value: 'attachment; filename="HPlus-Multi-Agendas.shortcut"' },
+        { key: "Content-Disposition", value: 'attachment; filename="H+ Multi-agendas.shortcut"' },
         { key: "Cache-Control", value: "no-store, max-age=0, must-revalidate" },
         { key: "X-Content-Type-Options", value: "nosniff" },
       ],
