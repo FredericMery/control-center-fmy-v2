@@ -70,18 +70,23 @@ test('service scopes tokens to V2 and account; pairing is one-time, re-pair revo
  process.env.CALENDAR_CREDENTIAL_KEY=key;
  const server=load('lib/calendar/workspace/iphoneMulti.ts',{'./serverAuth':{db}});
  const v1id=v1.sourceId('alpha',key),v1row={id:v1id,user_id:'alpha',provider:'manual',metadata:{adapter:v1.IPHONE_ADAPTER},access_token:'existing',is_enabled:true};rows.set(v1id,v1row);
- const pair=await server.multiPair('alpha');assert.equal((await server.multiStatus('beta')).connected,false);
+ const pair=await server.multiPair('alpha',true);assert.equal((await server.multiStatus('beta')).connected,false);
  assert.equal(rows.get(m.multiId('alpha',key)).refresh_token,v1.hashSecret(pair.code));
  const {token}=await server.claimMulti(pair.code);
  await assert.rejects(server.claimMulti(pair.code),e=>e.status===401);await assert.rejects(server.deviceConfig(v1.issueSecret('sync',v1id)),e=>e.status===401);
- assert.equal((await server.deviceCatalog(token,{names:'Travail\nFamille'})).selected,'');
+ const catalog=await server.deviceCatalog(token,{names:'Travail\nFamille'});assert.equal(catalog.selected,'');assert.equal(catalog.titleMode,'titles-v1');
  await server.changeMulti('alpha',{selected:[a,b],revision:0});
  assert.deepEqual(await server.deviceConfig(token),{revision:1,selected:a+'\n'+b});
  await assert.rejects(server.changeMulti('beta',{selected:[a],revision:1}),e=>e.status===409);
+ const beforeMask=rows.get(m.multiId('alpha',key));
+ beforeMask.last_sync_status='success';
+ const maskedStatus=await server.changeMulti('alpha',{selected:[a,b],revision:1,maskTitles:true});
+ assert.equal(maskedStatus.maskTitles,true);assert.equal(maskedStatus.revision,1);assert.equal(maskedStatus.showTitles,true);assert.equal(beforeMask.last_sync_status,'success');
+ assert.equal((await server.deviceCatalog(token,{names:'Travail\nFamille'})).titleMode,'titles-v1');
  const next=await server.multiPair('alpha');assert.equal((await server.deviceConfig(token)).revision,1);
  const pending=await server.multiStatus('alpha');assert.equal(pending.connected,true);assert.equal(pending.pairPending,true);assert.deepEqual(pending.selected,[a,b]);
  const renewed=await server.claimMulti(next.code);await assert.rejects(server.deviceConfig(token),e=>e.status===401);assert.equal((await server.deviceConfig(renewed.token)).revision,1);
- const after=await server.multiStatus('alpha');assert.equal(after.connected,true);assert.equal(after.pairPending,false);assert.deepEqual(after.selected,[a,b]);
+ const after=await server.multiStatus('alpha');assert.equal(after.connected,true);assert.equal(after.pairPending,false);assert.deepEqual(after.selected,[a,b]);assert.equal(after.maskTitles,true);assert.equal(after.showTitles,true);
  await server.disconnectMulti('alpha');await assert.rejects(server.deviceConfig(renewed.token),e=>e.status===401);assert.equal(rows.get(v1id).access_token,'existing');assert.equal(rows.get(v1id).is_enabled,true);
 });
 test('named snapshot requires explicit title consent and does not expose titles in status',()=>{
@@ -121,4 +126,22 @@ test('selected calendars retain distinctive colors after adding or removing anot
  const next=m.multiView(source(changed)).calendars;
  assert.equal(next.find(c=>c.label===b).color,initial.find(c=>c.label===b).color);
  assert.notEqual(next[0].color,next[1].color);
+});
+
+test('display-only masking keeps snapshots and consent, including in-flight named syncs',()=>{
+ const allowed=m.selectMulti(select(),{selected:[a,b],revision:1,showTitles:true});
+ const named=(name,title)=>row(name)+'|'+Buffer.from(title,'utf8').toString('base64');
+ const captured=m.receiveMulti(allowed,payload([named(a,'Réunion confidentielle'),named(a,'Autre rendez-vous'),named(b,'Dentiste')],now,2,{format:'titles-v1'}),now).meta;
+ const hidden=m.selectMulti(captured,{selected:[a,b],revision:2,maskTitles:true});
+ assert.equal(hidden.revision,2);assert.equal(hidden.showTitles,true);assert.equal(hidden.lastCapture,captured.lastCapture);
+ assert.equal(hidden.titlesReceivedAt,captured.titlesReceivedAt);
+ const view=m.multiView(source(hidden),range,now);assert.equal(view.events.length,3);assert.ok(view.events.every(e=>e.title==='Occupé'));assert.ok(!JSON.stringify(view).includes('confidentielle'));
+ const fresh=m.receiveMulti(hidden,payload([named(a,'Nouveau titre'),named(b,'Dentiste')],now+60000,2,{format:'titles-v1'}),now+60000).meta;
+ assert.equal(fresh.maskTitles,true);assert.equal(fresh.showTitles,true);assert.ok(m.multiView(source(fresh),range,now+60000).events.every(e=>e.title==='Occupé'));
+ const restored=m.selectMulti(fresh,{selected:[a,b],revision:2,maskTitles:false});
+ assert.ok(m.multiView(source(restored),range,now+60000).events.some(e=>e.title==='Nouveau titre'));
+ assert.equal(restored.revision,2);
+ const revoked=m.selectMulti(restored,{selected:[a,b],revision:2,showTitles:false,maskTitles:true});
+ assert.ok(revoked.entries.every(e=>!e.named));assert.equal(revoked.titlesReceivedAt,undefined);
+ assert.throws(()=>m.receiveMulti(revoked,payload([named(a,'Nouveau titre')],now+120000,3,{format:'titles-v1'}),now+120000),e=>e.status===403);
 });

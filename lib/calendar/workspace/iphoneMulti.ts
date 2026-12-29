@@ -17,12 +17,12 @@ async function cas(s:CalendarSource,values:Record<string,unknown>){
   if(!data)throw new BridgeError('Modification concurrente. Relance la demande.',409);
 }
 export async function multiStatus(uid:string){return publicMulti(await find(idFor(uid),uid));}
-export async function multiPair(uid:string){
+export async function multiPair(uid:string,titlesConsent=false){
   const id=idFor(uid),code=issueSecret('pair',id),expiresAt=new Date(Date.now()+PAIR_MS).toISOString(),s=await find(id,uid);
   const values={refresh_token:hashSecret(code),token_expires_at:expiresAt};
-  if(s)await cas(s,values);
+  if(s)await cas(s,{...values,...(!s.is_enabled&&titlesConsent?{metadata:{...readMulti(s),showTitles:true,maskTitles:false}}:{})});
   else{
-    const {error}=await db.from('calendar_sources').insert({id,user_id:uid,provider:'manual',label:MULTI_LABEL,sync_mode:'read',is_enabled:false,metadata:initialMulti(),...values});
+    const {error}=await db.from('calendar_sources').insert({id,user_id:uid,provider:'manual',label:MULTI_LABEL,sync_mode:'read',is_enabled:false,metadata:{...initialMulti(),showTitles:titlesConsent,maskTitles:false},...values});
     if(error)throw new BridgeError('Impossible de préparer la connexion. Réessaie.',409);
   }
   return {code,expiresAt};
@@ -39,7 +39,7 @@ export async function changeMulti(uid:string,body:unknown){
   const s=await find(idFor(uid),uid);
   if(!s?.is_enabled||!s.access_token)throw new BridgeError('Associe ton iPhone V2.',409);
   const old=readMulti(s),meta=selectMulti(old,body);
-  if(meta!==old)await cas(s,{metadata:meta,last_sync_status:'waiting'});
+  if(meta!==old)await cas(s,{metadata:meta,...(meta.revision!==old.revision?{last_sync_status:'waiting'}:{})});
   return multiStatus(uid);
 }
 export async function disconnectMulti(uid:string){

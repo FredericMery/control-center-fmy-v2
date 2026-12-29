@@ -9,7 +9,7 @@ type Review={fingerprint:string;firstAt:string;latestAt:string};
 type NamedEvent={start:string;end:string;title:string};
 type Entry={name:string;snapshot?:Snapshot;review?:Review;named?:NamedEvent[]};
 type ColorSlot={name:string;slot:number};
-export type MultiMeta={adapter:string;catalog:string[];selected:string[];revision:number;entries:Entry[];lastCapture?:string;lastSignature?:string;catalogAt?:string;showTitles?:boolean;colorSlots?:ColorSlot[];titlesReceivedAt?:string};
+export type MultiMeta={adapter:string;catalog:string[];selected:string[];revision:number;entries:Entry[];lastCapture?:string;lastSignature?:string;catalogAt?:string;showTitles?:boolean;maskTitles?:boolean;colorSlots?:ColorSlot[];titlesReceivedAt?:string};
 export function multiId(uid:string,key:string){return sourceId(uid+'|multi-v2',key);}
 export function isMultiSource(s:CalendarSource){return s.provider==='manual'&&s.metadata?.adapter===MULTI_ADAPTER;}
 export const initialMulti=():MultiMeta=>({adapter:MULTI_ADAPTER,catalog:[],selected:[],revision:0,entries:[]});
@@ -25,28 +25,31 @@ export function catalogNames(body:unknown){const v=obj(body,['names']);if(typeof
 }
 export function readMulti(s:CalendarSource):MultiMeta{
   const x=s.metadata as unknown as MultiMeta;
-  return {adapter:MULTI_ADAPTER,catalog:x.catalog||[],selected:x.selected||[],revision:x.revision||0,entries:x.entries||[],lastCapture:x.lastCapture,lastSignature:x.lastSignature,catalogAt:x.catalogAt,showTitles:x.showTitles===true,colorSlots:x.colorSlots,titlesReceivedAt:x.showTitles===true?x.titlesReceivedAt:undefined};
+  return {adapter:MULTI_ADAPTER,catalog:x.catalog||[],selected:x.selected||[],revision:x.revision||0,entries:x.entries||[],lastCapture:x.lastCapture,lastSignature:x.lastSignature,catalogAt:x.catalogAt,showTitles:x.showTitles===true,maskTitles:x.maskTitles===true,colorSlots:x.colorSlots,titlesReceivedAt:x.showTitles===true?x.titlesReceivedAt:undefined};
 }
 export function updateCatalog(meta:MultiMeta,names:string[],now=Date.now()):MultiMeta{
   const catalog=[...new Set([...meta.selected,...names,...meta.catalog])].slice(0,MAX_NAMES);
   return {...meta,catalog,catalogAt:new Date(now).toISOString()};
 }
 export function selectMulti(meta:MultiMeta,body:unknown):MultiMeta{
-  const x=obj(body,['selected','revision','showTitles']);
+  const x=obj(body,['selected','revision','showTitles','maskTitles']);
   if(x.revision!==meta.revision)throw new BridgeError('La liste a changé. Actualise les calendriers.',409);
   if(!Array.isArray(x.selected)||x.selected.length>MAX_SELECTED)throw new BridgeError('Sélectionne au maximum 20 agendas.');
   const selected=[...new Set(x.selected.map(validName))];
   if(selected.some(n=>!meta.catalog.includes(n)))throw new BridgeError('Calendrier non détecté sur ton iPhone.');
   if(x.showTitles!==undefined&&typeof x.showTitles!=='boolean')throw new BridgeError('Autorisation des titres invalide.');
   const showTitles=x.showTitles===undefined?meta.showTitles===true:x.showTitles;
+  if(x.maskTitles!==undefined&&typeof x.maskTitles!=='boolean')throw new BridgeError('Préférence de masquage invalide.');
+  const maskTitles=x.maskTitles===undefined?meta.maskTitles===true:x.maskTitles;
   const changed=JSON.stringify(selected)!==JSON.stringify(meta.selected);
-  if(!changed&&showTitles===(meta.showTitles===true))return meta;
+  // A display-only change must not invalidate an in-flight snapshot or mark availability stale.
+  if(!changed&&showTitles===(meta.showTitles===true))return maskTitles===(meta.maskTitles===true)?meta:{...meta,maskTitles};
   const existing=meta.colorSlots||meta.selected.map((name,slot)=>({name,slot}));
   const colorSlots=existing.filter(c=>selected.includes(c.name)&&Number.isInteger(c.slot)&&c.slot>=0&&c.slot<COLORS.length);
   for(const name of selected)if(!colorSlots.some(c=>c.name===name)){
     const slot=COLORS.findIndex((_,i)=>!colorSlots.some(c=>c.slot===i));colorSlots.push({name,slot});
   }
-  return {...meta,selected,showTitles,colorSlots,revision:meta.revision+1,entries:meta.entries.filter(e=>selected.includes(e.name)).map(e=>({...e,named:showTitles?e.named:undefined})),titlesReceivedAt:showTitles&&!changed?meta.titlesReceivedAt:undefined,lastCapture:undefined,lastSignature:undefined};
+  return {...meta,selected,showTitles,maskTitles,colorSlots,revision:meta.revision+1,entries:meta.entries.filter(e=>selected.includes(e.name)).map(e=>({...e,named:showTitles?e.named:undefined})),titlesReceivedAt:showTitles&&!changed?meta.titlesReceivedAt:undefined,lastCapture:undefined,lastSignature:undefined};
 }
 export function receiveMulti(meta:MultiMeta,body:unknown,now=Date.now()){
   const x=obj(body,['revision','capturedAt','from','to','complete','count','intervals','format']);
@@ -109,11 +112,11 @@ export function multiView(s:CalendarSource,range?:{start:string;end:string},now=
     if(s.last_sync_status==='waiting'&&snap)warn('nouvelle association ou sélection à confirmer.');
     if(e?.review)warn('nouvelle lecture nécessaire, créneaux précédents conservés.');
     const blocks:NamedEvent[]=meta.showTitles&&e?.named?e.named:(snap?.blocks||[]).map(b=>({...b,title:'Occupé'}));
-    for(const b of blocks)if(overlaps(b.start,b.end,range.start,range.end))events.push({id:c.key+':'+hashSecret(JSON.stringify([b.start,b.end,b.title])),calendarKey:c.key,remoteId:null,version:null,title:b.title,start:b.start,end:b.end,allDay:false,blocking:true,location:'',description:'',editable:false,provider:'iphone'});
+    for(const [index,b] of blocks.entries())if(overlaps(b.start,b.end,range.start,range.end))events.push({id:c.key+':'+hashSecret(JSON.stringify([b.start,b.end,index])),calendarKey:c.key,remoteId:null,version:null,title:meta.maskTitles?'Occupé':b.title,start:b.start,end:b.end,allDay:false,blocking:true,location:'',description:'',editable:false,provider:'iphone'});
   }
   return {calendars,events,warnings};
 }
 export function publicMulti(s:CalendarSource|null){
   const m=s?readMulti(s):initialMulti();
-  return {connected:!!(s?.is_enabled&&s.access_token),pairPending:!!(s?.refresh_token&&s.token_expires_at&&Date.parse(s.token_expires_at)>Date.now()),catalog:m.catalog,selected:m.selected,revision:m.revision,showTitles:m.showTitles===true,titlesReceivedAt:m.showTitles===true?m.titlesReceivedAt||null:null,catalogAt:m.catalogAt||null,lastSync:s?.last_sync_at||null,calendars:m.selected.map(name=>{const e=m.entries.find(x=>x.name===name);return {name,color:s?multiCalendar(s,name).color:undefined,count:e?.snapshot?.count??null,lastCapture:e?.snapshot?.capturedAt||null,review:!!e?.review,stale:s?.last_sync_status==='waiting'||!e?.snapshot||Date.now()-Date.parse(e.snapshot.capturedAt)>STALE_MS};})};
+  return {connected:!!(s?.is_enabled&&s.access_token),pairPending:!!(s?.refresh_token&&s.token_expires_at&&Date.parse(s.token_expires_at)>Date.now()),catalog:m.catalog,selected:m.selected,revision:m.revision,showTitles:m.showTitles===true,maskTitles:m.maskTitles===true,titlesReceivedAt:m.showTitles===true?m.titlesReceivedAt||null:null,catalogAt:m.catalogAt||null,lastSync:s?.last_sync_at||null,calendars:m.selected.map(name=>{const e=m.entries.find(x=>x.name===name);return {name,color:s?multiCalendar(s,name).color:undefined,count:e?.snapshot?.count??null,lastCapture:e?.snapshot?.capturedAt||null,review:!!e?.review,stale:s?.last_sync_status==='waiting'||!e?.snapshot||Date.now()-Date.parse(e.snapshot.capturedAt)>STALE_MS};})};
 }
