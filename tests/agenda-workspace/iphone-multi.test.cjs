@@ -82,3 +82,41 @@ test('service scopes tokens to V2 and account; pairing is one-time, re-pair revo
  const renewed=await server.claimMulti(next.code);await assert.rejects(server.deviceConfig(token),e=>e.status===401);assert.equal((await server.deviceConfig(renewed.token)).revision,1);
  await server.disconnectMulti('alpha');await assert.rejects(server.deviceConfig(renewed.token),e=>e.status===401);assert.equal(rows.get(v1id).access_token,'existing');assert.equal(rows.get(v1id).is_enabled,true);
 });
+test('named snapshot requires explicit title consent and does not expose titles in status',()=>{
+ const meta=select(),named=(name,title)=>row(name)+'|'+Buffer.from(title,'utf8').toString('base64');
+ const x=payload([named(a,'Réunion équipe'),named(b,'Dentiste')],now,1,{format:'titles-v1'});
+ assert.throws(()=>m.receiveMulti(meta,x,now),e=>e.status===403);
+ const consent=m.selectMulti(meta,{selected:[a,b],revision:1,showTitles:true});
+ assert.equal(consent.showTitles,true);assert.equal(consent.revision,2);
+ const received=m.receiveMulti(consent,{...x,revision:2},now);
+ assert.equal(received.accepted,true);
+ assert.deepEqual(m.multiView(source(received.meta),range,now).events.map(e=>e.title),['Réunion équipe','Dentiste']);
+ assert.equal(m.publicMulti(source(received.meta)).showTitles,true);
+ assert.ok(!JSON.stringify(m.publicMulti(source(received.meta))).includes('Réunion équipe'));
+});
+test('revocation removes stored titles immediately, rejects old revision and leaves busy times',()=>{
+ const meta=m.selectMulti(select(),{selected:[a,b],revision:1,showTitles:true});
+ const named=(name,title)=>row(name)+'|'+Buffer.from(title,'utf8').toString('base64');
+ const received=m.receiveMulti(meta,payload([named(a,'Réunion'),named(b,'Perso')],now,2,{format:'titles-v1'}),now).meta;
+ const revoked=m.selectMulti(received,{selected:[a,b],revision:2,showTitles:false});
+ assert.ok(revoked.entries.every(e=>e.named===undefined));assert.equal(m.multiView(source(revoked),range,now).events[0].title,'Occupé');
+ assert.throws(()=>m.receiveMulti(revoked,payload([named(a,'Réunion')],now+60000,2,{format:'titles-v1'}),now+60000),e=>e.status===409);
+ assert.throws(()=>m.receiveMulti(revoked,payload([named(a,'Réunion')],now+60000,3,{format:'titles-v1'}),now+60000),e=>e.status===403);
+});
+test('title payload keeps distinct appointments with identical times and accepts old V2 format',()=>{
+ const consent=m.selectMulti(select(),{selected:[a,b],revision:1,showTitles:true});
+ const named=(name,title)=>row(name)+'|'+Buffer.from(title,'utf8').toString('base64');
+ const received=m.receiveMulti(consent,payload([named(a,'Réunion | équipe'),named(a,'Autre\nnom'),named(b,'Dentiste')],now,2,{format:'titles-v1'}),now).meta;
+ const view=m.multiView(source(received),range,now);
+ assert.equal(view.events.length,3);assert.ok(view.events.some(e=>e.title==='Réunion | équipe'));assert.ok(view.events.some(e=>e.title==='Autre nom'));
+ assert.throws(()=>m.receiveMulti(consent,payload([row(a)+'|%%%'],now,2,{format:'titles-v1'}),now));
+ const old=m.receiveMulti(received,payload([row(a),row(b)],now+60000,2),now+60000).meta;
+ assert.ok(m.multiView(source(old),range,now+60000).events.every(e=>e.title==='Occupé'));assert.equal(old.titlesReceivedAt,undefined);
+});
+test('selected calendars retain distinctive colors after adding or removing another',()=>{
+ const meta=select(),initial=m.multiView(source(meta)).calendars;
+ const changed=m.selectMulti(meta,{selected:[b,'Vide'],revision:1});
+ const next=m.multiView(source(changed)).calendars;
+ assert.equal(next.find(c=>c.label===b).color,initial.find(c=>c.label===b).color);
+ assert.notEqual(next[0].color,next[1].color);
+});

@@ -12,3 +12,13 @@
 @media(min-width:700px){.panel{padding:24px}.stage{gap:16px}.steps li{flex-direction:row;justify-content:center;gap:9px}.steps li:not(:last-child)::after{display:none}.steps{padding-bottom:10px}}
 @media(max-width:365px){.panel{padding:15px}.panel h2{font-size:17px}.stats{grid-template-columns:1fr}}
 .picker{display:grid;gap:12px;border:1px solid #a8d9d044;border-radius:16px;padding:14px;background:#0d222a;min-width:0}.pickerSummary{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.pickerSummary>div{display:grid;gap:4px;min-width:0}.pickerSummary small{font-size:12px;color:#a8bec1}.pickerSummary strong{font-size:19px;line-height:1.25;color:#e3f7f3;overflow-wrap:anywhere}.pickerSummary p{font-size:12px;line-height:1.5}.pickerIcon{display:grid;place-items:center;flex:0 0 36px;height:36px;border-radius:11px;background:#a8d9d018;color:#a8d9d0;font-size:23px}.shortSteps{margin:0;padding:0 0 0 21px;display:grid;gap:10px;color:#c1d2d3;font-size:14px;line-height:1.5}.shortSteps strong{color:#eaf1f2;font-weight:650}.picker .stage h3{overflow-wrap:anywhere}.picker .nav{margin-top:0}.picker .steps{padding-top:2px;border-top:0}.picker .consent span{min-width:0}
+
+/* V2: concise list of calendars, touch-friendly toggle and stable accent */
+.multiList{display:grid;gap:0;min-width:0;border:1px solid #a8d9d025;border-radius:15px;overflow:hidden;background:#102229}
+.multiItem{display:flex;align-items:center;gap:11px;min-height:56px;padding:12px 14px;cursor:pointer;min-width:0}
+.multiList .multiItem+.multiItem{border-top:1px solid #a8d9d01c}
+.multiColor{width:11px;height:11px;border-radius:50%;flex:none}
+.multiName{flex:1;min-width:0;display:grid;gap:3px}
+.multiName strong{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.multiName small{color:#a6bbc0;font-size:12px;line-height:1.4}
+.multiItem input{appearance:auto;width:22px;height:22px;flex:none;accent-color:#a8d9d0}

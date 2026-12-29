@@ -59,7 +59,7 @@ export async function deviceConfig(token:unknown){
 export async function deviceCatalog(token:unknown,body:unknown){
   const s=await device(token),a=readMulti(s),meta=updateCatalog(a,catalogNames(body));
   await cas(s,{metadata:meta});
-  return {revision:meta.revision,selected:meta.selected.join('\n'),message:'Calendriers détectés. Choisis-les dans H+.'};
+  return {revision:meta.revision,selected:meta.selected.join('\n'),titleMode:meta.showTitles===true?'titles-v1':'busy-only',message:'Calendriers détectés. Choisis-les dans H+.'};
 }
 export async function deviceSnapshot(token:unknown,body:unknown){
   const s=await device(token),decision=receiveMulti(readMulti(s),body);
