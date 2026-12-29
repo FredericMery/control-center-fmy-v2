@@ -1,7 +1,7 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {workspaceRequest} from './workspaceClient';
-import {shortcutRun,publicInstallLink} from '@/lib/calendar/workspace/iphoneOnboarding';
+import {shortcutRun} from '@/lib/calendar/workspace/iphoneOnboarding';
 import {MULTI_SHORTCUT_NAME,multiShortcutPrompt} from '@/lib/calendar/workspace/iphoneMultiOnboarding';
 import ui from './IPhoneSyncSetup.module.css';
 import styles from './Workspace.module.css';
@@ -10,11 +10,10 @@ type Status={connected:boolean;pairPending:boolean;catalog:string[];selected:str
 const API='/api/calendar/iphone-multi';
 const date=(v:string|null)=>v?new Date(v).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'—';
 export default function IPhoneMultiSetup({onRefresh}:{onRefresh:()=>void}){
-  const [status,setStatus]=useState<Status|null>(null),[selection,setSelection]=useState<string[]>([]),[revision,setRevision]=useState<number|null>(null),[dirty,setDirty]=useState(false),[busy,setBusy]=useState(false),[consent,setConsent]=useState(false),[code,setCode]=useState(''),[expires,setExpires]=useState(''),[notice,setNotice]=useState(''),[error,setError]=useState(''),[origin,setOrigin]=useState(''),[copied,setCopied]=useState(false),[showTitles,setShowTitles]=useState(false);
+  const [status,setStatus]=useState<Status|null>(null),[selection,setSelection]=useState<string[]>([]),[revision,setRevision]=useState<number|null>(null),[dirty,setDirty]=useState(false),[busy,setBusy]=useState(false),[consent,setConsent]=useState(false),[code,setCode]=useState(''),[expires,setExpires]=useState(''),[notice,setNotice]=useState(''),[error,setError]=useState(''),[copied,setCopied]=useState(false),[showTitles,setShowTitles]=useState(false);
   const codeRef=useRef<HTMLTextAreaElement>(null);
   const load=useCallback(async()=>{try{const s:Status=await workspaceRequest(API);setStatus(s);if(!dirty){setSelection(s.selected);setRevision(s.revision);setShowTitles(s.showTitles===true);}if(s.connected&&!s.pairPending)setCode('');setError('');}catch(e){setError(e instanceof Error?e.message:'Connexion indisponible.');}},[dirty]);
-  useEffect(()=>{setOrigin(window.location.origin);void load();const focus=()=>{if(document.visibilityState==='visible')void load();};window.addEventListener('focus',focus);document.addEventListener('visibilitychange',focus);return()=>{window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus);};},[load]);
-  const install=publicInstallLink(process.env.NEXT_PUBLIC_HPLUS_MULTI_SHORTCUT_URL,origin);
+  useEffect(()=>{void load();const focus=()=>{if(document.visibilityState==='visible')void load();};window.addEventListener('focus',focus);document.addEventListener('visibilitychange',focus);return()=>{window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus);};},[load]);
   const perform=async(fn:()=>Promise<void>)=>{setBusy(true);setError('');setNotice('');try{await fn();}catch(e){setError(e instanceof Error?e.message:'Opération impossible.');}finally{setBusy(false);}};
   const selectCode=()=>{const el=codeRef.current;if(!el)return;el.focus();el.select();el.setSelectionRange(0,el.value.length);};
   // Safari/PWA: synchronous selection/copy must happen inside the user's tap.
@@ -30,9 +29,9 @@ export default function IPhoneMultiSetup({onRefresh}:{onRefresh:()=>void}){
     const s:Status=await workspaceRequest(API,'PATCH',{selected:selection,revision,showTitles});
     setDirty(false);setStatus(s);setSelection(s.selected);setRevision(s.revision);setShowTitles(s.showTitles===true);setNotice('Enregistré. Lance la synchronisation pour actualiser les rendez-vous.');onRefresh();
   });
-  const download=<a className={ui.secondary} href="/shortcuts/HPlus-Multi-Agendas.shortcut" download="HPlus-Multi-Agendas.shortcut">↓ Télécharger le raccourci</a>;
+  const download=<a className={ui.secondary} href="/shortcuts/HPlus-Multi-Agendas.shortcut?v=titles-v1" download="HPlus-Multi-Agendas.shortcut">↓ {status?.connected?'Mettre à jour le raccourci':'Télécharger le raccourci'}</a>;
   const refresh=<button className={ui.secondary} disabled={busy} onClick={()=>void perform(async()=>{await load();onRefresh();})}>↻ Actualiser</button>;
-  const instructions=<details className={ui.details}><summary>Besoin d’aide ?</summary><p>Sur iPhone, ouvre le fichier téléchargé dans Fichiers → Téléchargements et ajoute-le dans Raccourcis. Le raccourci doit s’appeler « H+ Multi-agendas ».</p>{install&&<a className={ui.secondary} href={install}>Installer via iCloud ↗</a>}<p>Si aucun agenda ne s’affiche, crée un rendez-vous test dans les 30 prochains jours. Les agendas homonymes ne sont pas distingués.</p><details className={ui.details}><summary>Instructions techniques</summary><textarea value={multiShortcutPrompt()} readOnly rows={5} aria-label="Prompt technique"/></details></details>;
+  const instructions=<details className={ui.details}><summary>Besoin d’aide ?</summary><p>Sur iPhone, ouvre le fichier téléchargé dans Fichiers → Téléchargements et ajoute-le dans Raccourcis. Le raccourci doit s’appeler « H+ Multi-agendas ». Si iOS le propose, remplace l’ancienne version sans la supprimer au préalable.</p><p>Si aucun agenda ne s’affiche, crée un rendez-vous test dans les 30 prochains jours. Les agendas homonymes ne sont pas distingués.</p><details className={ui.details}><summary>Instructions techniques</summary><textarea value={multiShortcutPrompt()} readOnly rows={5} aria-label="Prompt technique"/></details></details>;
   return <section className={ui.panel} aria-label="Mes agendas iPhone">
     <div className={ui.heading}><span className={ui.calendarIcon} aria-hidden="true">▦</span><div><h2>Mes agendas iPhone</h2><p className={ui.statusLine}><span className={ui.statusDot} data-ready={!!status?.connected}/>{status?.connected?'Connecté':status?.pairPending?'Association en attente':status?'Non connecté':'Vérification…'}</p></div></div>
     {error&&<div role="alert" className={styles.error}>{error}</div>}{notice&&<div role="status" className={ui.info}>{notice}</div>}
@@ -51,7 +50,7 @@ export default function IPhoneMultiSetup({onRefresh}:{onRefresh:()=>void}){
       {status.catalog.map(name=>{const c=status.calendars.find(x=>x.name===name);return <label key={name} className={ui.multiItem}><span className={ui.multiColor} style={{background:c?.color||'#5e7783'}}/><span className={ui.multiName}><strong>{name}</strong>{c&&<small>{c.count===null?'En attente':c.count+' RDV'}{c.review?' · À confirmer':c.stale?' · À actualiser':''}</small>}</span><input aria-label={name} type="checkbox" checked={selection.includes(name)} disabled={busy} onChange={e=>{setDirty(true);setSelection(old=>e.target.checked?[...old,name]:old.filter(x=>x!==name));}}/></label>;})}
       </div>
       {status.catalog.length>0&&<label className={ui.multiItem}><span className={ui.multiName}><strong>Afficher le nom des RDV</strong><small>J’autorise le partage des titres de mes agendas sélectionnés.</small></span><input aria-label="Afficher le nom des rendez-vous" type="checkbox" checked={showTitles} disabled={busy||(selection.length===0&&!showTitles)} onChange={e=>{setDirty(true);setShowTitles(e.target.checked);}}/></label>}
-      {showTitles&&!status.titlesReceivedAt&&<p className={ui.hint}>Le nouveau raccourci compatible avec les titres devra être signé et publié. Le raccourci actuel continue d’afficher les créneaux occupés.</p>}
+      {showTitles&&!status.titlesReceivedAt&&<div className={ui.callout}><p>Installe la dernière version pour afficher les noms des RDV, puis enregistre tes choix et synchronise. Ta connexion existante est conservée.</p>{download}</div>}
       {dirty?<button className={ui.primary} disabled={busy||selection.length>20} onClick={()=>void save()}>Enregistrer mes choix</button>:<a className={ui.primary} href={shortcutRun(MULTI_SHORTCUT_NAME)}>Synchroniser maintenant ↗</a>}
       {dirty&&<button className={ui.textButton} onClick={()=>{setSelection(status.selected);setRevision(status.revision);setShowTitles(status.showTitles===true);setDirty(false);}}>Annuler les changements</button>}
       {refresh}
