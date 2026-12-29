@@ -6,6 +6,7 @@ import { INTERNAL, normalizePrefs, overlaps, informationalCalendar, type Workspa
 import { providerClient } from './provider';
 import { isLiveSource,isICloudSource } from './icloudCredentials';
 import { isIPhoneSource,bridgeCalendar,bridgeView } from './iphoneSyncModel';
+import { isMultiSource,multiView } from './iphoneMultiModel';
 const internal:CalendarChoice={key:INTERNAL,sourceId:null,calendarId:null,provider:'hplus',label:'H+ · Interne',writable:true,primary:false};
 function fromInternal(e:CalendarEvent):WorkspaceEvent{
   return {id:e.id,calendarKey:e.source_provider==='hplus'?INTERNAL:'legacy:'+e.source_provider,remoteId:null,version:e.updated_at,title:e.title,start:e.start_at,end:e.end_at,allDay:e.all_day,blocking:e.is_blocking,location:e.location||'',description:e.description||'',editable:e.source_provider==='hplus'&&!e.is_read_only&&!e.all_day,provider:e.source_provider};
@@ -24,6 +25,11 @@ export async function workspace(userId:string,range?:{start:string;end:string}):
   for(const source of bridges){
     const cal=bridgeCalendar(source);calendars.push(cal);
     if(range){const view=bridgeView(source,range);events.push(...view.events);if(!preferences.ignoredForAvailability.includes(cal.key))warnings.push(...view.warnings);}
+  }
+  const multi=sources.filter(isMultiSource);
+  for(const source of multi){
+    const view=multiView(source,range);calendars.push(...view.calendars);events.push(...view.events);
+    warnings.push(...view.warnings.filter(w=>!preferences.ignoredForAvailability.includes(w.key)).map(w=>w.message));
   }
   // No automatic writes to the shared database: live reads are authoritative and do not duplicate imported events.
   await Promise.all(external.map(async s=>{
@@ -69,7 +75,7 @@ export async function workspace(userId:string,range?:{start:string;end:string}):
     preferences.ignoredForAvailability=calendars.filter(c=>c.key!==preferences.defaultCalendar&&informationalCalendar(c.label)).map(c=>c.key);
   }
   events.sort((a,b)=>a.start.localeCompare(b.start)||a.id.localeCompare(b.id));
-  return {calendars,events,warnings,preferences,timezone:prefs.timezone,accounts:[...new Set([...external.map(s=>isICloudSource(s)?'icloud':s.provider),...bridges.map(()=> 'iphone')])],checkedAt:new Date().toISOString()};
+  return {calendars,events,warnings,preferences,timezone:prefs.timezone,accounts:[...new Set([...external.map(s=>isICloudSource(s)?'icloud':s.provider),...bridges.map(()=> 'iphone'),...multi.map(()=> 'iphone')])],checkedAt:new Date().toISOString()};
 }
 export async function saveWorkspacePreferences(userId:string,value:unknown){
   const next=normalizePrefs(value);const view=await workspace(userId);
