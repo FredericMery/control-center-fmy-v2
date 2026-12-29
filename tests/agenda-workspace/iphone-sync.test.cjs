@@ -150,3 +150,35 @@ test('bridge diagnostic logs identify stages without logging credentials or cale
   assert.match(log,/snapshot rejected stage=authorization-format status=401/);
   for(const secret of [token,code,'INVALID-CREDENTIAL',lines[0],lines[1],id]) assert.ok(!log.includes(secret));
 });
+
+test('calendar choice is user-confirmed only after a new successful receipt',()=>{
+  const selection=load('lib/calendar/workspace/iphoneSelection.ts');
+  const client=load('lib/calendar/workspace/iphoneSelectionClient.ts');
+  const before='2027-01-03T10:00:00.000Z',receipt='2027-01-03T10:00:05.000Z';
+  const status={connected:true,pairPending:false,lastSync:receipt,count:2,waiting:false,review:false,stale:false};
+  const input={name:' Calendrier ',after:before,receipt,confirmed:true};
+  assert.deepEqual(selection.confirmSelection(input,status,Date.parse(receipt)),{name:'Calendrier',receipt,confirmedAt:receipt});
+  for(const s of [{...status,lastSync:before},{...status,waiting:true},{...status,review:true},{...status,stale:true},{...status,pairPending:true},{...status,connected:false}])assert.throws(()=>selection.confirmSelection(input,s),/réception/);
+  for(const v of [{...input,confirmed:false},{...input,after:receipt},{...input,receipt:before},{...input,name:''},{...input,name:'a\nb'}])assert.throws(()=>selection.confirmSelection(v,status));
+  assert.equal(selection.readSelection({name:'Calendrier',confirmedAt:'bad',receipt}),null);
+  assert.match(client.OPEN_SHORTCUT,/^shortcuts:\/\/open-shortcut\?name=H%2B%20Calendar%20Sync$/);
+  assert.match(client.calendarChangePrompt('Calendrier'),/Ne recrée aucun raccourci ni aucune automatisation/);
+  assert.match(client.calendarChangePrompt('Calendrier'),/Authorization et x-vercel-protection-bypass/);
+});
+test('calendar selection route authenticates and preserves existing settings without touching tokens or snapshots',async()=>{
+  const model=load('lib/calendar/workspace/iphoneSelection.ts');
+  let writes=0,uid='A';
+  const metadata={agenda_workspace:{defaultCalendar:'hplus'},other:{a:1}};
+  const receipt='2027-01-03T10:00:05.000Z';
+  const status={connected:true,pairPending:false,lastSync:receipt,count:2,waiting:false,review:false,stale:false};
+  const db={from(table){assert.equal(table,'scheduling_preferences');return {select(field){assert.equal(field,'metadata');return this;},eq(k,v){assert.equal(k,'user_id');assert.equal(v,'A');return this;},async maybeSingle(){return {data:{metadata},error:null};},async upsert(row,opts){writes++;assert.equal(row.user_id,'A');assert.equal(opts.onConflict,'user_id');assert.deepEqual(row.metadata.agenda_workspace,metadata.agenda_workspace);assert.deepEqual(row.metadata.other,metadata.other);assert.equal(row.metadata.iphone_calendar_selection.name,'Calendrier');assert.equal(row.metadata.iphone_calendar_selection.receipt,receipt);return {error:null};}};}};
+  const route=load('app/api/calendar/iphone-sync/selection/route.ts',{
+    '@/lib/calendar/workspace/serverAuth':{db,userFor:async()=>uid,json:(body,status=200)=>({body,status})},
+    '@/lib/calendar/workspace/iphoneSync':{bridgeStatus:async user=>{assert.equal(user,'A');return status;},readBridgeBody:async req=>req.json()},
+    '@/lib/calendar/workspace/iphoneSyncModel':m,
+    '@/lib/calendar/workspace/iphoneSelection':model,
+  });
+  const req=()=>new Request('https://example.com',{method:'PATCH',body:JSON.stringify({name:'Calendrier',after:'2027-01-03T10:00:00.000Z',receipt,confirmed:true})});
+  uid=null;assert.equal((await route.GET(req())).status,401);assert.equal((await route.POST(req())).status,401);assert.equal((await route.PATCH(req())).status,401);assert.equal(writes,0);
+  uid='A';assert.equal((await route.GET(req())).body.selection,null);assert.equal((await route.POST(req())).body.status.lastSync,receipt);assert.equal((await route.PATCH(req())).status,200);assert.equal(writes,1);
+});

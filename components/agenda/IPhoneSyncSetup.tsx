@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { workspaceRequest } from './workspaceClient';
 import styles from './Workspace.module.css';
 import ui from './IPhoneSyncSetup.module.css';
+import IPhoneCalendarPicker from './IPhoneCalendarPicker';
 
 type Status={connected:boolean;pairPending:boolean;lastSync:string|null;count:number|null;blocks:number|null;from:string|null;to:string|null;review:boolean;waiting:boolean;stale:boolean};
 function makePrompt(origin:string,source:string){
@@ -109,6 +110,7 @@ export default function IPhoneSyncSetup({onRefresh}:{onRefresh:()=>void}){
     {step===0&&<>
       {status?.connected?<div className={ui.connected}>
         <div className={ui.statusLine}><span className={ui.statusDot} data-ready={Boolean(status.lastSync&&!status.stale&&!status.review&&!status.waiting)}/><strong>{statusLabel(status)}</strong></div>
+        {!status.pairPending&&<IPhoneCalendarPicker onSaved={()=>void check(true)}/>}
         {status.lastSync?<div className={ui.stats}><div><strong>{status.count??0}</strong><span>Rendez-vous lus</span></div><div><strong>{formatDate(status.lastSync)}</strong><span>Dernière réception</span></div></div>:<p>Rien n’a encore été reçu. Lance le raccourci pour vérifier la connexion.</p>}
         {status.to&&<p>Disponibilités prises en compte jusqu’au {formatDate(status.to)}.</p>}
         {status.review&&<div className={styles.warn}>Par sécurité, H+ conserve les dernières disponibilités connues. Relance le raccourci au moins 5 minutes après la dernière lecture.</div>}
@@ -133,7 +135,7 @@ export default function IPhoneSyncSetup({onRefresh}:{onRefresh:()=>void}){
       {step===1&&<>
         <h3>Quel agenda veux-tu connecter ?</h3>
         <p>Sur ton iPhone, ouvre Calendrier, puis touche « Calendriers ». Repère le nom de ton agenda professionnel.</p>
-        <label className={ui.field}>Nom de ton agenda professionnel<input value={source} onChange={e=>{setSource(e.target.value);setPromptCopied(false);}} placeholder="Ex. Calendrier" maxLength={100} autoComplete="off" /></label>
+        <label className={ui.field}>Nom du calendrier à connecter<input value={source} onChange={e=>{setSource(e.target.value);setPromptCopied(false);}} placeholder="Ex. Calendrier" maxLength={100} autoComplete="off" /></label>
         <p className={ui.hint}>Choisis l’agenda de ton compte professionnel, pas le calendrier de copies iCloud.</p>
         <label className={ui.consent}><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/><span>Je suis autorisé à partager mes créneaux d’occupation professionnels avec H+.</span></label>
         <button className={ui.primary} disabled={!source.trim()||!consent||!origin} onClick={()=>{setNotice('');setError('');setStep(2);}}>Continuer <span aria-hidden="true">→</span></button>
@@ -142,7 +144,7 @@ export default function IPhoneSyncSetup({onRefresh}:{onRefresh:()=>void}){
         <h3>Ajoute le raccourci à ton iPhone</h3>
         <p>Il doit lire ton agenda « {source.trim()} » et envoyer uniquement tes plages occupées. Vérifie que les instructions ont bien été respectées. Tu ne fais cette opération qu’une fois.</p>
         {installLink?<><a className={ui.primary} href={installLink} target="_blank" rel="noopener noreferrer">Installer H+ Calendar Sync <span aria-hidden="true">↗</span></a><p>Dans Raccourcis, vérifie que le calendrier sélectionné est bien ton compte professionnel, puis reviens ici.</p></>:<>
-          <div className={ui.callout}><strong>Installation guidée — version de test</strong><p>H+ prépare les instructions de création. Tu n’as pas besoin de comprendre ni de modifier ce texte.</p></div>
+          <div className={ui.callout}><strong>Installation guidée — version de test</strong><p>Copie les instructions et laisse Apple Intelligence préparer le raccourci. Aucun mot de passe professionnel requis.</p></div>
           <div className={ui.task}><span>1</span><div><strong>Copie les instructions préparées</strong><button className={promptCopied?ui.secondary:ui.primary} disabled={!prompt} onClick={()=>void copy(prompt,'prompt')}>{promptCopied?'✓ Instructions copiées':'Copier les instructions'}</button><details className={ui.details}><summary>Copie manuelle</summary><textarea value={prompt} readOnly rows={5} aria-label="Instructions de création du raccourci"/><button className={ui.secondary} onClick={()=>setPromptCopied(true)}>J’ai copié le texte</button></details></div></div>
           <div className={ui.task}><span>2</span><div><strong>Crée le raccourci dans l’app Raccourcis</strong><p>Utilise l’assistant de création Apple Intelligence, colle les instructions et enregistre le raccourci sous le nom H+ Calendar Sync. Si tu as déjà ce raccourci, modifie-le plutôt que d’en créer un deuxième. Vérifie le calendrier choisi.</p><a className={ui.secondary} href="shortcuts://create-shortcut">Ouvrir Raccourcis <span aria-hidden="true">↗</span></a></div></div>
           <div className={ui.task}><span>3</span><div><strong>Reviens ici après l’enregistrement</strong><p>Nous allons associer le raccourci à ton compte H+.</p></div></div>
