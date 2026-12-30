@@ -1,8 +1,8 @@
 'use client';
-import {useCallback,useEffect,useRef,useState,type MouseEvent} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import {workspaceRequest} from './workspaceClient';
 import {shortcutRun} from '@/lib/calendar/workspace/iphoneOnboarding';
-import {MULTI_SHORTCUT_NAME,MULTI_SHORTCUT_FILE,MULTI_SHORTCUT_DOWNLOAD,hasSignedShortcutHeader} from '@/lib/calendar/workspace/iphoneMultiOnboarding';
+import {MULTI_SHORTCUT_NAME,MULTI_SHORTCUT_FILE,MULTI_SHORTCUT_DOWNLOAD} from '@/lib/calendar/workspace/iphoneMultiOnboarding';
 import ui from './IPhoneSyncSetup.module.css';
 import styles from './Workspace.module.css';
 
@@ -12,44 +12,6 @@ const date=(v:string|null)=>v?new Date(v).toLocaleString('fr-FR',{dateStyle:'sho
 export default function IPhoneMultiSetup({onRefresh}:{onRefresh:()=>void}){
   const [status,setStatus]=useState<Status|null>(null),[selection,setSelection]=useState<string[]>([]),[revision,setRevision]=useState<number|null>(null),[dirty,setDirty]=useState(false),[busy,setBusy]=useState(false),[consent,setConsent]=useState(false),[code,setCode]=useState(''),[expires,setExpires]=useState(''),[notice,setNotice]=useState(''),[error,setError]=useState(''),[copied,setCopied]=useState(false);
   const codeRef=useRef<HTMLTextAreaElement>(null);
-  const shortcutFile=useRef<File|null>(null);
-  // Prepare the public signed asset before the tap: Web Share requires user activation.
-  useEffect(()=>{
-    const standalone=window.matchMedia('(display-mode: standalone)').matches||(navigator as Navigator&{standalone?:boolean}).standalone===true;
-    if(!standalone||!navigator.share||!navigator.canShare)return;
-    const controller=new AbortController();
-    void (async()=>{
-      try{
-        const response=await fetch(MULTI_SHORTCUT_DOWNLOAD,{cache:'no-store',credentials:'omit',signal:controller.signal});
-        if(!response.ok)return;
-        const bytes=await response.arrayBuffer();
-        if(controller.signal.aborted||!hasSignedShortcutHeader(bytes))return;
-        const file=new File([bytes],MULTI_SHORTCUT_FILE,{type:'application/octet-stream'});
-        if(navigator.canShare({files:[file]}))shortcutFile.current=file;
-      }catch{/* Direct download remains available. */}
-    })();
-    return()=>{controller.abort();shortcutFile.current=null;};
-  },[]);
-  const downloadShortcut=(event:MouseEvent<HTMLAnchorElement>)=>{
-    if(event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
-    const file=shortcutFile.current;
-    if(!file){
-      setNotice('Après l’installation, reviens dans H+ via le sélecteur d’apps, sans fermer H+.');
-      return; // Normal new-window navigation; never replace the current page.
-    }
-    event.preventDefault();
-    setNotice('Enregistre le raccourci dans Fichiers, puis installe-le. Reviens ensuite dans H+.');
-    try{
-      void navigator.share({files:[file]}).catch(e=>{
-        if(e?.name==='AbortError'){setNotice('Partage annulé. Tu peux réessayer ou utiliser le lien direct dans l’aide.');return;}
-        shortcutFile.current=null;
-        setNotice('Le partage de ce fichier est indisponible. Retouche le bouton pour le télécharger dans une fenêtre séparée.');
-      });
-    }catch{
-      shortcutFile.current=null;
-      setNotice('Le partage est indisponible. Retouche le bouton pour le téléchargement direct.');
-    }
-  };
   const load=useCallback(async()=>{try{const s:Status=await workspaceRequest(API);setStatus(s);if(!dirty){setSelection(s.selected);setRevision(s.revision);}if(s.connected&&!s.pairPending)setCode('');setError('');}catch(e){setError(e instanceof Error?e.message:'Connexion indisponible.');}},[dirty]);
   useEffect(()=>{void load();const focus=()=>{if(document.visibilityState==='visible')void load();};window.addEventListener('focus',focus);document.addEventListener('visibilitychange',focus);return()=>{window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus);};},[load]);
   const perform=async(fn:()=>Promise<void>)=>{setBusy(true);setError('');setNotice('');try{await fn();}catch(e){setError(e instanceof Error?e.message:'Opération impossible.');}finally{setBusy(false);}};
@@ -73,9 +35,9 @@ export default function IPhoneMultiSetup({onRefresh}:{onRefresh:()=>void}){
     const s:Status=await workspaceRequest(API,'PATCH',{selected:status.selected,revision:status.revision,...next});
     setStatus(s);setRevision(s.revision);setNotice(next.showTitles===true?'Autorisation enregistrée. Synchronise pour recevoir les titres.':next.showTitles===false?'Autorisation retirée. Les titres stockés ont été supprimés.':next.maskTitles?'Noms masqués.':'Noms affichés.');onRefresh();
   });
-  const download=<a className={ui.secondary} href={MULTI_SHORTCUT_DOWNLOAD} target="_blank" rel="noopener noreferrer" onClick={downloadShortcut}>↓ {status?.connected?'Retélécharger le raccourci':'Télécharger le raccourci'}</a>;
+  const download=<a className={ui.secondary} href={MULTI_SHORTCUT_DOWNLOAD} download={MULTI_SHORTCUT_FILE}>↓ {status?.connected?'Retélécharger le raccourci':'Télécharger le raccourci'}</a>;
   const refresh=<button className={ui.secondary} disabled={busy} onClick={()=>void perform(async()=>{await load();onRefresh();})}>↻ Actualiser</button>;
-  const instructions=<details className={ui.details}><summary>Besoin d’aide ?</summary><p>Sur iPhone, si le menu de partage s’ouvre, choisis Enregistrer dans Fichiers. Ouvre ensuite le fichier téléchargé et ajoute-le dans Raccourcis. Reviens dans H+ via le sélecteur d’apps, sans le fermer. Le raccourci doit s’appeler exactement « H+ Multi-agendas ». Si son nom est différent, fais un appui long puis Renommer. Si iOS le propose, remplace l’ancienne version sans la supprimer au préalable.</p><p><a href={MULTI_SHORTCUT_DOWNLOAD} target="_blank" rel="noopener noreferrer">Téléchargement direct dans une autre fenêtre ↗</a></p><p>Si aucun agenda ne s’affiche, crée un rendez-vous test dans les 30 prochains jours. Les agendas homonymes ne sont pas distingués.</p></details>;
+  const instructions=<details className={ui.details}><summary>Besoin d’aide ?</summary><p>Ajoute le raccourci dans Raccourcis, puis reviens dans H+ via le sélecteur d’apps. Si le téléchargement reste ouvert dans H+, utilise la fenêtre séparée ci-dessous. Si iOS enregistre le fichier dans Fichiers, ouvre-le pour l’ajouter. Le raccourci doit s’appeler exactement « H+ Multi-agendas ». Si son nom est différent, fais un appui long puis Renommer. Si iOS le propose, remplace l’ancienne version sans la supprimer au préalable.</p><p><a href={MULTI_SHORTCUT_DOWNLOAD} download={MULTI_SHORTCUT_FILE} target="_blank" rel="noopener noreferrer">Télécharger dans une fenêtre séparée ↗</a></p><p>Si aucun agenda ne s’affiche, crée un rendez-vous test dans les 30 prochains jours. Les agendas homonymes ne sont pas distingués.</p></details>;
   return <section className={ui.panel} aria-label="Mes agendas iPhone">
     <div className={ui.heading}><span className={ui.calendarIcon} aria-hidden="true">▦</span><div><h2>Mes agendas iPhone</h2><p className={ui.statusLine}><span className={ui.statusDot} data-ready={!!status?.connected}/>{status?.connected?(status.pairPending?'Connecté · Réassociation en attente':'Connecté'):status?.pairPending?'Association en attente':status?'Non connecté':'Vérification…'}</p></div></div>
     {error&&<div role="alert" className={styles.error}>{error}</div>}{notice&&<div role="status" className={ui.info}>{notice}</div>}
