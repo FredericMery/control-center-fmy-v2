@@ -19,17 +19,18 @@ export async function activeSources(userId:string){
 export async function workspace(userId:string,range?:{start:string;end:string}):Promise<WorkspaceData>{
   const prefs=await getSchedulingPreferences(userId);
   const preferences=normalizePrefs(prefs.metadata?.agenda_workspace);
-  const sources=await activeSources(userId), calendars:CalendarChoice[]=[internal],events:WorkspaceEvent[]=[],warnings:string[]=[];
+  const sources=await activeSources(userId), calendars:CalendarChoice[]=[internal],events:WorkspaceEvent[]=[],warnings:string[]=[],additionalOccupationWarnings:string[]=[];
   const external=sources.filter(isLiveSource);
   const bridges=workspaceLegacyBridges(sources,preferences);
   for(const source of bridges){
     const cal=bridgeCalendar(source);calendars.push(cal);
-    if(range){const view=bridgeView(source,range);events.push(...view.events);if(!preferences.ignoredForAvailability.includes(cal.key))warnings.push(...view.warnings);}
+    if(range){const view=bridgeView(source,range);events.push(...view.events);if(!preferences.ignoredForAvailability.includes(cal.key))warnings.push(...view.warnings);else additionalOccupationWarnings.push(...view.warnings);}
   }
   const multi=sources.filter(isMultiSource);
   for(const source of multi){
     const view=multiView(source,range);calendars.push(...view.calendars);events.push(...view.events);
     warnings.push(...view.warnings.filter(w=>!preferences.ignoredForAvailability.includes(w.key)).map(w=>w.message));
+    additionalOccupationWarnings.push(...view.warnings.filter(w=>preferences.ignoredForAvailability.includes(w.key)).map(w=>w.message));
   }
   // No automatic writes to the shared database: live reads are authoritative and do not duplicate imported events.
   await Promise.all(external.map(async s=>{
@@ -75,7 +76,7 @@ export async function workspace(userId:string,range?:{start:string;end:string}):
     preferences.ignoredForAvailability=calendars.filter(c=>c.key!==preferences.defaultCalendar&&informationalCalendar(c.label)).map(c=>c.key);
   }
   events.sort((a,b)=>a.start.localeCompare(b.start)||a.id.localeCompare(b.id));
-  return {calendars,events,warnings,preferences,timezone:prefs.timezone,accounts:[...new Set([...external.map(s=>isICloudSource(s)?'icloud':s.provider),...bridges.map(()=> 'iphone'),...multi.map(()=> 'iphone')])],checkedAt:new Date().toISOString()};
+  return {calendars,events,warnings,occupationWarnings:[...new Set([...warnings,...additionalOccupationWarnings])],preferences,timezone:prefs.timezone,accounts:[...new Set([...external.map(s=>isICloudSource(s)?'icloud':s.provider),...bridges.map(()=> 'iphone'),...multi.map(()=> 'iphone')])],checkedAt:new Date().toISOString()};
 }
 export async function saveWorkspacePreferences(userId:string,value:unknown){
   const next=normalizePrefs(value);const view=await workspace(userId);

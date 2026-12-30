@@ -41,3 +41,12 @@ test('civil all-day event on DST transition is excluded even when shorter than 2
   assert.equal(isExtendedEvent(event,zone),true);
 });
 test('invalid working time never generates a fabricated zero',()=>assert.equal(occupationForDay(day,zone,{...prefs,day_start_time:'18:00'},[],[]),null));
+test('visual occupation defaults to every calendar and follows multi-select without booking preferences',()=>{
+  const {displayedOccupation,eventsForSelection}=load('lib/calendar/workspace/occupation.ts');
+  const events=[e('09:00','10:00','work'),e('10:00','11:00','family'),e('09:30','10:30','icloud'),{...e('00:00','23:59','family'),allDay:true}];
+  assert.equal(displayedOccupation(day,zone,prefs,events,null).bookedMinutes,120);
+  assert.equal(displayedOccupation(day,zone,prefs,events,['family','icloud']).bookedMinutes,90);
+  assert.equal(displayedOccupation(day,zone,prefs,events,['work']).bookedMinutes,60);
+  assert.equal(displayedOccupation(day,zone,prefs,events,[]).bookedMinutes,0);
+  assert.equal(eventsForSelection(events,['family']).length,2);
+});

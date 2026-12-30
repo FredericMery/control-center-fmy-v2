@@ -9,7 +9,7 @@ export type WorkspaceEvent = {
 };
 export type WorkspacePreferences = { defaultCalendar: string; hidden: string[]; ignoredForAvailability: string[] };
 export type WorkspaceData = {
-  calendars: CalendarChoice[]; events: WorkspaceEvent[]; warnings: string[];
+  calendars: CalendarChoice[]; events: WorkspaceEvent[]; warnings: string[]; occupationWarnings?: string[];
   preferences: WorkspacePreferences; timezone: string; checkedAt: string; accounts?: string[];
 };
 export type EventDraft = { title: string; start: string; end: string; location?: string; description?: string; calendarKey: string; type?: 'pro'|'perso'; requestId?: string };

@@ -119,3 +119,67 @@
 @media(min-width:700px){.shell{gap:20px;padding:24px 24px 80px}.calendarGrid{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start}.statsPanel,.calendarPanel{padding:21px}.statPercent{font-size:44px}.statDetail strong{font-size:25px}.voiceBackdrop{align-items:center}.event{min-height:73px;grid-template-columns:72px minmax(0,1fr) 12px}.eventBody strong{font-size:16px}}
 @media(max-width:375px){.shell{padding-left:12px;padding-right:12px}.calendarPanel,.statsPanel{padding:12px}.dateNav{gap:3px}.todayButton{font-size:10px;padding:0 5px}.nav{width:32px}.event{grid-template-columns:54px minmax(0,1fr) 8px;padding:10px;gap:7px}}
 @media(prefers-reduced-motion:reduce){.orb{transition:none}}
+
+/* Monthly-first agenda: compact summary, visible calendar, on-demand day sheet. */
+.todayPanel{display:grid;gap:12px;padding:15px 16px 13px;border:1px solid #9ed5d32a;border-radius:22px;background:radial-gradient(ellipse at 2% 5%,#31595765,transparent 58%),linear-gradient(140deg,#172e3b,#101e2b 82%);min-width:0}
+.todayHead,.todayIdentity,.detailMeta,.calendarTop,.calendarLegend{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
+.todayIdentity{justify-content:flex-start;gap:10px}
+.todayIdentity h2{font-size:17px;font-weight:650;letter-spacing:-.025em;margin:0}
+.todayIdentity p{font-size:11px;color:#a6bbc9;margin:3px 0 0}
+.voiceButton{border:1px solid #a9dfd43b;background:#a9dfd412;color:var(--mint);font-size:12px;font-weight:650;padding:0 10px;height:40px;border-radius:12px;white-space:nowrap}
+.todayCount{display:flex;align-items:baseline;gap:6px;color:#c5d5df;font-size:12px}
+.todayCount strong{font-size:28px;line-height:1;font-weight:680;letter-spacing:-.05em;color:#e8f4f3}
+.todayCount span{line-height:1.35}
+.nextEvent{display:flex;align-items:center;gap:9px;min-width:0;padding:9px 10px;border:1px solid #b5d8ed16;background:#0a172559;border-radius:12px}
+.nextEvent>span{width:3px;border-radius:3px;align-self:stretch;flex-shrink:0}
+.nextEvent>div{display:grid;gap:3px;min-width:0}
+.nextEvent small{font-size:10px;color:#9fb6c5}
+.nextEvent strong{font-size:13px;font-weight:620;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.todayStatus{font-size:12px;color:#adc2cb;line-height:1.35;margin:0}
+.occupancy{display:grid;gap:7px;min-width:0}
+.occupationHeader,.occupationDetails{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.occupationHeader>span{color:#c8dce2;font-size:12px;font-weight:600}
+.occupationHeader small{color:#e1c998;font-size:10px;font-weight:500}
+.occupationHeader>strong{font-variant-numeric:tabular-nums;font-size:25px;line-height:1;letter-spacing:-.05em;color:#bceadd}
+.occupancy .progressTrack{height:8px}
+.occupationDetails{color:#a7bac5;font-size:11px}
+.estimateNote{font-size:11px;line-height:1.4;color:#ddc898;margin:0}
+.todayLink{display:flex;align-items:center;justify-content:flex-end;gap:6px;color:#b7e5df;background:none;border:0;border-top:1px solid #b5d8ed21;padding:9px 1px 0;font-size:12px;font-weight:600}
+.todayLink span{font-size:19px;line-height:1}
+.calendarTop{align-items:flex-start}
+.filter{position:relative;flex:1;min-width:0}
+.filter summary{display:flex;min-height:42px;align-items:center;gap:7px;cursor:pointer;list-style:none;border:1px solid #b5d8ed26;border-radius:12px;padding:0 9px;color:#d9ebe9;font-size:12px;font-weight:620;background:#132530}
+.filter summary::-webkit-details-marker{display:none}
+.filter summary>span:last-child{margin-left:auto;color:var(--mint)}
+.filterIcon{font-size:19px;color:var(--mint)}
+.filterOptions{margin-top:7px;display:grid;gap:0;max-height:270px;overflow:auto;background:#111f2c;border:1px solid #b5d8ed2a;border-radius:12px;padding:3px 8px;box-shadow:0 14px 35px #0005}
+.filterOptions label,.filterAll{min-height:42px;display:flex;align-items:center;gap:8px;padding:7px 2px;color:#d4e4ea;font-size:12px;border:0;border-bottom:1px solid #b5d8ed18;background:none;text-align:left;overflow-wrap:anywhere}
+.filterOptions label:last-child{border-bottom:0}
+.filterOptions label>span:nth-child(2){flex:1}
+.filterOptions input{accent-color:#a9dfd4;width:19px;height:19px;margin:0;flex-shrink:0}
+.filterAll{font-weight:650;justify-content:space-between;color:var(--mint)}
+.filterColor{width:9px;height:9px;border-radius:100%;flex-shrink:0}
+.viewToggle{display:flex;gap:3px;background:#0b1521;border-radius:12px;padding:3px;flex-shrink:0}
+.viewToggle button{height:35px;padding:0 10px;border:0;border-radius:9px;background:transparent;color:#9eafbf;font-size:12px;font-weight:600}
+.viewToggle button[aria-pressed=true]{background:#34535a;color:#e4fffa}
+.days[data-mode=month] button,.days[data-mode=week] button{grid-template-rows:auto 6px 12px 3px;gap:4px;min-height:62px;padding:5px 0}
+.days[data-mode=month] button strong{font-size:16px}
+.days button[data-today=true]{background:#a9dfd4;color:#142e32;box-shadow:0 4px 13px #a9dfd423;border-color:#a9dfd4}
+.cellPercent{font-size:10px;font-weight:650;line-height:1;color:#b3dfd9;font-variant-numeric:tabular-nums}
+.cellPercent[data-estimated=true]{color:#e1c998}
+.days button[data-today=true] .cellPercent{color:#244846}
+.days button[data-today=true] .dayFill{background:#386b70}
+.days button[data-today=true] .dayMarker[data-known=true]{background:#386b7033}
+.calendarLegend{font-size:10px;color:#9eafbf;margin-top:12px}
+.estimateTag{color:#e1c998;font-size:10px}
+.dayDialog{position:fixed;inset:auto 0 0;width:min(100%,580px);max-width:100%;max-height:calc(100dvh - 12px);margin:0 auto;padding:0;border:1px solid #a8d9d044;border-radius:24px 24px 0 0;background:#111e2a;color:#eef5f6;overflow:auto;overscroll-behavior:contain;box-shadow:0 -16px 70px #0008}
+.dayDialog::backdrop{background:#040b15b8;backdrop-filter:blur(4px)}
+.daySheet{padding:16px 16px max(20px,env(safe-area-inset-bottom));display:grid;gap:12px}
+.daySheetHeader{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.daySheetHeader h2{font-size:23px;line-height:1.2;font-weight:660;text-transform:capitalize;letter-spacing:-.045em;margin:0}
+.daySheetHeader button{font-size:25px;flex-shrink:0}
+.detailMeta p{font-size:12px;color:#9eafbf;margin:0}
+.daySheet .occupancy{padding:13px;border-radius:15px;background:#163038;border:1px solid #a9dfd41f}
+.daySheet .timeline:empty{display:none}
+@media(min-width:700px){.todayPanel{padding:20px;gap:15px}.dayDialog{inset:0;margin:auto;max-height:85dvh;border-radius:24px}.daySheet{padding:22px}.days[data-mode=month] button,.days[data-mode=week] button{min-height:76px}.cellPercent{font-size:12px}.calendarTop{gap:15px}.filter{max-width:330px}.todayCount strong{font-size:32px}}
+@media(max-width:375px){.todayPanel{padding:12px}.filter summary{font-size:11px;padding:0 6px}.viewToggle button{padding:0 7px}.days[data-mode=month] button,.days[data-mode=week] button{min-height:58px}.daySheet{padding:12px 12px max(16px,env(safe-area-inset-bottom))}}

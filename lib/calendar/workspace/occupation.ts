@@ -67,3 +67,12 @@ export function occupationForPeriod(days:string[],zone:string,prefs:WorkingHours
   }
   return result;
 }
+
+// The visual occupancy follows the selected calendars, not the booking rules.
+// null means every synchronized calendar (including calendars hidden in old preferences).
+export function eventsForSelection(events:WorkspaceEvent[], selected:readonly string[]|null):WorkspaceEvent[] {
+  return selected===null?events:events.filter(e=>selected.includes(e.calendarKey));
+}
+export function displayedOccupation(day:string,zone:string,prefs:WorkingHours,events:WorkspaceEvent[],selected:readonly string[]|null):Occupation|null {
+  return occupationForDay(day,zone,prefs,eventsForSelection(events,selected),[]);
+}
