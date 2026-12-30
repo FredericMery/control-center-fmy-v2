@@ -363,6 +363,8 @@ test('automation prompt uses selected cadence and only the established shortcut'
  }
  const setup=fs.readFileSync(path.resolve(__dirname,'../../components/agenda/IPhoneMultiSetup.tsx'),'utf8');
  assert.match(setup,/multiAutomationPrompt\(cadence\)/);
- assert.match(setup,/shortcutOpen\(MULTI_SHORTCUT_NAME\)/);
+ assert.match(setup,/href="shortcuts:\/\/create-automation">Créer une automatisation/);
+ assert.match(setup,/href="shortcuts:\/\/">Si l’écran ne s’ouvre pas/);
+ assert.doesNotMatch(setup,/shortcutOpen\(MULTI_SHORTCUT_NAME\)/);
  assert.doesNotMatch(setup,/Télécharger le raccourci de synchronisation/);
 });

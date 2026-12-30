@@ -1,7 +1,7 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {workspaceRequest} from './workspaceClient';
-import {shortcutRun,shortcutOpen} from '@/lib/calendar/workspace/iphoneOnboarding';
+import {shortcutRun} from '@/lib/calendar/workspace/iphoneOnboarding';
 import {MULTI_SHORTCUT_NAME,MULTI_SHORTCUT_ICLOUD,MULTI_SHORTCUT_FILE,MULTI_SHORTCUT_DOWNLOAD,multiAutomationPrompt,multiAutomationTimes} from '@/lib/calendar/workspace/iphoneMultiOnboarding';
 import ui from './IPhoneSyncSetup.module.css';
 import styles from './Workspace.module.css';
@@ -98,8 +98,8 @@ export default function IPhoneMultiSetup({onRefresh,onSetupStatus}:{onRefresh:()
       <details id="agenda-setup-auto" className={settings.innerGroup}><summary className={settings.summary}><span className={settings.summaryText}><strong>Synchronisation automatique</strong><small>Toutes les {cadence} min · {status.cadenceObserved?'cadence observée':'à confirmer'}</small></span></summary><div className={settings.content}>
         <label className={ui.multiItem}><span className={ui.multiName}><strong>1. Choisir la fréquence</strong><small>La consigne se met à jour automatiquement.</small></span><select className={ui.horizonSelect} aria-label="Fréquence de synchronisation automatique" value={cadence} disabled={busy||dirty} onChange={e=>void setCadence(e.target.value==='30'?30:60)}><option value="30">30 min</option><option value="60">60 min</option></select></label>
         <div className={settings.autoPrompt}><label htmlFor="agenda-auto-prompt">2. Copier le prompt</label><textarea id="agenda-auto-prompt" ref={autoPromptRef} className={styles.input} rows={4} readOnly value={autoPrompt}/><button type="button" className={ui.primary} disabled={busy||dirty} onClick={()=>void copyAutoPrompt()}>{promptCopy==='copied'?'✓ Prompt copié':'Copier le prompt'}</button>{promptCopy==='manual'&&<small role="status">Le texte est sélectionné. Touche Copier dans le menu iPhone.</small>}</div>
-        <div className={settings.autoPrompt}><strong>3. Configurer sur l’iPhone</strong><a className={ui.primary} href={shortcutOpen(MULTI_SHORTCUT_NAME)}>Ouvrir Raccourcis ↗</a><p>Ouvre le raccourci existant puis accède à Automatisation (ou à l’onglet Automatisation).</p></div>
-        <p className={ui.hint}>Utilise Automatisation dans Raccourcis. Si un champ de description de l’automatisation est proposé, colle le prompt. Sinon, suis l’installation manuelle ci-dessous. Ne colle pas le prompt dans l’éditeur du raccourci principal.</p>
+        <div className={settings.autoPrompt}><strong>3. Configurer sur l’iPhone</strong><a className={ui.primary} href="shortcuts://create-automation">Créer une automatisation ↗</a><p>Colle le prompt dans le champ Apple Intelligence de la nouvelle automatisation, s’il est proposé.</p><a className={ui.textButton} href="shortcuts://">Si l’écran ne s’ouvre pas : ouvrir Raccourcis</a></div>
+        <p className={ui.hint}>Si ton iPhone ne propose pas de champ Apple Intelligence pour l’automatisation, suis l’installation manuelle ci-dessous. Ne modifie pas le raccourci principal.</p>
         <details><summary>Installation manuelle · {multiAutomationTimes(cadence).length} horaires</summary><ol><li>Dans Raccourcis, touche Automatisation → + → Heure de la journée.</li><li>Choisis un horaire, Tous les jours et Exécuter immédiatement.</li><li>Sélectionne le raccourci existant « {MULTI_SHORTCUT_NAME} ».</li><li>Répète pour les horaires manquants : {multiAutomationTimes(cadence).join(' · ')}. Désactive uniquement les anciens déclencheurs H+ redondants, après vérification.</li></ol></details>
         <p role="status" className={settings.autoStatus} data-ready={!!status.cadenceObserved}>{status.cadenceObserved?'✓ Cadence observée':'En attente de confirmation des imports'} · Dernier import : {date(status.lastSync)}.</p>
         {refresh}
