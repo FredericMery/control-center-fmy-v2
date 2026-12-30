@@ -1,5 +1,12 @@
 import { IPHONE_PUBLIC_ORIGIN } from './iphoneOnboarding';
 export const MULTI_SHORTCUT_NAME='H+ Multi-agendas';
+export const MULTI_SHORTCUT_FILE=MULTI_SHORTCUT_NAME+'.shortcut';
+export const MULTI_SHORTCUT_DOWNLOAD='/shortcuts/HPlus-Multi-Agendas.shortcut?v=txt-final';
+export function hasSignedShortcutHeader(bytes:ArrayBuffer){
+  if(bytes.byteLength<=64)return false;
+  const header=new Uint8Array(bytes,0,4);
+  return header[0]===65&&header[1]===69&&header[2]===65&&header[3]===49;
+}
 export function multiShortcutPrompt(origin=IPHONE_PUBLIC_ORIGIN){
   const base=origin+'/api/calendar/iphone-multi/device';
   return `Crée un NOUVEAU raccourci nommé « ${MULTI_SHORTCUT_NAME} » à partir de la logique de lecture du test Multi-agendas V2. Ne modifie ni H+ Calendar Sync, ni H+ Agenda iPhone, ni les automatisations existantes. Aucun événement ne doit être créé, modifié ou supprimé. Ne jamais afficher de données privées ni de jeton. L’utilisateur a consenti à transmettre les noms de calendriers et uniquement les plages occupées des calendriers sélectionnés.

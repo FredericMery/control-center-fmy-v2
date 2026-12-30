@@ -160,3 +160,13 @@ test('retire a previously excluded legacy bridge from the interface only after s
  assert.equal(legacy.is_enabled,true);
  assert.equal(legacy.access_token,'hash');
 });
+
+test('shortcut download uses the final public signed asset with a stable install name',()=>{
+ const onboarding=load('lib/calendar/workspace/iphoneMultiOnboarding.ts');
+ assert.equal(onboarding.MULTI_SHORTCUT_FILE,'H+ Multi-agendas.shortcut');
+ assert.equal(onboarding.MULTI_SHORTCUT_DOWNLOAD,'/shortcuts/HPlus-Multi-Agendas.shortcut?v=txt-final');
+ const signed=fs.readFileSync(path.resolve(__dirname,'../../public/shortcuts/HPlus-Multi-Agendas.shortcut'));
+ assert.equal(onboarding.hasSignedShortcutHeader(Uint8Array.from(signed).buffer),true);
+ assert.equal(onboarding.hasSignedShortcutHeader(new TextEncoder().encode('<html>'+'.'.repeat(100)).buffer),false);
+ assert.equal(onboarding.hasSignedShortcutHeader(new TextEncoder().encode('AEA1').buffer),false);
+});
