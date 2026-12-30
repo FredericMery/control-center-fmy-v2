@@ -54,3 +54,5 @@
 @media(max-width:360px){.hero{padding:16px}.panel{padding:13px}.hero .kpis b{font-size:16px}}
 
 .page,.page>section{min-width:0}.page .operation>div{overflow-wrap:anywhere}
+
+.dateSelect select{color-scheme:dark;min-width:120px;max-width:54%;background:#1b3341;border:1px solid #345663;color:#d9eeeb;border-radius:9px;padding:8px;font-size:13px}.officialDetails summary{color:#a2e8d8;font-size:13px;cursor:pointer;padding:8px 0}.officialDetails .operation{align-items:center}.officialDetails .operation>b{white-space:nowrap}

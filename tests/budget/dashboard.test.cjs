@@ -15,13 +15,13 @@ test('90 days preserve one accessible selectable bar per day, with bounded date 
  const html=renderToStaticMarkup(React.createElement(DailyChart,{days,from:days[0].date,to:days[89].date,label:'OpenAI',onSelect:()=>{}}));
  assert.equal((html.match(/aria-haspopup="dialog"/g)||[]).length,90);
  assert.match(html,/refundBar/);assert.match(html,/realBar/);assert.match(html,/zeroBar/);
- assert.match(html,/min="2026-01-01"/);assert.match(html,/max="2026-03-31"/);
+ assert.match(html,/value="2026-01-01"/);assert.match(html,/value="2026-03-31"/);
  assert.doesNotMatch(html,/NaN|Infinity/);
 });
 test('real official route denies missing or foreign user before provider request',async()=>{
  const access=load('lib/budget/access.ts'),owner=fs.readFileSync(path.join(root,'lib/budget/access.ts'),'utf8').match(/BUDGET_OWNER_ID = '([^']+)'/)[1];
  let uid=null,calls=0;
- const {GET}=load('app/api/budget/openai/route.ts',{'next/server':{NextResponse:{json:(data,opts)=>({data,status:opts.status,headers:opts.headers})}},'@/lib/auth/serverAuth':{getUserIdFromRequest:async()=>uid},'@/lib/budget/access':access,'@/lib/budget/openaiCosts':{fetchProjectCosts:async()=>{calls++;return {status:'connected'};}}});
+ const {GET}=load('app/api/budget/openai/route.ts',{'next/server':{NextResponse:{json:(data,opts)=>({data,status:opts.status,headers:opts.headers})}},'@/lib/auth/serverAuth':{getUserIdFromRequest:async()=>uid},'@/lib/budget/access':access,'@/lib/budget/openaiCosts':{parseModuleKeyMap:()=>({}),fetchProjectCosts:async()=>{calls++;return {status:'connected'};}}});
  const req={nextUrl:new URL('https://example.test/api/budget/openai?days=30')};
  assert.equal((await GET(req)).status,401);uid='another-user';assert.equal((await GET(req)).status,403);assert.equal(calls,0);
  const oldKey=process.env.OPENAI_BUDGET_ADMIN_KEY,oldProject=process.env.OPENAI_BUDGET_PROJECT_ID;
