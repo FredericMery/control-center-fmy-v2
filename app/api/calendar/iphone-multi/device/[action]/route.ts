@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { json } from '@/lib/calendar/workspace/serverAuth';
 import { BridgeError,tokenId } from '@/lib/calendar/workspace/iphoneSyncModel';
+import { MAX_MULTI_BODY } from '@/lib/calendar/workspace/iphoneMultiModel';
 import { readBridgeBody } from '@/lib/calendar/workspace/iphoneSync';
 import { claimMulti,deviceCatalog,deviceSnapshot,deviceConfig } from '@/lib/calendar/workspace/iphoneMulti';
 export const dynamic='force-dynamic';
@@ -13,7 +14,7 @@ export async function POST(req:NextRequest,ctx:Context){
     const {action}=await ctx.params;
     if(action==='pair'){const v=await readBridgeBody(req,1000);if(!v||Object.keys(v).length!==1||typeof v.code!=='string')throw new BridgeError('Code invalide.');return json(await claimMulti(v.code));}
     if(action==='catalog')return json(await deviceCatalog(auth(req),await readBridgeBody(req,15000)));
-    if(action==='snapshot')return json(await deviceSnapshot(auth(req),await readBridgeBody(req)));
+    if(action==='snapshot')return json(await deviceSnapshot(auth(req),await readBridgeBody(req,MAX_MULTI_BODY)));
     return json({error:'Action inconnue.'},404);
   }catch(e){return fail(e);}
 }

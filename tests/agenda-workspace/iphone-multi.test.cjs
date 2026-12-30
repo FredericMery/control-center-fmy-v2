@@ -76,7 +76,7 @@ test('service scopes tokens to V2 and account; pairing is one-time, re-pair revo
  await assert.rejects(server.claimMulti(pair.code),e=>e.status===401);await assert.rejects(server.deviceConfig(v1.issueSecret('sync',v1id)),e=>e.status===401);
  const catalog=await server.deviceCatalog(token,{names:'Travail\nFamille'});assert.equal(catalog.selected,'');assert.equal(catalog.titleMode,'titles-v1');
  await server.changeMulti('alpha',{selected:[a,b],revision:0});
- assert.deepEqual(await server.deviceConfig(token),{revision:1,selected:a+'\n'+b});
+ assert.deepEqual(await server.deviceConfig(token),{revision:1,selected:a+'\n'+b,horizonDays:300});
  await assert.rejects(server.changeMulti('beta',{selected:[a],revision:1}),e=>e.status===409);
  const beforeMask=rows.get(m.multiId('alpha',key));
  beforeMask.last_sync_status='success';
@@ -178,4 +178,51 @@ test('iPhone setup opens the external Apple installation page without the file v
  assert.match(setup,/const download=<a[^>]+href=\{MULTI_SHORTCUT_ICLOUD\} target="_blank" rel="noopener noreferrer">/);
  assert.match(setup,/href=\{MULTI_SHORTCUT_DOWNLOAD\} download=\{MULTI_SHORTCUT_FILE\} target="_blank" rel="noopener noreferrer"/);
  assert.doesNotMatch(setup,/navigator\.share\(|navigator\.canShare\(/);
+});
+
+test('configurable V2 horizon defaults to 300 but accepts legacy 30-day captures and reports actual coverage',()=>{
+ const meta=select(),old=m.receiveMulti(meta,payload([row(a),row(b)]),now).meta;
+ assert.equal(m.publicMulti(source(old)).horizonDays,300);
+ assert.equal(m.publicMulti(source(old)).coveredDays,30);
+ assert.equal(m.publicMulti(source(old)).dynamicHorizon,false);
+ const options=m.selectMulti(old,{selected:[a,b],revision:1,horizonDays:90});
+ assert.equal(options.revision,2);assert.equal(options.horizonDays,90);
+ assert.deepEqual(options.entries,old.entries);
+ for(const invalid of [0,31,301,'300',null])assert.throws(()=>m.selectMulti(old,{selected:[a,b],revision:1,horizonDays:invalid}));
+});
+test('300-day capture with names covers future meetings, preserves V1 and rejects mismatch or legacy downgrade',()=>{
+ const meta=m.selectMulti(select(),{selected:[a,b],revision:1,showTitles:true});
+ const long=(rows,extra={})=>({...payload(rows,now,2),to:'2027-10-30T00:00:00Z',horizonDays:'300',format:'titles-v1',...extra});
+ const names=[row(a,'2027-09-10T10:00:00+02:00','2027-09-10T11:00:00+02:00')+'|'+Buffer.from('Réunion future').toString('base64'),row(b)+'|'];
+ const imported=m.receiveMulti(meta,long(names),now).meta;
+ assert.equal(m.publicMulti(source(imported)).coveredDays,300);
+ assert.equal(m.publicMulti(source(imported)).dynamicHorizon,true);
+ const v=m.multiView(source(imported),{start:'2027-09-10T00:00:00Z',end:'2027-09-11T00:00:00Z'},now);
+ assert.equal(v.warnings.length,0);assert.equal(v.events[0].title,'Réunion future');
+ assert.throws(()=>m.receiveMulti(imported,payload([row(a),row(b)],now+60000,2),now+60000),/mis à jour/);
+ assert.throws(()=>m.receiveMulti(meta,long(names,{horizonDays:90}),now),/durée/);
+ assert.throws(()=>m.receiveMulti(meta,long(names,{to:'2027-10-29T00:00:00Z'}),now),/période/);
+ assert.throws(()=>v1.parseSnapshot({capturedAt:new Date(now).toISOString(),from:'2027-01-03T00:00:00Z',to:'2027-10-30T00:00:00Z',complete:true,count:1,intervals:row(a).split('|').slice(1).join('|')},now));
+});
+test('extended V2 accepts a high-volume 300-day capture and rejects excessive payload without touching prior coverage',()=>{
+ const meta=select([a]),rows=Array.from({length:6000},(_,i)=>{
+ const start=new Date(Date.parse('2027-01-03T00:00:00Z')+i*3600000).toISOString();
+ const end=new Date(Date.parse(start)+1800000).toISOString();return row(a,start,end);});
+ const p={...payload(rows),to:'2027-10-30T00:00:00Z',horizonDays:300};
+ const imported=m.receiveMulti(meta,p,now).meta;
+ assert.equal(imported.entries[0].snapshot.count,6000);
+ assert.equal(m.publicMulti(source(imported)).coveredDays,300);
+ assert.throws(()=>m.receiveMulti(meta,{...p,intervals:'x'.repeat(m.MAX_MULTI_BODY+1)},now),e=>e.status===413);
+ assert.throws(()=>m.receiveMulti(meta,{...p,count:10001},now),/Nombre/);
+});
+
+test('dynamic horizon changes retain previous snapshot until correctly scoped new read',()=>{
+ const meta=select([a]),old=m.receiveMulti(meta,{...payload([row(a)]),to:'2027-10-30T00:00:00Z',horizonDays:300},now).meta;
+ const changed=m.selectMulti(old,{selected:[a],revision:1,horizonDays:90});
+ assert.equal(changed.revision,2);assert.equal(m.publicMulti(source(changed)).coveredDays,300);
+ assert.throws(()=>m.receiveMulti(changed,{...payload([row(a)],now+60000,2),to:'2027-10-30T00:00:00Z',horizonDays:300},now+60000),/durée/);
+ const smaller=m.receiveMulti(changed,{...payload([row(a)],now+60000,2),to:'2027-04-03T00:00:00Z',horizonDays:90},now+60000).meta;
+ assert.equal(m.publicMulti(source(smaller)).coveredDays,90);
+ const outside=m.multiView(source(smaller),{start:'2027-05-01T00:00:00Z',end:'2027-05-02T00:00:00Z'},now+60000);
+ assert.equal(outside.warnings.length,1);
 });

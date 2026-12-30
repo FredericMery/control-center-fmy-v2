@@ -1,7 +1,7 @@
 import type { CalendarSource } from '@/lib/calendar/types';
 import { db } from './serverAuth';
 import { BridgeError,PAIR_MS,issueSecret,tokenId,hashSecret,matchesSecret } from './iphoneSyncModel';
-import { MULTI_ADAPTER,MULTI_LABEL,multiId,initialMulti,readMulti,publicMulti,catalogNames,updateCatalog,selectMulti,receiveMulti } from './iphoneMultiModel';
+import { MULTI_ADAPTER,MULTI_LABEL,multiId,initialMulti,readMulti,publicMulti,catalogNames,updateCatalog,selectMulti,receiveMulti,DEFAULT_MULTI_HORIZON } from './iphoneMultiModel';
 const idFor=(uid:string)=>multiId(uid,process.env.CALENDAR_CREDENTIAL_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY||'');
 async function find(id:string,uid?:string){
   let q=db.from('calendar_sources').select('*').eq('id',id).eq('provider','manual').contains('metadata',{adapter:MULTI_ADAPTER});
@@ -39,7 +39,7 @@ export async function changeMulti(uid:string,body:unknown){
   const s=await find(idFor(uid),uid);
   if(!s?.is_enabled||!s.access_token)throw new BridgeError('Associe ton iPhone V2.',409);
   const old=readMulti(s),meta=selectMulti(old,body);
-  if(meta!==old)await cas(s,{metadata:meta,...(meta.revision!==old.revision?{last_sync_status:'waiting'}:{})});
+  if(meta!==old)await cas(s,{metadata:meta,...(meta.revision!==old.revision&&(JSON.stringify(meta.selected)!==JSON.stringify(old.selected)||meta.showTitles!==old.showTitles)?{last_sync_status:'waiting'}:{})});
   return multiStatus(uid);
 }
 export async function disconnectMulti(uid:string){
@@ -54,7 +54,7 @@ async function device(token:unknown){
 }
 export async function deviceConfig(token:unknown){
   const s=await device(token),a=readMulti(s);
-  return {revision:a.revision,selected:a.selected.join('\n')};
+  return {revision:a.revision,selected:a.selected.join('\n'),horizonDays:a.horizonDays??DEFAULT_MULTI_HORIZON};
 }
 export async function deviceCatalog(token:unknown,body:unknown){
   const s=await device(token),a=readMulti(s),meta=updateCatalog(a,catalogNames(body));

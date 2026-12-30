@@ -37,15 +37,15 @@ function iso(v:unknown){
   return new Date(v).toISOString();
 }
 function record(v:unknown):Record<string,unknown>{if(!v||typeof v!=='object'||Array.isArray(v))throw new BridgeError('Données de synchronisation invalides.');return v as Record<string,unknown>;}
-export function parseSnapshot(value:unknown,now=Date.now()):Snapshot{
+export function parseSnapshot(value:unknown,now=Date.now(),limits={days:30,maxEvents:MAX_EVENTS,maxAgeMinutes:10,maxWindowDriftHours:24}):Snapshot{
   const x=record(value);
   if(Object.keys(x).some(k=>!['capturedAt','from','to','count','intervals','complete'].includes(k)))throw new BridgeError('Seuls les horaires d’occupation peuvent être importés.');
   if(x.complete!==true&&x.complete!=='true')throw new BridgeError('Lecture incomplète : aucune modification.');
   const capturedAt=iso(x.capturedAt),from=iso(x.from),to=iso(x.to);
   const at=Date.parse(capturedAt),a=Date.parse(from),b=Date.parse(to);
-  if(at<now-10*60000||at>now+5*60000||a>at||a<at-36*3600000||b-a<29*DAY||b-a>31*DAY)throw new BridgeError('La période doit couvrir les 30 prochains jours et être fraîchement lue.');
-  const count=typeof x.count==='string'&&/^\d{1,4}$/.test(x.count)?Number(x.count):x.count;
-  if(typeof count!=='number'||!Number.isInteger(count)||count<0||count>MAX_EVENTS||typeof x.intervals!=='string')throw new BridgeError('Nombre ou liste de créneaux invalide.');
+  if(at<now-limits.maxAgeMinutes*60000||at>now+5*60000||a>at||a<at-36*3600000||Math.abs(b-a-limits.days*DAY)>limits.maxWindowDriftHours*3600000)throw new BridgeError('La période doit couvrir les '+limits.days+' prochains jours et être fraîchement lue.');
+  const count=typeof x.count==='string'&&(limits.maxEvents>9999?/^\d{1,5}$/:/^\d{1,4}$/).test(x.count)?Number(x.count):x.count;
+  if(typeof count!=='number'||!Number.isInteger(count)||count<0||count>limits.maxEvents||typeof x.intervals!=='string')throw new BridgeError('Nombre ou liste de créneaux invalide.');
   const lines=x.intervals.trim()?x.intervals.trim().split(/\r?\n/):[];
   if(lines.length!==count)throw new BridgeError('Lecture incomplète : le nombre de créneaux ne correspond pas.');
   const unique=new Map<string,Busy>();

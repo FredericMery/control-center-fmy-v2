@@ -4,15 +4,23 @@ import { overlaps,type CalendarChoice,type WorkspaceEvent,type WorkspacePreferen
 export const MULTI_ADAPTER='iphone-busy-v2';
 export const MULTI_LABEL='Mes agendas iPhone';
 const MAX_NAMES=50, MAX_SELECTED=20;
+export const MULTI_HORIZONS=[30,60,90,180,300] as const;
+export type MultiHorizon=typeof MULTI_HORIZONS[number];
+export const DEFAULT_MULTI_HORIZON:MultiHorizon=300;
+export const MAX_MULTI_BODY=2_000_000;
+const MAX_MULTI_EVENTS=10_000;
+function isHorizon(v:unknown):v is MultiHorizon{return typeof v==='number'&&(MULTI_HORIZONS as readonly number[]).includes(v);}
+function horizon(v:unknown):MultiHorizon{if(!isHorizon(v))throw new BridgeError('Durée de synchronisation invalide.');return v;}
+function configuredDays(m:MultiMeta):MultiHorizon{return isHorizon(m.horizonDays)?m.horizonDays:DEFAULT_MULTI_HORIZON;}
 const COLORS=['#84ACDF','#A3CCB7','#C6A7E6','#E8B28D','#E5A8BD','#D7C77E','#8CCBCB','#A4B5E5','#B7C58A','#D5A5D1','#6698B3','#9DCB88','#E79A9A','#C8B2EB','#D8AA76','#88B9A5','#A7A4D9','#CDB58B','#B8CED7','#E2B6CC'];
 type Review={fingerprint:string;firstAt:string;latestAt:string};
 type NamedEvent={start:string;end:string;title:string};
 type Entry={name:string;snapshot?:Snapshot;review?:Review;named?:NamedEvent[]};
 type ColorSlot={name:string;slot:number};
-export type MultiMeta={adapter:string;catalog:string[];selected:string[];revision:number;entries:Entry[];lastCapture?:string;lastSignature?:string;catalogAt?:string;showTitles?:boolean;maskTitles?:boolean;colorSlots?:ColorSlot[];titlesReceivedAt?:string};
+export type MultiMeta={adapter:string;catalog:string[];selected:string[];revision:number;entries:Entry[];lastCapture?:string;lastSignature?:string;catalogAt?:string;showTitles?:boolean;maskTitles?:boolean;colorSlots?:ColorSlot[];titlesReceivedAt?:string;horizonDays?:MultiHorizon;dynamicHorizon?:boolean};
 export function multiId(uid:string,key:string){return sourceId(uid+'|multi-v2',key);}
 export function isMultiSource(s:CalendarSource){return s.provider==='manual'&&s.metadata?.adapter===MULTI_ADAPTER;}
-export const initialMulti=():MultiMeta=>({adapter:MULTI_ADAPTER,catalog:[],selected:[],revision:0,entries:[]});
+export const initialMulti=():MultiMeta=>({adapter:MULTI_ADAPTER,catalog:[],selected:[],revision:0,entries:[],horizonDays:DEFAULT_MULTI_HORIZON});
 function obj(value:unknown,keys:string[]){if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!keys.includes(k)))throw new BridgeError('Format multi-agendas invalide.');return value as Record<string,unknown>;}
 export function validName(name:unknown):string{
   if(typeof name!=='string'||!name.trim()||name.length>100||/[\u0000-\u001f\u007f|]/.test(name))throw new BridgeError('Nom de calendrier non compatible (100 caractères, sans barre verticale ni retour à la ligne).');
@@ -25,14 +33,14 @@ export function catalogNames(body:unknown){const v=obj(body,['names']);if(typeof
 }
 export function readMulti(s:CalendarSource):MultiMeta{
   const x=s.metadata as unknown as MultiMeta;
-  return {adapter:MULTI_ADAPTER,catalog:x.catalog||[],selected:x.selected||[],revision:x.revision||0,entries:x.entries||[],lastCapture:x.lastCapture,lastSignature:x.lastSignature,catalogAt:x.catalogAt,showTitles:x.showTitles===true,maskTitles:x.maskTitles===true,colorSlots:x.colorSlots,titlesReceivedAt:x.showTitles===true?x.titlesReceivedAt:undefined};
+  return {adapter:MULTI_ADAPTER,catalog:x.catalog||[],selected:x.selected||[],revision:x.revision||0,entries:x.entries||[],lastCapture:x.lastCapture,lastSignature:x.lastSignature,catalogAt:x.catalogAt,showTitles:x.showTitles===true,maskTitles:x.maskTitles===true,horizonDays:configuredDays(x),dynamicHorizon:x.dynamicHorizon===true,colorSlots:x.colorSlots,titlesReceivedAt:x.showTitles===true?x.titlesReceivedAt:undefined};
 }
 export function updateCatalog(meta:MultiMeta,names:string[],now=Date.now()):MultiMeta{
   const catalog=[...new Set([...meta.selected,...names,...meta.catalog])].slice(0,MAX_NAMES);
   return {...meta,catalog,catalogAt:new Date(now).toISOString()};
 }
 export function selectMulti(meta:MultiMeta,body:unknown):MultiMeta{
-  const x=obj(body,['selected','revision','showTitles','maskTitles']);
+  const x=obj(body,['selected','revision','showTitles','maskTitles','horizonDays']);
   if(x.revision!==meta.revision)throw new BridgeError('La liste a changé. Actualise les calendriers.',409);
   if(!Array.isArray(x.selected)||x.selected.length>MAX_SELECTED)throw new BridgeError('Sélectionne au maximum 20 agendas.');
   const selected=[...new Set(x.selected.map(validName))];
@@ -41,26 +49,33 @@ export function selectMulti(meta:MultiMeta,body:unknown):MultiMeta{
   const showTitles=x.showTitles===undefined?meta.showTitles===true:x.showTitles;
   if(x.maskTitles!==undefined&&typeof x.maskTitles!=='boolean')throw new BridgeError('Préférence de masquage invalide.');
   const maskTitles=x.maskTitles===undefined?meta.maskTitles===true:x.maskTitles;
+  const horizonDays=x.horizonDays===undefined?configuredDays(meta):horizon(x.horizonDays);
   const changed=JSON.stringify(selected)!==JSON.stringify(meta.selected);
+  const horizonChanged=horizonDays!==configuredDays(meta);
   // A display-only change must not invalidate an in-flight snapshot or mark availability stale.
-  if(!changed&&showTitles===(meta.showTitles===true))return maskTitles===(meta.maskTitles===true)?meta:{...meta,maskTitles};
+  if(!changed&&!horizonChanged&&showTitles===(meta.showTitles===true))return maskTitles===(meta.maskTitles===true)?meta:{...meta,maskTitles};
   const existing=meta.colorSlots||meta.selected.map((name,slot)=>({name,slot}));
   const colorSlots=existing.filter(c=>selected.includes(c.name)&&Number.isInteger(c.slot)&&c.slot>=0&&c.slot<COLORS.length);
   for(const name of selected)if(!colorSlots.some(c=>c.name===name)){
     const slot=COLORS.findIndex((_,i)=>!colorSlots.some(c=>c.slot===i));colorSlots.push({name,slot});
   }
-  return {...meta,selected,showTitles,maskTitles,colorSlots,revision:meta.revision+1,entries:meta.entries.filter(e=>selected.includes(e.name)).map(e=>({...e,named:showTitles?e.named:undefined})),titlesReceivedAt:showTitles&&!changed?meta.titlesReceivedAt:undefined,lastCapture:undefined,lastSignature:undefined};
+  return {...meta,selected,showTitles,maskTitles,horizonDays,colorSlots,revision:meta.revision+1,entries:meta.entries.filter(e=>selected.includes(e.name)).map(e=>({...e,named:showTitles?e.named:undefined})),titlesReceivedAt:showTitles&&!changed?meta.titlesReceivedAt:undefined,lastCapture:undefined,lastSignature:undefined};
 }
 export function receiveMulti(meta:MultiMeta,body:unknown,now=Date.now()){
-  const x=obj(body,['revision','capturedAt','from','to','complete','count','intervals','format']);
+  const x=obj(body,['revision','capturedAt','from','to','complete','count','intervals','format','horizonDays']);
   if(x.format!==undefined&&x.format!=='titles-v1')throw new BridgeError('Format de rendez-vous inconnu.');
   const namedFormat=x.format==='titles-v1';
   if(!(typeof x.revision==='number'||typeof x.revision==='string'&&/^\d+$/.test(x.revision))||Number(x.revision)!==meta.revision)throw new BridgeError('La sélection a changé. Relance le raccourci.',409);
   if(!meta.selected.length)throw new BridgeError('Choisis tes calendriers dans H+ avant de synchroniser.',409);
-  if(typeof x.intervals!=='string'||x.intervals.length>300000)throw new BridgeError('Créneaux invalides.');
-  const count=typeof x.count==='string'&&/^\d{1,4}$/.test(x.count)?Number(x.count):x.count;
+  const dynamic=x.horizonDays!==undefined;
+  const days=dynamic?horizon(typeof x.horizonDays==='string'&&/^\d+$/.test(x.horizonDays)?Number(x.horizonDays):x.horizonDays):30;
+  if(dynamic&&days!==configuredDays(meta))throw new BridgeError('La durée de synchronisation a changé. Relance le raccourci.',409);
+  if(!dynamic&&meta.dynamicHorizon&&configuredDays(meta)!==30)throw new BridgeError('Utilise le raccourci H+ Multi-agendas mis à jour.',409);
+  const maxEvents=dynamic?MAX_MULTI_EVENTS:2000;
+  if(typeof x.intervals!=='string'||Buffer.byteLength(x.intervals,'utf8')>(dynamic?MAX_MULTI_BODY:300000))throw new BridgeError('Import trop volumineux. Réduis la durée ou les agendas sélectionnés.',413);
+  const count=typeof x.count==='string'&&/^\d{1,5}$/.test(x.count)?Number(x.count):x.count;
   const rows=x.intervals.trim()?x.intervals.split(/\r?\n/).filter(l=>l!==''):[];
-  if(typeof count!=='number'||!Number.isInteger(count)||count<0||count>2000||count!==rows.length)throw new BridgeError('Nombre de créneaux incorrect.');
+  if(typeof count!=='number'||!Number.isInteger(count)||count<0||count>maxEvents||count!==rows.length)throw new BridgeError('Nombre de créneaux incorrect.');
   const grouped=new Map(meta.selected.map(n=>[n,[] as {start:string;end:string;title:string}[]]));
   for(const row of rows){
     const fields=row.split('|');
@@ -74,7 +89,7 @@ export function receiveMulti(meta:MultiMeta,body:unknown,now=Date.now()){
   }
   const parsed=meta.selected.map(name=>{
     const lines=grouped.get(name)!;
-    const snapshot=parseSnapshot({capturedAt:x.capturedAt,from:x.from,to:x.to,complete:x.complete,count:lines.length,intervals:lines.map(v=>v.start+'|'+v.end).join('\n')},now);
+    const snapshot=parseSnapshot({capturedAt:x.capturedAt,from:x.from,to:x.to,complete:x.complete,count:lines.length,intervals:lines.map(v=>v.start+'|'+v.end).join('\n')},now,{days,maxEvents,maxAgeMinutes:dynamic?30:10,maxWindowDriftHours:dynamic?2:24});
     const named=meta.showTitles&&namedFormat?[...new Map(lines.map(v=>{
       // All input dates were validated by parseSnapshot above. Clip to the same verified window.
       const start=new Date(Math.max(Date.parse(v.start),Date.parse(snapshot.from))).toISOString();
@@ -95,7 +110,7 @@ export function receiveMulti(meta:MultiMeta,body:unknown,now=Date.now()){
     const decision=decideSnapshot({adapter:MULTI_ADAPTER,snapshot:old?.snapshot,review:old?.review},snapshot);
     return {name,snapshot:decision.meta.snapshot,review:decision.meta.review,named:meta.showTitles?(decision.accepted?named:old?.named):undefined};
   });
-  return {meta:{...meta,entries,lastCapture:capturedAt,lastSignature:signature,titlesReceivedAt:meta.showTitles&&namedFormat&&entries.every(e=>!e.review)?capturedAt:undefined},accepted:entries.every(e=>!e.review),changed:true};
+  return {meta:{...meta,entries,dynamicHorizon:meta.dynamicHorizon===true||dynamic,lastCapture:capturedAt,lastSignature:signature,titlesReceivedAt:meta.showTitles&&namedFormat&&entries.every(e=>!e.review)?capturedAt:undefined},accepted:entries.every(e=>!e.review),changed:true};
 }
 export function multiCalendar(s:CalendarSource,name:string):CalendarChoice{
   const meta=readMulti(s),hash=hashSecret(name),index=meta.colorSlots?.find(c=>c.name===name)?.slot??Math.max(0,meta.selected.indexOf(name))%COLORS.length;
@@ -118,7 +133,9 @@ export function multiView(s:CalendarSource,range?:{start:string;end:string},now=
 }
 export function publicMulti(s:CalendarSource|null){
   const m=s?readMulti(s):initialMulti();
-  return {connected:!!(s?.is_enabled&&s.access_token),pairPending:!!(s?.refresh_token&&s.token_expires_at&&Date.parse(s.token_expires_at)>Date.now()),catalog:m.catalog,selected:m.selected,revision:m.revision,showTitles:m.showTitles===true,maskTitles:m.maskTitles===true,titlesReceivedAt:m.showTitles===true?m.titlesReceivedAt||null:null,catalogAt:m.catalogAt||null,lastSync:s?.last_sync_at||null,calendars:m.selected.map(name=>{const e=m.entries.find(x=>x.name===name);return {name,color:s?multiCalendar(s,name).color:undefined,count:e?.snapshot?.count??null,lastCapture:e?.snapshot?.capturedAt||null,review:!!e?.review,stale:s?.last_sync_status==='waiting'||!e?.snapshot||Date.now()-Date.parse(e.snapshot.capturedAt)>STALE_MS};})};
+  const snapshots=m.selected.map(name=>m.entries.find(e=>e.name===name)?.snapshot);
+  const coveredDays=snapshots.length&&snapshots.every(Boolean)?Math.min(...snapshots.map(snap=>Math.round((Date.parse(snap!.to)-Date.parse(snap!.from))/86400000))):null;
+  return {horizonDays:configuredDays(m),coveredDays,dynamicHorizon:m.dynamicHorizon===true,connected:!!(s?.is_enabled&&s.access_token),pairPending:!!(s?.refresh_token&&s.token_expires_at&&Date.parse(s.token_expires_at)>Date.now()),catalog:m.catalog,selected:m.selected,revision:m.revision,showTitles:m.showTitles===true,maskTitles:m.maskTitles===true,titlesReceivedAt:m.showTitles===true?m.titlesReceivedAt||null:null,catalogAt:m.catalogAt||null,lastSync:s?.last_sync_at||null,calendars:m.selected.map(name=>{const e=m.entries.find(x=>x.name===name);return {name,color:s?multiCalendar(s,name).color:undefined,count:e?.snapshot?.count??null,lastCapture:e?.snapshot?.capturedAt||null,review:!!e?.review,stale:s?.last_sync_status==='waiting'||!e?.snapshot||Date.now()-Date.parse(e.snapshot.capturedAt)>STALE_MS};})};
 }
 
 /** Keep compatibility for accounts still relying on a legacy bridge. Once the new

@@ -22,3 +22,5 @@
 .multiName strong{font-size:14px;font-weight:600;overflow-wrap:anywhere}
 .multiName small{color:#a6bbc0;font-size:12px;line-height:1.4}
 .multiItem input{appearance:auto;width:22px;height:22px;flex:none;accent-color:#a8d9d0}
+
+.horizonSelect{flex:none;max-width:45%;min-height:44px;background:#0e1b21;border:1px solid #a8d9d050;border-radius:10px;padding:8px;color:#eefafa;font-size:16px}.horizonSelect:focus-visible{outline:2px solid #a8d9d0}.horizonSelect:disabled{opacity:.55}
