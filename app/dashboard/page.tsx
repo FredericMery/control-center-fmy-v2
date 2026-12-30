@@ -1661,6 +1661,10 @@ export default function DashboardPage() {
               </span>
             )}
           </button>
+          <Link href="/dashboard/budget" className={`${styles.dockAction} ${styles.budgetDockAction}`}>
+            <HomeIcon name="budget" />
+            <span>Budget</span>
+          </Link>
         </section>
 
         {isNewcomer && setupOpen && (
@@ -2408,6 +2412,7 @@ function HomeIcon({ name }: { name: string }) {
     vocal: "M12 15a3 3 0 0 0 3-3V7a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3z M6 12a6 6 0 0 0 12 0 M12 18v3",
     guide: "M5 4h14v16H5z M9 8l6 4-6 4z",
     propositions: "M12 3l1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5z M19 16v5 M16.5 18.5h5",
+    budget: "M4 20h16 M4 17V5 M8 16v-4 M12 16V9 M16 16V5 M20 16v-7",
     notifications: "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9 M10 21h4",
     settings: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M12 3v2 M12 19v2 M3 12h2 M19 12h2 M5.6 5.6L7 7 M17 17l1.4 1.4 M18.4 5.6L17 7 M7 17l-1.4 1.4",
   };

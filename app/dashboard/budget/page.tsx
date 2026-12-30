@@ -30,7 +30,7 @@ export default function BudgetPage(){
   const max=Math.max(0.000001,...(data?.days.map(x=>Math.abs(x.total.total))||[]));
   function change(n:number){setRange(n);setData(null);setError('');}
   return <main className={css.page}>
-    <header className={css.header}><button onClick={()=>router.push('/dashboard/settings')}>‹ Paramètres</button><button onClick={()=>{setData(null);setError('');setRefresh(n=>n+1)}}>Actualiser</button></header>
+    <header className={css.header}><button onClick={()=>router.push('/dashboard')}>‹ Accueil</button><button onClick={()=>{setData(null);setError('');setRefresh(n=>n+1)}}>Actualiser</button></header>
     <h1>Budget IA</h1><p className={css.muted}>Dépenses enregistrées · tous les modules</p>
     <div className={css.filters}>{[7,30,90].map(n=><button key={n} aria-pressed={range===n} onClick={()=>change(n)}>{n} jours</button>)}</div>
     {error?<p role="alert" className={css.notice}>{error}</p>:!data?<p role="status">Chargement du budget…</p>:<>

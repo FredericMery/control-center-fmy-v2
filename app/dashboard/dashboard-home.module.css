@@ -297,7 +297,7 @@
 
 .dock {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 2px;
   margin-top: auto;
   padding: 5px;
@@ -323,6 +323,17 @@
   font-size: 10px;
   font-weight: 600;
   line-height: 1.1;
+}
+
+.budgetDockAction svg { color: #86d6bc; }
+.dockAction > span:not([class]) { max-width: 100%; text-align: center; }
+.dockAction:focus-visible { outline: 2px solid #88c0d0; outline-offset: -2px; }
+@media (max-width: 390px) {
+  .dock { gap: 1px; padding-inline: 3px; }
+  .dockAction { font-size: 9px; }
+}
+@media (max-width: 339px) {
+  .dockAction { font-size: 8px; }
 }
 
 @media (max-width: 339px) and (min-height: 601px) {
