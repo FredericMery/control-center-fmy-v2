@@ -1,6 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useAuthStore } from '@/store/authStore';
+import { isBudgetOwner } from '@/lib/budget/access';
+import type { OfficialCosts } from '@/lib/budget/openaiCosts';
 import { getAuthHeaders } from '@/lib/auth/clientSession';
 import type { Amount, DailyReport } from '@/lib/budget/daily';
 import css from './budget.module.css';
@@ -15,7 +18,14 @@ function Breakdown({amount:a}:{amount:Amount}){
   return <div className={css.breakdown}><div><span>Mesuré sur usage</span><b>{dollars(a.measured)}</b></div><div><span>Estimations détaillées</span><b>{dollars(a.estimated)}</b></div><div className={css.warning}><span>Historique non vérifié</span><b>{dollars(a.historical)}</b></div><div className={css.warning}><span>Provisions / régularisations</span><b>{dollars(a.provisional)}</b></div><div><span>Total brut enregistré</span><b>{dollars(a.raw)}</b></div></div>;
 }
 export default function BudgetPage(){
+  const router=useRouter(),user=useAuthStore(s=>s.user),loading=useAuthStore(s=>s.loading);
+  useEffect(()=>{if(!loading&&!isBudgetOwner(user?.id))router.replace('/dashboard');},[loading,user?.id,router]);
+  if(loading||!isBudgetOwner(user?.id))return null;
+  return <PrivateBudgetPage key={user!.id}/>;
+}
+function PrivateBudgetPage(){
   const router=useRouter();
+  const [official,setOfficial]=useState<OfficialCosts|{status:'loading'|'not_configured'|'unavailable'}>({status:'loading'});
   const [range,setRange]=useState(30),[data,setData]=useState<Report|null>(null),[error,setError]=useState(''),[selected,setSelected]=useState('');
   const [refresh,setRefresh]=useState(0),modal=useRef<HTMLDialogElement>(null);
   useEffect(()=>{
@@ -29,6 +39,16 @@ export default function BudgetPage(){
       }catch(e){if(!abort.signal.aborted)setError(e instanceof Error?e.message:'Chargement impossible.');}
     }void run();return()=>abort.abort();
   },[range,refresh]);
+  useEffect(()=>{
+    const abort=new AbortController();
+    async function run(){
+      try {
+        const res=await fetch('/api/budget/openai?days='+range,{headers:await getAuthHeaders(false),cache:'no-store',signal:abort.signal});
+        const json=await res.json();
+        if(!abort.signal.aborted)setOfficial(res.ok&&(json.status==='connected'||json.status==='not_configured')?json:{status:'unavailable'});
+      }catch{if(!abort.signal.aborted)setOfficial({status:'unavailable'});}
+    }void run();return()=>abort.abort();
+  },[range,refresh]);
   const active=data?.days.find(d=>d.date===selected);
   useEffect(()=>{
     const dialog=modal.current;
@@ -39,15 +59,19 @@ export default function BudgetPage(){
   },[active]);
   const modules=Object.entries(data?.modules||{}).sort((a,b)=>Math.abs(b[1].raw)-Math.abs(a[1].raw));
   const max=Math.max(0.000001,...(data?.days.map(x=>Math.abs(x.total.raw))||[]));
-  function change(n:number){setRange(n);setSelected('');setData(null);setError('');}
+  function change(n:number){setRange(n);setOfficial({status:'loading'});setSelected('');setData(null);setError('');}
   const close=()=>{modal.current?.close();setSelected('');};
   function renderModules(values:Record<string,Amount>){
     return Object.entries(values).sort((a,b)=>Math.abs(b[1].raw)-Math.abs(a[1].raw)).map(([id,m])=><div key={id} className={css.module}><span className={css.dot} style={{background:palette[id]||palette.other}}/><div><b>{data?.labels[id]||id}</b><small>{m.calls} écritures{m.historical!==0?' · historique '+dollars(m.historical):''}{m.provisional!==0?' · provision '+dollars(m.provisional):''}</small></div><strong>{dollars(calculated(m))}</strong></div>);
   }
   return <main className={css.page}>
-    <header className={css.header}><button onClick={()=>router.push('/dashboard')}>‹ Accueil</button><button onClick={()=>{setSelected('');setData(null);setError('');setRefresh(n=>n+1)}}>Actualiser</button></header>
+    <header className={css.header}><button onClick={()=>router.push('/dashboard')}>‹ Accueil</button><button onClick={()=>{setSelected('');setData(null);setError('');setOfficial({status:'loading'});setRefresh(n=>n+1)}}>Actualiser</button></header>
     <h1>Budget IA</h1><p className={css.muted}>Suivi des coûts enregistrés · USD ($)</p>
     <div className={css.filters}>{[7,30,90].map(n=><button key={n} aria-pressed={range===n} onClick={()=>change(n)}>{n} jours</button>)}</div>
+    <section className={css.panel}><h2>Coûts officiels OpenAI</h2>
+      {official.status==='connected'?<><div className={css.modalTotal}><span>Projet H+ · {range} jours</span><strong>{dollars(official.total)}</strong></div><p className={css.muted}>Données de facturation OpenAI · jours UTC · tous les utilisateurs du projet. À ne pas additionner au journal H+ ci-dessous.</p>
+      {[...official.days].reverse().map(day=><details key={day.date} className={css.operation}><summary>{short(day.date)} · {dollars(day.total)}</summary>{day.items.length?day.items.map(item=><div key={item.label} className={css.module}><span>{item.label}</span><b>{dollars(item.amount)}</b></div>):<p className={css.muted}>Aucun coût reporté.</p>}</details>)}</>:<p className={css.muted}>{official.status==='loading'?'Chargement des coûts OpenAI…':official.status==='not_configured'?'Connexion officielle à configurer sur le serveur.':'Coûts officiels momentanément indisponibles.'}</p>}
+    </section>
     {error?<p role="alert" className={css.notice}>{error}</p>:!data?<p role="status">Chargement du budget…</p>:<>
       <section className={css.hero}><span>Coûts calculés · {range} jours</span><strong>{dollars(calculated(data.total))}</strong><small>{short(data.from)} – {short(data.to)} · heure de Paris</small>
         <div className={css.kpis}><div>Aujourd’hui <b>{dollars(data.days.length?calculated(data.days[data.days.length-1].total):0)}</b></div><div>Hier <b>{dollars(data.days.length>1?calculated(data.days[data.days.length-2].total):0)}</b></div></div>

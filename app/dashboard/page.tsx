@@ -6,6 +6,7 @@ import styles from "./dashboard-home.module.css";
 import { useTaskStore } from "@/store/taskStore";
 import { useNotificationStore } from "@/store/notificationStore";
 import { MODULE_LABELS } from "@/lib/notifications/presentation";
+import { isBudgetOwner } from "@/lib/budget/access";
 import { useAuthStore } from "@/store/authStore";
 import { getMonthNameFr } from "@/lib/monthHelper";
 import { supabase } from "@/lib/supabase/client";
@@ -1623,7 +1624,7 @@ export default function DashboardPage() {
           </Link>
         </section>
 
-        <section aria-label="Actions rapides" className={styles.dock}>
+        <section aria-label="Actions rapides" className={`${styles.dock} ${isBudgetOwner(user?.id) ? styles.dockWithBudget : ""}`}>
           <button
             type="button"
             onClick={openAssistantModal}
@@ -1661,10 +1662,10 @@ export default function DashboardPage() {
               </span>
             )}
           </button>
-          <Link href="/dashboard/budget" className={`${styles.dockAction} ${styles.budgetDockAction}`}>
+          {isBudgetOwner(user?.id) && <Link href="/dashboard/budget" className={`${styles.dockAction} ${styles.budgetDockAction}`}>
             <HomeIcon name="budget" />
             <span>Budget</span>
-          </Link>
+          </Link>}
         </section>
 
         {isNewcomer && setupOpen && (

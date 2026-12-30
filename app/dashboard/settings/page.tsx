@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { getAuthHeaders } from "@/lib/auth/clientSession";
+import { isBudgetOwner } from "@/lib/budget/access";
 import { useAuthStore } from "@/store/authStore";
 import { useRouter } from "next/navigation";
 import EmailSettingsForm from "@/components/settings/EmailSettingsForm";
@@ -164,23 +165,23 @@ export default function SettingsPage() {
           fetch("/api/settings/subscription", {
             headers: await getAuthHeaders(false),
           }),
-          fetch("/api/settings/ai-usage", {
+          isBudgetOwner(user.id) ? fetch("/api/settings/ai-usage", {
             headers: await getAuthHeaders(false),
-          }),
+          }) : Promise.resolve(null),
         ]);
 
         const subscriptionJson = await subscriptionRes.json();
-        const usageJson = await usageRes.json();
+        const usageJson = await usageRes?.json();
 
         if (subscriptionRes.ok) {
           setSubscription(subscriptionJson.subscription || null);
         }
 
-        if (usageRes.ok) {
+        if (usageRes?.ok) {
           setUsage(usageJson as AiUsageStats);
-        }
+        } else { setUsage(null); }
 
-        if (!subscriptionRes.ok || !usageRes.ok) {
+        if (!subscriptionRes.ok || (usageRes && !usageRes.ok)) {
           setBillingMessage(t("settings.loadError"));
         }
       } catch (error) {
@@ -1227,7 +1228,7 @@ export default function SettingsPage() {
               </div>
             ) : (
               <>
-                <div className="rounded-2xl border border-white/10 bg-slate-900/65 p-5 shadow-xl shadow-slate-950/40 backdrop-blur">
+                {isBudgetOwner(user?.id) && (<div className="rounded-2xl border border-white/10 bg-slate-900/65 p-5 shadow-xl shadow-slate-950/40 backdrop-blur">
                   <h2 className="mb-4 text-xs font-semibold uppercase tracking-wider text-slate-400">Consommation IA</h2>
               <button type="button" className="mb-4 w-full rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-4 py-3 text-left text-sm font-semibold text-cyan-200" onClick={() => router.push("/dashboard/budget")}>Budget IA · dépenses par jour et par module →</button>
                   <div className="grid grid-cols-2 gap-3">
@@ -1244,7 +1245,7 @@ export default function SettingsPage() {
                       <p className="mt-1.5 text-xs text-cyan-300">~ {Number(usage?.thisMonth.costEstimate || 0).toFixed(4)} USD estimés</p>
                     </div>
                   </div>
-                </div>
+                </div>)}
 
                 <div className="rounded-2xl border border-white/10 bg-slate-900/65 p-5 shadow-xl shadow-slate-950/40 backdrop-blur space-y-4">
                   <div>

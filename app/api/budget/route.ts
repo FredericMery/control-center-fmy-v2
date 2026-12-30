@@ -3,11 +3,14 @@ import { getUserIdFromRequest } from '@/lib/auth/serverAuth';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { addDays, parisDay, parisMidnight, dailyReport, type UsageRow } from '@/lib/budget/daily';
 
+import { isBudgetOwner } from '@/lib/budget/access';
+
 export const dynamic='force-dynamic';
 export async function GET(req:NextRequest){
   try{
     const uid=await getUserIdFromRequest(req);
     if(!uid)return NextResponse.json({error:'Connexion requise.'},{status:401});
+    if(!isBudgetOwner(uid))return NextResponse.json({error:'Accès réservé.'},{status:403,headers:{'Cache-Control':'private, no-store'}});
     const range=Number(req.nextUrl.searchParams.get('days')||30);
     if(![7,30,90].includes(range))return NextResponse.json({error:'Période invalide.'},{status:400});
     const to=parisDay(new Date()),from=addDays(to,1-range),db=getSupabaseAdminClient();

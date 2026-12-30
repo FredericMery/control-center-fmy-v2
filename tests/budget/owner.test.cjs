@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict'),test=require('node:test'),fs=require('node:fs'),path=require('node:path'),ts=require('typescript');
+function load(p){const src=fs.readFileSync(path.join(__dirname,'../../',p),'utf8'),mod={exports:{}};new Function('module','exports',ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(mod,mod.exports);return mod.exports;}
+const {isBudgetOwner}=load('lib/budget/access.ts');
+const {fetchProjectCosts,costWindow}=load('lib/budget/openaiCosts.ts');
+const source=fs.readFileSync(path.join(__dirname,'../../lib/budget/access.ts'),'utf8');
+test('only explicit owner, never unauthenticated or another user',()=>{const owner=source.match(/BUDGET_OWNER_ID = '([^']+)'/)[1];assert.equal(isBudgetOwner(owner),true);for(const uid of [null,undefined,'','other-user','00000000-0000-0000-0000-000000000000'])assert.equal(isBudgetOwner(uid),false);});
+const now=new Date('2026-12-30T12:00:00Z'),start=costWindow(7,now).start;
+const fixture={projectId:'proj_test',key:'test-only',days:7,now};
+const row=(value,project_id='proj_test')=>({amount:{value,currency:'usd'},project_id,line_item:'model usage'});
+const bucket=(start_time,results)=>({start_time,end_time:start_time+86400,results});
+const response=(data,has_more=false,next_page=null)=>new Response(JSON.stringify({data,has_more,next_page}));
+test('UTC period, scoped requests, pagination and totals',async()=>{let calls=0;const r=await fetchProjectCosts({...fixture,fetcher:async(url,opt)=>{calls++;assert.deepEqual(url.searchParams.getAll('project_ids[]'),['proj_test']);assert.deepEqual(url.searchParams.getAll('group_by[]'),['project_id','line_item']);assert.equal(opt.cache,'no-store');assert.equal(opt.redirect,'error');assert.equal(opt.headers.Authorization,'Bearer test-only');return calls===1?response([bucket(start,[row(1),row(.5)])],true,'next'):response([bucket(start+86400,[row(2)])]);}});assert.equal(calls,2);assert.equal(r.total,3.5);assert.equal(r.days.length,7);assert.equal(r.from,'2026-12-24');assert.equal(r.days[0].items[0].amount,1.5);});
+test('foreign or unassigned project rejected rather than leaking costs',async()=>{for(const id of ['proj_other',null])await assert.rejects(fetchProjectCosts({...fixture,fetcher:async()=>response([bucket(start,[row(5,id)])])}));});
+test('provider failures and invalid configuration fail closed',async()=>{await assert.rejects(fetchProjectCosts({...fixture,projectId:'',fetcher:async()=>{throw Error('must not fetch')}}));await assert.rejects(fetchProjectCosts({...fixture,fetcher:async()=>new Response('error',{status:401})}));});
+test('duplicate daily bucket rejected',async()=>{await assert.rejects(fetchProjectCosts({...fixture,fetcher:async()=>response([bucket(start,[row(1)]),bucket(start,[row(2)])])}));});
+test('every budget endpoint checks authenticated owner before accessing data',()=>{for(const [p,needle] of [['app/api/budget/route.ts','getSupabaseAdminClient()'],['app/api/settings/ai-usage/route.ts','getSupabaseAdminClient()'],['app/api/budget/openai/route.ts','process.env.OPENAI_BUDGET_ADMIN_KEY']]){const s=fs.readFileSync(path.join(__dirname,'../../',p),'utf8');assert.ok(s.indexOf('if(!isBudgetOwner(')>=0||s.indexOf('if (!isBudgetOwner(')>=0);assert.ok(s.indexOf('403')<s.indexOf(needle));}});
