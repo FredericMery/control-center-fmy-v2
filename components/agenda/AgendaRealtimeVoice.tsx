@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {getAuthHeaders} from '@/lib/auth/clientSession';
 import {clock,dateLabel} from '@/lib/calendar/workspace/model';
-import {lookupCalls,voiceResult,VOICE_SECONDS,VOICE_MAX_LOOKUPS,type VoiceAnswer} from '@/lib/calendar/workspace/voice';
+import {lookupCalls,voiceResult,AGENDA_GREETING,VOICE_SECONDS,VOICE_MAX_LOOKUPS,type VoiceAnswer} from '@/lib/calendar/workspace/voice';
 import styles from './AgendaExperience.module.css';
 type Phase='ready'|'connecting'|'listening'|'thinking'|'speaking'|'ended';
 type Props={ask:(prompt:string)=>Promise<VoiceAnswer>;onClose:()=>void;onFallback:()=>void;onPlan:(s:{start:string;end:string;title:string})=>void;zone:string;canPlan:boolean};
@@ -80,7 +80,7 @@ export default function AgendaRealtimeVoice({ask,onClose,onFallback,onPlan,zone,
       dc.onmessage=event=>{void handle(current,event.data).catch(()=>{if(active(current))stop('Conversation interrompue.');});};
       dc.onerror=()=>{if(active(current))stop('Connexion audio interrompue.');};
       dc.onclose=()=>{if(active(current))stop();};
-      dc.onopen=()=>{if(active(current)){setPhase('thinking');current.stream?.getAudioTracks().forEach(t=>t.enabled=false);send(current,{type:'response.create',response:{instructions:'Salue brièvement et demande ce que tu peux vérifier dans son agenda. Ne fais pas de recherche avant sa question.'}});}};
+      dc.onopen=()=>{if(active(current)){setPhase('thinking');current.stream?.getAudioTracks().forEach(t=>t.enabled=false);send(current,{type:'response.create',response:{instructions:AGENDA_GREETING}});}};
       const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
       if(!active(current)){stream.getTracks().forEach(t=>t.stop());return;}
       current.stream=stream;stream.getTracks().forEach(t=>pc.addTrack(t,stream));

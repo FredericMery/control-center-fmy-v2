@@ -1,6 +1,6 @@
 import { after,NextRequest } from 'next/server';
 import { db,json,userFor } from '@/lib/calendar/workspace/serverAuth';
-import { realtimeCallId,voiceSession,VOICE_DAILY_SESSIONS,VOICE_SECONDS } from '@/lib/calendar/workspace/voice';
+import { realtimeCallId,voiceSession,AGENDA_VOICE,VOICE_DAILY_SESSIONS,VOICE_SECONDS } from '@/lib/calendar/workspace/voice';
 export const runtime='nodejs';
 export const maxDuration=240;
 const marker='agenda:voice-session';
@@ -34,7 +34,7 @@ export async function POST(req:NextRequest){
     if(insertError)return json({error:'Impossible de vérifier le quota vocal.'},503);
     const form=new FormData();
     form.set('sdp',body.sdp);
-    form.set('session',JSON.stringify(voiceSession(process.env.ENGLISH_MODEL_REALTIME_LIGHT||'gpt-realtime-2.1-mini','coral')));
+    form.set('session',JSON.stringify(voiceSession(process.env.ENGLISH_MODEL_REALTIME_LIGHT||'gpt-realtime-2.1-mini',AGENDA_VOICE)));
     const r=await fetch('https://api.openai.com/v1/realtime/calls',{method:'POST',headers:{Authorization:'Bearer '+key},body:form,signal:AbortSignal.timeout(20000),cache:'no-store'});
     if(!r.ok)return json({error:'Connexion vocale indisponible. Réessaie ou utilise le mode de secours.'},502);
     const callId=realtimeCallId(r.headers.get('location'));

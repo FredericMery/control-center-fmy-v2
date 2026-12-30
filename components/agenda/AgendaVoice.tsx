@@ -33,7 +33,7 @@ export default function AgendaVoice({ask,onClose,onPlan,zone,canPlan}:{ask:(prom
       if(speak&&'speechSynthesis' in window){
         const suggestions=a.slots.slice(0,3).map(s=>dateLabel(s.start,zone)+' de '+clock(s.start,zone)+' à '+clock(s.end,zone)).join(', ');
         const u=new SpeechSynthesisUtterance(a.answer+(suggestions?' Par exemple : '+suggestions+'.':''));
-        u.lang='fr-FR';u.rate=1;u.onend=u.onerror=()=>{if(live.current&&ticket===id.current&&speechRef.current===u){speechRef.current=null;stage('ready');}};
+        u.lang='fr-FR';const frenchVoice=window.speechSynthesis.getVoices().find(v=>v.lang.toLowerCase().replace('_','-')==='fr-fr');if(frenchVoice)u.voice=frenchVoice;u.rate=1;u.onend=u.onerror=()=>{if(live.current&&ticket===id.current&&speechRef.current===u){speechRef.current=null;stage('ready');}};
         speechRef.current=u;stage('speaking');window.speechSynthesis.speak(u);
       }else stage('ready');
     }catch(e){if(live.current&&ticket===id.current){setError(e instanceof Error?e.message:'Assistant indisponible.');stage('ready');}}
