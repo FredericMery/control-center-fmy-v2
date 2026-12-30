@@ -21,7 +21,7 @@ test('only completed agenda lookups are accepted, not writes or cancelled respon
 test('session has exactly one read/propose tool and bounded output',()=>{
   const session=v.voiceSession('mini',v.AGENDA_VOICE);
   assert.deepEqual(session.tools.map(t=>t.name),['agenda_lookup']);assert.equal(session.type,'realtime');assert.equal(session.audio.input.turn_detection.create_response,true);assert.equal(session.max_output_tokens,600);
-  assert.equal(session.audio.output.voice,'marin');assert.match(session.instructions,/fr-FR/);assert.match(session.instructions,/accent métropolitain neutre/);assert.match(v.AGENDA_GREETING,/fr-FR/);assert.equal(v.VOICE_SECONDS,180);assert.equal(v.VOICE_DAILY_SESSIONS,5);
+  assert.equal(session.audio.output.voice,'marin');assert.match(session.instructions,/fr-FR/);assert.match(session.instructions,/accent métropolitain neutre/);assert.match(v.AGENDA_GREETING,/fr-FR/);assert.equal(v.VOICE_SECONDS,240);assert.equal(v.VOICE_DAILY_SESSIONS,5);
 });
 test('agenda voice defaults to concise natural replies without hiding uncertainty or confirmation',()=>{
   const session=v.voiceSession('mini',v.AGENDA_VOICE);
@@ -54,5 +54,13 @@ test('quota is checked before paying; unauthorized hangup is denied',async()=>{
 test('server starts scoped call, stores its owner and schedules expiry without disclosing API key',async()=>{
   const previous=process.env.OPENAI_API_KEY,original=global.fetch;process.env.OPENAI_API_KEY='test-only';
   try{global.fetch=async(url,options)=>{assert.equal(url,'https://api.openai.com/v1/realtime/calls');assert.equal(options.body.get('sdp'),'v=0');assert.equal(JSON.parse(options.body.get('session')).type,'realtime');assert.equal(JSON.parse(options.body.get('session')).audio.output.voice,'marin');return new Response('answer-sdp',{headers:{location:'/v1/realtime/calls/rtc_test'}});};
-    const a=mockRoute();const result=await a.route.POST(req({action:'start',sdp:'v=0'}));assert.equal(result.status,200);assert.deepEqual(result.body,{sdp:'answer-sdp',callId:'rtc_test',seconds:180});assert.equal(a.scheduled.length,1);assert.deepEqual(a.writes.map(row=>[row.user_id,row.service]),[['user','agenda:voice-session'],['user','agenda:voice-call:rtc_test']]);}finally{global.fetch=original;if(previous===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=previous;}
+    const a=mockRoute();const result=await a.route.POST(req({action:'start',sdp:'v=0'}));assert.equal(result.status,200);assert.deepEqual(result.body,{sdp:'answer-sdp',callId:'rtc_test',seconds:240});assert.equal(a.scheduled.length,1);assert.ok(a.route.maxDuration>v.VOICE_SECONDS+30);assert.deepEqual(a.writes.map(row=>[row.user_id,row.service]),[['user','agenda:voice-session'],['user','agenda:voice-call:rtc_test']]);}finally{global.fetch=original;if(previous===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=previous;}
+});
+
+
+test('voice returns nonblocking context separately and demands silent tool use',()=>{
+ const result=v.voiceResult({answer:'Libre',mode:'ia',warnings:[],slots:[],events:[],informationalEvents:[{title:'Vacances',start:'a',end:'b',allDay:true,description:'secret'}]},'Europe/Paris');
+ assert.deepEqual(result.informationalEvents,[{title:'Vacances',start:'a',end:'b',allDay:true,nonBlocking:true}]);
+ assert.match(v.voiceSession('mini',v.AGENDA_VOICE).instructions,/appelle-le en silence/);
+ assert.match(v.AGENDA_SPEECH_STYLE,/ne bloque jamais un créneau/);
 });

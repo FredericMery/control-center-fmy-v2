@@ -2,7 +2,7 @@ import { db, CalendarError } from './serverAuth';
 import { getSchedulingPreferences } from '@/lib/calendar/availability';
 import { createInternalEvent,updateInternalEvent,deleteInternalEvent } from '@/lib/calendar/eventService';
 import type { CalendarSource, CalendarEvent } from '@/lib/calendar/types';
-import { INTERNAL, normalizePrefs, overlaps, informationalCalendar, type WorkspaceEvent, type CalendarChoice, type WorkspaceData, type EventDraft, type IphoneCoverage } from './model';
+import { INTERNAL, normalizePrefs, overlaps, blocksAvailability, informationalCalendar, type WorkspaceEvent, type CalendarChoice, type WorkspaceData, type EventDraft, type IphoneCoverage } from './model';
 import { providerClient } from './provider';
 import { isLiveSource,isICloudSource } from './icloudCredentials';
 import { bridgeCalendar,bridgeView } from './iphoneSyncModel';
@@ -100,7 +100,7 @@ export async function mutateWorkspace(userId:string,action:'create'|'update'|'de
   const cal=view.calendars.find(c=>c.key===key);
   if(!cal?.writable)throw new CalendarError('Ce calendrier est absent ou en lecture seule.',403);
   if(action!=='create'&&identity.calendarKey!==key)throw new CalendarError('Le déplacement entre calendriers n’est pas encore pris en charge.');
-  const conflicts=draft?view.events.filter(e=>e.blocking&&!view.preferences.ignoredForAvailability.includes(e.calendarKey)&&(action==='create'||e.id!==identity.id)&&overlaps(e.start,e.end,draft.start,draft.end)):[];
+  const conflicts=draft?view.events.filter(e=>blocksAvailability(e,view.timezone,view.preferences.ignoredForAvailability)&&(action==='create'||e.id!==identity.id)&&overlaps(e.start,e.end,draft.start,draft.end)):[];
   if(draft&&!allowConflict&&(conflicts.length||view.warnings.length))return {requiresConfirmation:true,conflicts:conflicts.slice(0,8).map(e=>({title:e.title,start:e.start,end:e.end})),warnings:view.warnings};
   if(key===INTERNAL){
     if(action==='create'){
@@ -123,3 +123,4 @@ export async function mutateWorkspace(userId:string,action:'create'|'update'|'de
   const client=await providerClient(source);
   return {event:await client.mutate(action,cal,draft,identity.remoteId,identity.version,view.timezone)};
 }
+

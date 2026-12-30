@@ -104,6 +104,7 @@ export default function AgendaRealtimeVoice({ask,onClose,onFallback,onPlan,zone,
     {error&&<p className={styles.voiceError} role="alert">{error}</p>}
     {running&&<div className={styles.voiceForm}><button type="button" onClick={()=>stop()}>Terminer la conversation</button></div>}
     {!running&&<button type="button" className={styles.voiceButton} onClick={()=>{stop();onFallback();}}>Mode de secours</button>}
-    <p className={styles.voicePrivacy}>La voix et les informations utiles de ton agenda sont traitées par OpenAI pendant la conversation. Aucun rendez-vous n’est modifié sans validation. 3 min maximum par conversation.</p>
+    <p className={styles.voicePrivacy}>La voix et les informations utiles de ton agenda sont traitées par OpenAI pendant la conversation. Aucun rendez-vous n’est modifié sans validation. {VOICE_SECONDS/60} min maximum par conversation.</p>
   </section></div>;
 }
+

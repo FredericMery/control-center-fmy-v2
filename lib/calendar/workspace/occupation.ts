@@ -1,4 +1,4 @@
-import { clock, localDay, wallTime, rangeForDay, type IphoneCoverage, type WorkingHours, type WorkspaceEvent } from './model';
+import { blocksAvailability, wallTime, rangeForDay, type IphoneCoverage, type WorkingHours, type WorkspaceEvent } from './model';
 
 type Span = [number, number];
 export type Occupation = { workingMinutes: number; bookedMinutes: number; unbookedMinutes: number };
@@ -24,17 +24,7 @@ function subtract(source: Span, blocks: Span[]): Span[] {
   if(cursor<source[1]) result.push([cursor,source[1]]);
   return result;
 }
-// Some iPhone snapshots encode all-day events as ordinary timed events.
-export function isExtendedEvent(event: Pick<WorkspaceEvent,'allDay'|'start'|'end'>,zone:string):boolean {
-  if(event.allDay)return true;
-  const start=Date.parse(event.start),end=Date.parse(event.end);
-  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)return false;
-  if(end-start>=86400000)return true;
-  // Also recognize civil days (including 23-hour DST days and 23:59 endings).
-  return clock(event.start,zone)==='00:00' &&
-    ((clock(event.end,zone)==='00:00'&&localDay(event.start,zone)!==localDay(event.end,zone))||
-      (clock(event.end,zone)==='23:59'&&localDay(event.start,zone)===localDay(event.end,zone)));
-}
+export { isExtendedEvent } from "./model";
 // Actual reserved time, not bookable time: no buffer is added. Invisible calendars
 // still count unless explicitly excluded from availability.
 export function occupationForDay(day:string, zone:string, prefs:WorkingHours, events:WorkspaceEvent[], ignored:string[]):Occupation|null {
@@ -50,7 +40,7 @@ export function occupationForDay(day:string, zone:string, prefs:WorkingHours, ev
     pause(prefs.lunch_start_time,prefs.lunch_end_time);
     for(const block of prefs.protected_time_blocks||[])pause(block.startTime,block.endTime);
     const windows=subtract(work,pauses);
-    const busy=events.filter(e=>e.blocking&&!ignored.includes(e.calendarKey)&&Date.parse(e.start)<work[1]&&Date.parse(e.end)>work[0]&&!isExtendedEvent(e,zone)).map(e=>[Date.parse(e.start),Date.parse(e.end)] as Span);
+    const busy=events.filter(e=>blocksAvailability(e,zone,ignored)&&Date.parse(e.start)<work[1]&&Date.parse(e.end)>work[0]).map(e=>[Date.parse(e.start),Date.parse(e.end)] as Span);
     const workingMinutes=milliseconds(windows)/60000;
     const bookedMinutes=milliseconds(windows.flatMap(w=>busy.map(b=>intersect(w,b))))/60000;
     return {workingMinutes,bookedMinutes,unbookedMinutes:Math.max(0,workingMinutes-bookedMinutes)};
@@ -94,3 +84,4 @@ export function iphoneDayCovered(day:string,zone:string,coverage:readonly Iphone
   const range=rangeForDay(day,zone);
   return (coverage||[]).filter(c=>selected===null||selected.includes(c.key)).every(c=>!!c.from&&!!c.to&&c.from<=range.start&&c.to>=range.end);
 }
+

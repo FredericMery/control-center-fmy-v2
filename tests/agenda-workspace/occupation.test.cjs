@@ -25,10 +25,12 @@ test('protected time excluded even if occupied; weekends zero',()=>{
   assert.deepEqual(occupationForDay(day,zone,p,[e('09:00','12:00')],[]),{workingMinutes:390,bookedMinutes:90,unbookedMinutes:300});
   assert.deepEqual(occupationForDay('2027-01-02',zone,p,[],[]),{workingMinutes:0,bookedMinutes:0,unbookedMinutes:0});
 });
-test('all-day, legacy full-day and multi-day events excluded from occupation only',()=>{
+test('all-day, legacy full-day and multi-day events excluded from occupation and slot proposals',()=>{
   const events=[e('00:00','23:59'),{...e('09:00','10:00'),allDay:true},{...e('10:00','11:00'),end:wallTime('2026-12-31','11:00',zone)},e('14:00','15:00')];
   assert.deepEqual(occupationForPeriod([day,'2026-12-30'],zone,prefs,events,[]),{workingMinutes:960,bookedMinutes:60,unbookedMinutes:900});
-  assert.deepEqual(freeSlots(events,wallTime(day,'09:00',zone),wallTime(day,'18:00',zone),zone,prefs,30),[]);
+  const slots=freeSlots(events,wallTime(day,'09:00',zone),wallTime(day,'18:00',zone),zone,prefs,30);
+  assert.equal(slots[0].start,wallTime(day,'09:00',zone));
+  assert.ok(slots.every(s=>s.end<=wallTime(day,'13:45',zone)||s.start>=wallTime(day,'15:15',zone)));
 });
 test('short overnight events still count during working hours',()=>{
   const overnight={...e('17:00','18:00'),end:wallTime('2026-12-30','10:00',zone)};
@@ -70,4 +72,15 @@ test('day rates are not reported as zero if a displayed iPhone calendar is outsi
   assert.equal(iphoneDayCovered('2027-01-30',zone,coverage,['a']),false);
   assert.equal(iphoneDayCovered('2026-12-30',zone,coverage,['a','b']),false);
   assert.equal(iphoneDayCovered('2026-12-29',zone,coverage,['hplus']),true);
+});
+
+
+test('same availability policy ignores full-day and long blocks but keeps hourly conflicts and buffers',()=>{
+ const {blocksAvailability}=load('lib/calendar/workspace/model.ts');
+ const long={...e('09:00','10:00'),end:wallTime('2027-01-03','10:00',zone)};
+ const full=e('00:00','23:59'),timed=e('10:00','11:00');
+ assert.equal(blocksAvailability(long,zone),false);assert.equal(blocksAvailability(full,zone),false);
+ assert.equal(blocksAvailability(timed,zone),true);assert.equal(blocksAvailability(timed,zone,['cal']),false);
+ const slots=freeSlots([long,full,timed],wallTime(day,'09:00',zone),wallTime(day,'12:00',zone),zone,prefs,30);
+ assert.deepEqual(slots.map(s=>s.start),[wallTime(day,'09:00',zone),wallTime(day,'11:15',zone)]);
 });

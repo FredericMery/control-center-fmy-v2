@@ -214,3 +214,26 @@
 .statusDot[data-state=error]{background:#f08d9b;box-shadow:0 0 9px #f08d9b55}
 .warning[data-severity=error]{background:#f08d9b0c;border-color:#f08d9b55;color:#f4b4be}
 .warning[data-severity=error] a{color:#f4b4be}
+
+
+/* H+ month overview: readable pastel appointment ribbons and continuous spans. */
+.monthWeeks{display:grid;gap:4px;min-width:0}
+.monthWeek{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:29px repeat(3,19px) 25px;column-gap:3px;row-gap:2px;isolation:isolate;position:relative;min-width:0}
+.monthDay{grid-row:1 / 6;display:flex;flex-direction:column;justify-content:space-between;align-items:center;min-width:0;padding:5px 1px 3px;border:1px solid #9bbbd522;background:#152733;border-radius:8px;color:#dce9ef;font-size:13px;font-variant-numeric:tabular-nums;cursor:pointer}
+.monthDay:focus-visible{outline:2px solid #b1f1e0;outline-offset:-2px}
+.monthDay[data-ghost=true]{background:#13202c;color:#8596a7}
+.monthDay[data-today=true]{border-color:#a9dfd4;background:#213e46}
+.monthNumber{font-size:14px;font-weight:650;line-height:20px}
+.monthDay[data-today=true] .monthNumber{border-radius:8px;background:#a9dfd4;color:#142e32;min-width:24px;padding:0 3px;text-align:center}
+.monthEvent{z-index:1;align-self:center;display:block;height:17px;line-height:17px;padding:0 3px;margin:0 1px;min-width:0;border-left:2px solid var(--event-accent);background:color-mix(in srgb,var(--event-accent) 76%,#20303b);color:#14222c;border-radius:4px;font-size:10px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.monthEvent[data-extended=true]{background:color-mix(in srgb,var(--event-accent) 88%,#14232e)}
+.monthEvent[data-before=true]{border-top-left-radius:0;border-bottom-left-radius:0;border-left-width:0}
+.monthEvent[data-after=true]{border-top-right-radius:0;border-bottom-right-radius:0}
+.monthDayBottom{display:flex;align-items:center;flex-direction:column;gap:2px;width:100%;min-height:17px;justify-content:flex-end}
+.monthMore{font-size:9px;color:#d4e5e9;font-weight:600;line-height:10px}
+.monthDayBottom .cellPercent{font-size:9px;color:var(--load-accent);line-height:10px}
+.monthLoad{height:2px;background:#ffffff1a;border-radius:4px;width:64%;overflow:hidden}
+.monthLoad i{display:block;height:100%;background:var(--load-accent);border-radius:4px}
+.monthWeek:has(.monthMore){grid-template-rows:29px repeat(3,19px) 31px}
+@media(min-width:700px){.monthWeek{grid-template-rows:34px repeat(3,24px) 28px}.monthWeek:has(.monthMore){grid-template-rows:34px repeat(3,24px) 35px}.monthEvent{height:21px;line-height:21px;font-size:12px;padding:0 5px}.monthNumber{font-size:16px}.monthDayBottom .cellPercent,.monthMore{font-size:11px}}
+@media(max-width:375px){.monthWeek{column-gap:2px}.monthEvent{font-size:9px;padding:0 2px}}

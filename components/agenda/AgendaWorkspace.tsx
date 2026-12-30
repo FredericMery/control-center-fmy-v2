@@ -4,6 +4,7 @@ import Link from 'next/link';
 import {useAuthStore} from '@/store/authStore';
 import {addDay,clock,dateLabel,localDay,overlaps,rangeForDay,wallTime,type WorkingHours,type WorkspaceEvent,type WorkspaceData} from '@/lib/calendar/workspace/model';
 import {agendaFilterKeys,displayedOccupation,eventsForSelection,iphoneDayCovered,isExtendedEvent,occupationAccent} from '@/lib/calendar/workspace/occupation';
+import {weekLayout} from '@/lib/calendar/workspace/monthLayout';
 import EventEditor,{type Seed} from './EventEditor';
 import AgendaVoice,{type AgendaAnswer} from './AgendaVoice';
 import AgendaRealtimeVoice from './AgendaRealtimeVoice';
@@ -136,14 +137,25 @@ export default function AgendaWorkspace(){
       <div className={ux.calendarTop}><details className={ux.filter}><summary><span className={ux.filterIcon} aria-hidden="true">☷</span>{allSelected?'Tous les calendriers':selectedCount+' calendrier'+(selectedCount!==1?'s':'')}<span aria-hidden="true">⌄</span></summary><div className={ux.filterOptions}><button className={ux.filterAll} aria-pressed={allSelected} onClick={()=>setSelection(null)}>Tous les calendriers <span>{allSelected?'✓':''}</span></button><button className={ux.filterAll} aria-pressed={selection===undefined} onClick={()=>setSelection(undefined)}>Sélection des paramètres <span>{selection===undefined?'✓':''}</span></button>{calendars.map(c=><label key={c.key}><span className={ux.filterColor} style={{background:calendarColor(c.key,c.provider)}}/><span>{c.label}</span><input type="checkbox" checked={activeSelection.includes(c.key)} onChange={()=>toggleCalendar(c.key)}/></label>)}</div></details><div className={ux.viewToggle}>{([['month','Mois'],['week','Sem.']] as const).map(([m,t])=><button key={m} aria-label={m==='month'?'Mois':'Semaine'} aria-pressed={mode===m} onClick={()=>setMode(m)}>{t}</button>)}</div></div>
       <div className={ux.dateHead}><div><h2>{mode==='month'?monthLabel(day):shortDay(first)+' – '+shortDay(days[6])}</h2></div><div className={ux.dateNav}><button className={ux.todayButton} onClick={()=>setDay(today)}>Aujourd’hui</button><button className={ux.nav} onClick={()=>move(-1)} aria-label="Précédent">‹</button><button className={ux.nav} onClick={()=>move(1)} aria-label="Suivant">›</button></div></div>
       <div className={ux.weekLabels}>{['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].map(t=><span key={t}>{t}</span>)}</div>
-      <div className={ux.days} data-mode={mode}>{days.map(d=>{
-        const events=eventsFor(data,d,activeSelection);
-        const dayCovered=covered(data,d,activeSelection);
-        const daily=data&&hours&&dayCovered?displayedOccupation(d,zone,hours,events,null):null;
-        const p=percent(daily);
-        const dots=[...new Map(events.map(e=>[e.calendarKey,calendarColor(e.calendarKey,e.provider)])).values()];
-        return <button key={d} style={{'--load-accent':occupationAccent(p),'--day-accent':dots[0]||occupationAccent(p)} as CSSProperties} data-has-events={events.length>0} data-ghost={mode==='month'&&!d.startsWith(day.slice(0,7))} data-today={d===today} aria-current={d===today?'date':undefined} onClick={()=>setDetailDay(d)} aria-label={label(d)+', '+events.length+' événements'+(p!==null?', '+p+' %'+(monthPartial?' estimé':''):!dayCovered?', période non synchronisée':'')}><strong>{Number(d.slice(8))}</strong><span className={ux.dayColors} aria-hidden="true">{dots.slice(0,5).map((accent,i)=><i key={i} style={{background:accent}}/>)}</span><span className={ux.cellPercent} data-estimated={monthPartial}>{p===null?(!dayCovered&&data?'—':''):p+'%'}</span><span className={ux.dayMarker} data-known={p!==null}>{p!==null&&<span className={ux.dayFill} style={{width:Math.min(100,p)+'%'}}/>}</span></button>;
-      })}</div>
+      <div className={ux.monthWeeks} data-mode={mode}>
+        {Array.from({length:days.length/7},(_,week)=>{
+          const weekDays=days.slice(week*7,week*7+7);
+          const weekEvents=eventsForSelection(data?.events||[],activeSelection);
+          const layout=weekLayout(weekDays,weekEvents,zone);
+          return <div key={weekDays[0]} className={ux.monthWeek}>
+            {weekDays.map((d,i)=>{
+              const events=eventsFor(data,d,activeSelection),dayCovered=covered(data,d,activeSelection);
+              const daily=data&&hours&&dayCovered?displayedOccupation(d,zone,hours,events,null):null,p=percent(daily);
+              const ghost=mode==='month'&&!d.startsWith(day.slice(0,7));
+              return <button key={d} className={ux.monthDay} style={{gridColumn:i+1,'--load-accent':occupationAccent(p)} as CSSProperties} data-ghost={ghost} data-today={d===today} aria-current={d===today?'date':undefined} onClick={()=>setDetailDay(d)} aria-label={label(d)+', '+layout.totals[i]+' événements'+(p!==null?', '+p+' %'+(monthPartial?' estimé':''):!dayCovered?', période non synchronisée':'')}>
+                <strong className={ux.monthNumber}>{Number(d.slice(8))}</strong>
+                <span className={ux.monthDayBottom}>{layout.overflow[i]>0&&<span className={ux.monthMore}>+{layout.overflow[i]}</span>}<span className={ux.cellPercent} data-estimated={monthPartial}>{p===null?(!dayCovered&&data?'—':''):p+'%'}</span>{p!==null&&<span className={ux.monthLoad}><i style={{width:Math.min(100,p)+'%'}}/></span>}</span>
+              </button>;
+            })}
+            {layout.visible.map(({event,from,to,lane,continuesBefore,continuesAfter},i)=><span key={event.calendarKey+'-'+event.id+'-'+i} className={ux.monthEvent} data-extended={isExtendedEvent(event,zone)} data-before={continuesBefore} data-after={continuesAfter} style={{gridColumn:`${from+1} / ${to+2}`,gridRow:lane+2,'--event-accent':calendarColor(event.calendarKey,event.provider)} as CSSProperties} aria-hidden="true">{event.title}</span>)}
+          </div>;
+        })}
+      </div>
       <div className={ux.calendarLegend}><span>Occupation · {selection===undefined?'agendas paramétrés':allSelected?'tous les agendas':'agendas filtrés'}</span>{monthPartial&&<span className={ux.estimateTag}>Estimations</span>}</div><div className={ux.loadLegend} aria-label="Échelle du taux d’occupation"><span><i style={{background:occupationAccent(20)}}/> 1–39 %</span><span><i style={{background:occupationAccent(50)}}/> 40–69 %</span><span><i style={{background:occupationAccent(80)}}/> 70–100 %</span></div>
       <div className={ux.connection}><div className={ux.connectionText}><span data-state={monthState} className={ux.statusDot}/><span>{monthStatus}</span></div><button onClick={reload} disabled={month.loading} aria-label="Actualiser les calendriers">↻ <span>Actualiser</span></button></div>
       {monthUncovered&&<p className={ux.estimateNote}>— : journée hors période synchronisée.</p>}
@@ -167,4 +179,5 @@ export default function AgendaWorkspace(){
     {editor&&editorData&&<div role="dialog" aria-modal="true" aria-label="Rendez-vous" className={styles.overlay}><div className={styles.sheet}><EventEditor key={editor.event?.id||editor.seed?.start||'new'} event={editor.event} seed={editor.seed} calendars={calendars} defaultCalendar={editorData.preferences.defaultCalendar} zone={zone} onClose={()=>setEditor(null)} onSaved={()=>{setEditor(null);setAnswer(null);reload();}}/></div></div>}
   </main>;
 }
+
 

@@ -2,7 +2,8 @@ import { after,NextRequest } from 'next/server';
 import { db,json,userFor } from '@/lib/calendar/workspace/serverAuth';
 import { realtimeCallId,voiceSession,AGENDA_VOICE,VOICE_DAILY_SESSIONS,VOICE_SECONDS } from '@/lib/calendar/workspace/voice';
 export const runtime='nodejs';
-export const maxDuration=240;
+// Includes setup and the server-side hangup after the four-minute call.
+export const maxDuration=300;
 const marker='agenda:voice-session';
 const callPrefix='agenda:voice-call:';
 const pending=new Set<string>();
@@ -47,3 +48,4 @@ export async function POST(req:NextRequest){
   }catch{return json({error:'Assistant vocal indisponible.'},503);}
   finally{if(uid&&locked)pending.delete(uid);}
 }
+

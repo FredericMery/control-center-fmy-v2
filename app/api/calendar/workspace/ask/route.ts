@@ -4,7 +4,7 @@ import { priceOpenAiUsage } from '@/lib/ai/usagePricing';
 import { json,userFor } from '@/lib/calendar/workspace/serverAuth';
 import { workspace } from '@/lib/calendar/workspace/service';
 import { getSchedulingPreferences } from '@/lib/calendar/availability';
-import { dateLabel,clock,freeSlots,localDay,overlaps } from '@/lib/calendar/workspace/model';
+import { dateLabel,clock,freeSlots,localDay,overlaps,blocksAvailability,isExtendedEvent } from '@/lib/calendar/workspace/model';
 import { fallbackIntent,normalizeIntent,type Intent } from '@/lib/calendar/workspace/intent';
 export const maxDuration=60;
 export async function POST(req:NextRequest){
@@ -27,21 +27,23 @@ export async function POST(req:NextRequest){
     if(intent.kind==='unknown')return json({answer:'Je peux rechercher tes rendez-vous, vérifier tes disponibilités ou préparer un rendez-vous. Pour déplacer ou supprimer un événement, ouvre sa fiche.',mode,slots:[],events:[],warnings:[]});
     const result=await workspace(uid,{start:intent.from,end:intent.to});
     const events=result.events.filter(e=>overlaps(e.start,e.end,intent.from,intent.to));
+    const informationalEvents=events.filter(e=>isExtendedEvent(e,zone)&&!result.preferences.ignoredForAvailability.includes(e.calendarKey));
     const warnings=result.warnings,complete=warnings.length===0;
     const internalOnly=!result.calendars.some(c=>['microsoft','google','icloud','iphone'].includes(c.provider));
     const label=(s:string)=>dateLabel(s,zone)+' à '+clock(s,zone);
     if(intent.kind==='create'&&intent.start){
       const end=new Date(Date.parse(intent.start)+intent.duration*60000).toISOString();
-      const clashes=events.filter(e=>e.blocking&&!result.preferences.ignoredForAvailability.includes(e.calendarKey)&&overlaps(e.start,e.end,intent.start!,end));
-      return json({answer:clashes.length?'Ce créneau chevauche '+clashes.length+' rendez-vous. Tu peux modifier la proposition.':complete?'Voici le rendez-vous proposé. Confirme pour l’ajouter.':'Voici une proposition, mais certains calendriers n’ont pas pu être vérifiés.',mode,warnings,events:clashes.slice(0,8),slots:[{start:intent.start,end,title:intent.title||'Rendez-vous'}]});
+      const clashes=events.filter(e=>blocksAvailability(e,zone,result.preferences.ignoredForAvailability)&&overlaps(e.start,e.end,intent.start!,end));
+      return json({answer:clashes.length?'Ce créneau chevauche '+clashes.length+' rendez-vous. Tu peux modifier la proposition.':complete?'Voici le rendez-vous proposé. Confirme pour l’ajouter.':'Voici une proposition, mais certains calendriers n’ont pas pu être vérifiés.',mode,warnings,events:clashes.slice(0,8),informationalEvents:informationalEvents.filter(e=>overlaps(e.start,e.end,intent.start!,end)).slice(0,8),slots:[{start:intent.start,end,title:intent.title||'Rendez-vous'}]});
     }
     if(intent.kind==='free'){
-      if(!complete)return json({answer:'Je ne peux pas confirmer tes disponibilités : certains calendriers ne sont pas vérifiés. Actualise ou reconnecte les comptes.',mode,warnings,slots:[],events:[]});
+      if(!complete)return json({answer:'Je ne peux pas confirmer : certains agendas ne sont pas à jour.',mode,warnings,slots:[],events:[]});
       const from=new Date(Math.max(Date.parse(intent.from),now.getTime())).toISOString();
       const slots=freeSlots(events,from,intent.to,zone,prefs,intent.duration,result.preferences.ignoredForAvailability,6).map(s=>({...s,title:intent.title||'Rendez-vous'}));
-      return json({answer:slots.length?'Voici '+slots.length+' créneau'+(slots.length>1?'x':'')+' de '+intent.duration+' minutes, selon tes horaires et les calendriers retenus.'+(internalOnly?' Aucun agenda externe n’est connecté : seul H+ et les éventuelles sources internes sont vérifiés.':''):'Je n’ai trouvé aucun créneau de '+intent.duration+' minutes dans cette période.',mode,warnings,slots,events:[]});
+      return json({answer:slots.length?'J’ai trouvé '+slots.length+' créneau'+(slots.length>1?'x':'')+' de '+intent.duration+' min.'+(internalOnly?' Aucun agenda externe n’est connecté : seul H+ et les éventuelles sources internes sont vérifiés.':''):'Je n’ai trouvé aucun créneau de '+intent.duration+' minutes dans cette période.',mode,warnings,slots,events:[],informationalEvents:informationalEvents.filter(e=>slots.some(slot=>overlaps(e.start,e.end,slot.start,slot.end))).slice(0,8)});
     }
     const query=intent.query.toLocaleLowerCase('fr');const matches=events.filter(e=>!query||[e.title,e.location,e.description].some(v=>v.toLocaleLowerCase('fr').includes(query)));
     return json({answer:matches.length?(matches.length+' rendez-vous trouvé'+(matches.length>1?'s':'')+'. '+(intent.kind==='search'?'Dernier résultat : '+label(matches[matches.length-1].start)+'.':'')):(complete?'Aucun rendez-vous trouvé dans cette période.':'Aucun rendez-vous dans les sources consultées, mais la lecture est incomplète.'),mode,warnings,slots:[],events:matches.slice(0,40)});
   }catch{return json({error:'Impossible d’interroger l’agenda. Réessaie.'},500);}
 }
+

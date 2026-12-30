@@ -61,11 +61,26 @@ export function wallTime(day: string, time: string, zone: string): string {
 export function rangeForDay(day:string, zone:string, days=1) {return {start:wallTime(day,'00:00',zone),end:wallTime(addDay(day,days),'00:00',zone)};}
 export function clock(iso:string,zone:string){return new Intl.DateTimeFormat('fr-FR',{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(iso));}
 export function dateLabel(iso:string,zone:string){return new Intl.DateTimeFormat('fr-FR',{timeZone:zone,weekday:'short',day:'numeric',month:'short'}).format(new Date(iso));}
+// Some iPhone snapshots encode all-day events as ordinary timed events.
+export function isExtendedEvent(event: Pick<WorkspaceEvent,'allDay'|'start'|'end'>,zone:string):boolean {
+  if(event.allDay)return true;
+  const start=Date.parse(event.start),end=Date.parse(event.end);
+  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)return false;
+  if(end-start>=86400000)return true;
+  // Also recognize civil days (including 23-hour DST days and 23:59 endings).
+  return clock(event.start,zone)==='00:00' &&
+    ((clock(event.end,zone)==='00:00'&&localDay(event.start,zone)!==localDay(event.end,zone))||
+      (clock(event.end,zone)==='23:59'&&localDay(event.start,zone)===localDay(event.end,zone)));
+}
+// One policy for occupation, assistant proposals and confirmation conflicts.
+export function blocksAvailability(event:WorkspaceEvent,zone:string,ignored:readonly string[]=[]):boolean {
+  return event.blocking&&!ignored.includes(event.calendarKey)&&!isExtendedEvent(event,zone);
+}
 export type WorkingHours = { day_start_time:string;day_end_time:string;lunch_start_time:string|null;lunch_end_time:string|null;minimum_buffer_minutes:number;allow_meetings_on_weekends:boolean;protected_time_blocks?:Array<Record<string,unknown>> };
 export function freeSlots(events:WorkspaceEvent[], from:string,to:string,zone:string,prefs:WorkingHours, duration:number, ignored:string[] = [],max=20) {
   if(!validRange(from,to)||!Number.isFinite(duration)||duration<5||duration>720)return [];
   const buffer=Math.max(0,Math.min(180,Number(prefs.minimum_buffer_minutes)||0))*60000;
-  const busy=events.filter(e=>e.blocking&&!ignored.includes(e.calendarKey)).map(e=>[Date.parse(e.start)-buffer,Date.parse(e.end)+buffer]);
+  const busy=events.filter(e=>blocksAvailability(e,zone,ignored)).map(e=>[Date.parse(e.start)-buffer,Date.parse(e.end)+buffer]);
   const slots:{start:string;end:string}[]=[];
   for(let day=localDay(from,zone);day<=localDay(to,zone);day=addDay(day,1)){
     const weekday=new Date(day+'T12:00:00Z').getUTCDay();if(!prefs.allow_meetings_on_weekends&&[0,6].includes(weekday))continue;
@@ -96,3 +111,4 @@ export function pastelAccent(value:string|undefined,provider:string,label=''){
   const hex=/^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(raw)?raw.slice(0,7):fallback;
   return '#'+[1,3,5].map(i=>Math.round(parseInt(hex.slice(i,i+2),16)*0.58+255*0.42).toString(16).padStart(2,'0')).join('');
 }
+

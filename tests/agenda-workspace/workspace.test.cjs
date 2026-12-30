@@ -126,3 +126,42 @@ test('iCloud unexpanded recurring data produces concrete read-only occurrences w
   const e=apple.mapResource(data,cal.calendarId+'test.ics','"3"',cal,zone,'2026-12-28T00:00:00Z','2026-12-31T00:00:00Z');
   assert.deepEqual(e.map(x=>x.start),['2026-12-28T09:00:00.000Z','2026-12-30T09:00:00.000Z']);assert.ok(e.every(x=>!x.editable));
 });
+
+
+test('month ribbons span adjacent dates, respect exclusive midnight and count overflow',()=>{
+ const {weekLayout}=load('lib/calendar/workspace/monthLayout.ts');
+ const days=Array.from({length:7},(_,i)=>m.addDay('2027-01-04',i));
+ const e=(id,start,end,allDay=false)=>({id,start,end,allDay,calendarKey:'cal',title:id});
+ const at=(d,t)=>m.wallTime(d,t,zone);
+ const events=[e('trip',at('2027-01-03','00:00'),at('2027-01-06','00:00'),true),
+   e('one',at('2027-01-05','09:00'),at('2027-01-05','10:00')),
+   e('two',at('2027-01-05','10:00'),at('2027-01-05','11:00')),
+   e('three',at('2027-01-05','11:00'),at('2027-01-05','12:00')),
+   e('next',at('2027-01-10','00:00'),at('2027-01-12','00:00'),true)];
+ const layout=weekLayout(days,events,zone);
+ const trip=layout.visible.find(s=>s.event.id==='trip');
+ assert.deepEqual([trip.from,trip.to,trip.continuesBefore,trip.continuesAfter],[0,1,true,false]);
+ assert.equal(layout.overflow[1],1);assert.equal(layout.totals[2],0);
+ assert.equal(layout.visible.find(s=>s.event.id==='next').continuesAfter,true);
+ assert.equal(layout.visible.filter(s=>s.event.id!=='trip'&&s.from===1).length,2);
+});
+test('assistant uses nonblocking long events for context, not conflicts',async()=>{
+ const day='2090-01-03',r=m.rangeForDay(day,zone),start=m.wallTime(day,'10:00',zone),end=m.wallTime(day,'11:00',zone);
+ const long={id:'long',title:'Congés',start:r.start,end:r.end,allDay:true,blocking:true,calendarKey:'cal'};
+ const timed={id:'timed',title:'Réunion',start:m.wallTime(day,'14:00',zone),end:m.wallTime(day,'15:00',zone),allDay:false,blocking:true,calendarKey:'cal'};
+ let kind='free',warnings=[];
+ const route=load('app/api/calendar/workspace/ask/route.ts', {
+  'next/server':{},'@/lib/ai/client':{logAiUsage:async()=>{}},'@/lib/ai/usagePricing':{priceOpenAiUsage:()=>0},
+  '@/lib/calendar/workspace/serverAuth':{json:(body,status=200)=>({body,status}),userFor:async()=> 'test'},
+  '@/lib/calendar/workspace/service':{workspace:async()=>({events:[long,timed],calendars:[{provider:'icloud'}],preferences:{ignoredForAvailability:[]},warnings})},
+  '@/lib/calendar/availability':{getSchedulingPreferences:async()=>({...prefs,timezone:zone,allow_meetings_on_weekends:true})},
+  '@/lib/calendar/workspace/model':m,'@/lib/calendar/workspace/intent':{fallbackIntent:()=>({kind,from:start,to:end,duration:30,start,title:'Test'})}
+ });
+ const prior=process.env.OPENAI_API_KEY;delete process.env.OPENAI_API_KEY;
+ try {
+  const request={json:async()=>({prompt:'Libre ?'})};
+  let result=(await route.POST(request)).body;assert.equal(result.slots.length,2);assert.equal(result.informationalEvents[0].id,'long');assert.deepEqual(result.events,[]);
+  kind='create';result=(await route.POST(request)).body;assert.equal(result.slots.length,1);assert.deepEqual(result.events,[]);assert.equal(result.informationalEvents[0].id,'long');
+  kind='free';warnings=['agenda non vérifié'];result=(await route.POST(request)).body;assert.deepEqual(result.slots,[]);
+ }finally{if(prior!==undefined)process.env.OPENAI_API_KEY=prior;}
+});
