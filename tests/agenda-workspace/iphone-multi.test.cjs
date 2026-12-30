@@ -164,16 +164,17 @@ test('retire a previously excluded legacy bridge from the interface only after s
 test('shortcut download uses the final public signed asset with a stable install name',()=>{
  const onboarding=load('lib/calendar/workspace/iphoneMultiOnboarding.ts');
  assert.equal(onboarding.MULTI_SHORTCUT_FILE,'H+ Multi-agendas.shortcut');
- assert.equal(onboarding.MULTI_SHORTCUT_DOWNLOAD,'/shortcuts/HPlus-Multi-Agendas.shortcut?v=txt-final');
+ assert.equal(onboarding.MULTI_SHORTCUT_DOWNLOAD,'/shortcuts/HPlus-Multi-Agendas.shortcut?v=horizon-300');
  const signed=fs.readFileSync(path.resolve(__dirname,'../../public/shortcuts/HPlus-Multi-Agendas.shortcut'));
  assert.equal(onboarding.hasSignedShortcutHeader(Uint8Array.from(signed).buffer),true);
+ assert.equal(require('node:crypto').createHash('sha256').update(signed).digest('hex'),'91a69441a9791ff930d198fe4afc18ce34a09cd3102b6d247c8402bfec3717c4');
  assert.equal(onboarding.hasSignedShortcutHeader(new TextEncoder().encode('<html>'+'.'.repeat(100)).buffer),false);
  assert.equal(onboarding.hasSignedShortcutHeader(new TextEncoder().encode('AEA1').buffer),false);
 });
 
 test('iPhone setup opens the external Apple installation page without the file viewer, preserving its signed-file fallback',()=>{
  const onboarding=load('lib/calendar/workspace/iphoneMultiOnboarding.ts');
- assert.equal(onboarding.MULTI_SHORTCUT_ICLOUD,'https://www.icloud.com/shortcuts/7b5eb72eefe241c69e8f335ecb83fe7f');
+ assert.equal(onboarding.MULTI_SHORTCUT_ICLOUD,'https://www.icloud.com/shortcuts/bc9c3746484040ca95435d9994bd49f3');
  const setup=fs.readFileSync(path.resolve(__dirname,'../../components/agenda/IPhoneMultiSetup.tsx'),'utf8');
  assert.match(setup,/const download=<a[^>]+href=\{MULTI_SHORTCUT_ICLOUD\} target="_blank" rel="noopener noreferrer">/);
  assert.match(setup,/href=\{MULTI_SHORTCUT_DOWNLOAD\} download=\{MULTI_SHORTCUT_FILE\} target="_blank" rel="noopener noreferrer"/);
