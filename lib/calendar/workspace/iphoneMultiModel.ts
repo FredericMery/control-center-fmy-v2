@@ -1,6 +1,6 @@
 import type { CalendarSource } from '@/lib/calendar/types';
 import { BridgeError,parseSnapshot,decideSnapshot,hashSecret,sourceId,STALE_MS,isIPhoneSource,bridgeCalendar,type Snapshot } from './iphoneSyncModel';
-import { overlaps,type CalendarChoice,type WorkspaceEvent,type WorkspacePreferences } from './model';
+import { overlaps,type CalendarChoice,type WorkspaceEvent,type WorkspacePreferences,type IphoneCoverage } from './model';
 export const MULTI_ADAPTER='iphone-busy-v2';
 export const MULTI_LABEL='Mes agendas iPhone';
 const MAX_NAMES=50, MAX_SELECTED=20;
@@ -71,11 +71,18 @@ export function observedHourly(meta:MultiMeta,now=Date.now()){
   if(captures.length<3||now-captures[captures.length-1]>STALE_MS)return false;
   const recent=captures.slice(-3);return recent.slice(1).every((at,i)=>at-recent[i]>=45*60000&&at-recent[i]<=75*60000);
 }
-function reconcileCatalog(meta:MultiMeta,entries:Entry[],capturedAt:string,now:number){
+function freshCatalog(meta:MultiMeta,capturedAt:string,now:number){
   const at=meta.catalogAt,observed=meta.observedCatalog;
-  // The installed iPhone shortcut lists names from events, not an authoritative list of calendars.
-  // Never infer absence from an empty catalogue, stale catalogue, replay, or malformed/incomplete snapshot.
-  if(!at||!observed||at===meta.catalogProcessedAt||Math.abs(Date.parse(at)-Date.parse(capturedAt))>CATALOG_MAX_AGE_MS||now-Date.parse(at)>CATALOG_MAX_AGE_MS)return {};
+  // Catalogue is derived from events; never treat an empty, stale or replayed catalogue as proof.
+  return at&&observed&&at!==meta.catalogProcessedAt&&Math.abs(Date.parse(at)-Date.parse(capturedAt))<=CATALOG_MAX_AGE_MS&&now-Date.parse(at)<=CATALOG_MAX_AGE_MS?observed:null;
+}
+function confirmedMissing(meta:MultiMeta,name:string,capturedAt:string,now:number){
+  const observed=freshCatalog(meta,capturedAt,now),prior=meta.missingCalendars?.find(x=>x.name===name);
+  return !!observed?.length&&!observed.includes(name)&&!!prior&&Date.parse(capturedAt)-Date.parse(prior.firstAt)>=ARCHIVE_CONFIRM_MS;
+}
+function reconcileCatalog(meta:MultiMeta,entries:Entry[],capturedAt:string,now:number){
+  const at=meta.catalogAt,observed=freshCatalog(meta,capturedAt,now);
+  if(!observed)return {};
   const known=new Set(meta.catalog);
   const archived=new Map((meta.archivedCalendars||[]).filter(x=>known.has(x.name)).map(x=>[x.name,x]));
   const missing=new Map((meta.missingCalendars||[]).filter(x=>known.has(x.name)).map(x=>[x.name,x]));
@@ -87,10 +94,13 @@ function reconcileCatalog(meta:MultiMeta,entries:Entry[],capturedAt:string,now:n
       const entry=entries.find(e=>e.name===name);
       // A current non-empty snapshot contradicts absence; retain the calendar.
       if(entry?.snapshot?.capturedAt===capturedAt&&entry.snapshot.count>0){missing.delete(name);continue;}
+      const selected=meta.selected.includes(name);
+      // A non-selected name contributes no occupancy: remove it from the picker
+      // after a valid full import, without deleting its metadata.
+      if(!selected&&entries.every(e=>!e.review)){archived.set(name,{name,archivedAt:capturedAt});missing.delete(name);continue;}
       const prior=missing.get(name);
       if(!prior){missing.set(name,{name,firstAt:capturedAt});continue;}
-      const selected=meta.selected.includes(name);
-      const confirmedEmpty=!selected||!!entry?.snapshot&&entry.snapshot.capturedAt===capturedAt&&entry.snapshot.count===0&&!entry.review;
+      const confirmedEmpty=(!selected&&entries.every(e=>!e.review))||!!entry?.snapshot&&entry.snapshot.capturedAt===capturedAt&&entry.snapshot.count===0&&!entry.review;
       if(confirmedEmpty&&Date.parse(capturedAt)-Date.parse(prior.firstAt)>=ARCHIVE_CONFIRM_MS){archived.set(name,{name,archivedAt:capturedAt});missing.delete(name);}
     }
   }else missing.clear(); // an entirely empty import cannot establish that the iPhone's calendars disappeared
@@ -142,7 +152,11 @@ export function receiveMulti(meta:MultiMeta,body:unknown,now=Date.now()){
   }
   const entries=parsed.map(({name,snapshot,named})=>{
     const old=meta.entries.find(e=>e.name===name);
-    const decision=decideSnapshot({adapter:MULTI_ADAPTER,snapshot:old?.snapshot,review:old?.review},snapshot);
+    // Empty snapshots from the rolling horizon have different from/to fingerprints
+    // every hour. Two fresh, independently absent catalogues plus verified zero
+    // events are stronger evidence than identical window endpoints.
+    const emptyConfirmed=snapshot.count===0&&confirmedMissing(meta,name,capturedAt,now);
+    const decision=emptyConfirmed?{accepted:true,meta:{snapshot,review:undefined}}:decideSnapshot({adapter:MULTI_ADAPTER,snapshot:old?.snapshot,review:old?.review},snapshot);
     return {name,snapshot:decision.meta.snapshot,review:decision.meta.review,named:meta.showTitles?(decision.accepted?named:old?.named):undefined};
   });
   const accepted=entries.every(e=>!e.review);
@@ -155,14 +169,20 @@ export function multiCalendar(s:CalendarSource,name:string):CalendarChoice{
 }
 export function multiView(s:CalendarSource,range?:{start:string;end:string},now=Date.now()){
   const meta=readMulti(s),names=activeMultiNames(meta),calendars=names.map(name=>multiCalendar(s,name));
-  const warnings:{key:string;message:string}[]=[],events:WorkspaceEvent[]=[];
-  if(range)for(let i=0;i<calendars.length;i++){
+  const warnings:{key:string;message:string;kind:'coverage'|'stale'|'pending'|'error'}[]=[],events:WorkspaceEvent[]=[],coverage:IphoneCoverage[]=[];
+  for(let i=0;i<calendars.length;i++){
     const c=calendars[i],e=meta.entries.find(v=>v.name===names[i]),snap=e?.snapshot;
-    const warn=(message:string)=>warnings.push({key:c.key,message:c.label+' · iPhone : '+message});
-    if(!snap)warn('première lecture à confirmer.');
-    else if(now-Date.parse(snap.capturedAt)>STALE_MS||range.start<snap.from||range.end>snap.to)warn('lecture ancienne ou période non couverte.');
-    if(s.last_sync_status==='waiting'&&snap)warn('nouvelle association ou sélection à confirmer.');
-    if(e?.review)warn('nouvelle lecture nécessaire, créneaux précédents conservés.');
+    coverage.push({key:c.key,from:snap?.from||null,to:snap?.to||null});
+    if(!range)continue;
+    const warn=(kind:typeof warnings[number]['kind'],message:string)=>warnings.push({key:c.key,kind,message:c.label+' · iPhone : '+message});
+    if(!snap)warn('pending','première lecture à confirmer.');
+    else {
+      if(now-Date.parse(snap.capturedAt)>STALE_MS)warn('stale','synchronisation ancienne (plus de 2 heures).');
+      if(range.start<snap.from||range.end>snap.to)warn('coverage','période non synchronisée.');
+    }
+    if(s.last_sync_status==='waiting'&&snap)warn('pending','nouvelle association ou sélection à confirmer.');
+    if(e?.review)warn('pending','nouvelle lecture nécessaire, créneaux précédents conservés.');
+    if(s.last_sync_status==='error')warn('error','erreur de synchronisation.');
     const blocks:NamedEvent[]=meta.showTitles&&e?.named?e.named:(snap?.blocks||[]).map(b=>({...b,title:'Occupé'}));
     for(const [index,b] of blocks.entries())if(overlaps(b.start,b.end,range.start,range.end))events.push({id:c.key+':'+hashSecret(JSON.stringify([b.start,b.end,index])),calendarKey:c.key,remoteId:null,version:null,title:meta.maskTitles?'Occupé':b.title,start:b.start,end:b.end,allDay:false,blocking:true,location:'',description:'',editable:false,provider:'iphone'});
   }
@@ -170,9 +190,12 @@ export function multiView(s:CalendarSource,range?:{start:string;end:string},now=
   // iPhone read covering the range before availability can be asserted.
   if(range&&!calendars.length&&meta.selected.length){
     const unverified=meta.selected.some(name=>{const e=meta.entries.find(v=>v.name===name),snap=e?.snapshot;return !snap||!!e.review||now-Date.parse(snap.capturedAt)>STALE_MS||range.start<snap.from||range.end>snap.to;});
-    if(unverified||s.last_sync_status==='waiting')warnings.push({key:'iphone-v2:'+s.id,message:'iPhone : la dernière lecture complète doit être actualisée.'});
+    if(unverified||s.last_sync_status==='waiting'){
+      const onlyCoverage=meta.selected.every(name=>{const e=meta.entries.find(v=>v.name===name),snap=e?.snapshot;return !!snap&&!e?.review&&now-Date.parse(snap.capturedAt)<=STALE_MS;})&&s.last_sync_status!=='waiting';
+      warnings.push({key:'iphone-v2:'+s.id,kind:onlyCoverage?'coverage':'pending',message:onlyCoverage?'iPhone : période non synchronisée.':'iPhone : la dernière lecture complète doit être actualisée.'});
+    }
   }
-  return {calendars,events,warnings};
+  return {calendars,events,warnings,coverage};
 }
 export function publicMulti(s:CalendarSource|null){
   const m=s?readMulti(s):initialMulti();

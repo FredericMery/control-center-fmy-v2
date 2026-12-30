@@ -8,8 +8,9 @@ export type WorkspaceEvent = {
   location: string; description: string; editable: boolean; provider: string;
 };
 export type WorkspacePreferences = { defaultCalendar: string; hidden: string[]; ignoredForAvailability: string[] };
+export type IphoneCoverage = {key:string;from:string|null;to:string|null};
 export type WorkspaceData = {
-  calendars: CalendarChoice[]; events: WorkspaceEvent[]; warnings: string[]; occupationWarnings?: string[];
+  calendars: CalendarChoice[]; events: WorkspaceEvent[]; warnings: string[]; occupationWarnings?: string[]; iphoneCoverage?: IphoneCoverage[]; iphoneCoverageWarnings?: string[]; iphoneSyncSeverity?: 'ok'|'stale'|'warning'|'error';
   preferences: WorkspacePreferences; timezone: string; checkedAt: string; accounts?: string[]; iphoneSync?: {lastSync:string|null;hourlyObserved:boolean};
 };
 export type EventDraft = { title: string; start: string; end: string; location?: string; description?: string; calendarKey: string; type?: 'pro'|'perso'; requestId?: string };

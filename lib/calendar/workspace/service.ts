@@ -2,7 +2,7 @@ import { db, CalendarError } from './serverAuth';
 import { getSchedulingPreferences } from '@/lib/calendar/availability';
 import { createInternalEvent,updateInternalEvent,deleteInternalEvent } from '@/lib/calendar/eventService';
 import type { CalendarSource, CalendarEvent } from '@/lib/calendar/types';
-import { INTERNAL, normalizePrefs, overlaps, informationalCalendar, type WorkspaceEvent, type CalendarChoice, type WorkspaceData, type EventDraft } from './model';
+import { INTERNAL, normalizePrefs, overlaps, informationalCalendar, type WorkspaceEvent, type CalendarChoice, type WorkspaceData, type EventDraft, type IphoneCoverage } from './model';
 import { providerClient } from './provider';
 import { isLiveSource,isICloudSource } from './icloudCredentials';
 import { bridgeCalendar,bridgeView } from './iphoneSyncModel';
@@ -26,10 +26,16 @@ export async function workspace(userId:string,range?:{start:string;end:string}):
     const cal=bridgeCalendar(source);calendars.push(cal);
     if(range){const view=bridgeView(source,range);events.push(...view.events);if(!preferences.ignoredForAvailability.includes(cal.key))warnings.push(...view.warnings);else additionalOccupationWarnings.push(...view.warnings);}
   }
-  const multi=sources.filter(isMultiSource);
+  const multi=sources.filter(isMultiSource),iphoneCoverage:IphoneCoverage[]=[],iphoneCoverageWarnings:string[]=[];
+  let iphoneSyncSeverity:'ok'|'stale'|'warning'|'error'='ok';
   const iphoneSync=multi.length?{lastSync:multi[0].last_sync_at||null,hourlyObserved:observedHourly(readMulti(multi[0]))}:undefined;
   for(const source of multi){
     const view=multiView(source,range);calendars.push(...view.calendars);events.push(...view.events);
+    iphoneCoverage.push(...view.coverage);
+    iphoneCoverageWarnings.push(...view.warnings.filter(w=>w.kind==='coverage').map(w=>w.message));
+    if(view.warnings.some(w=>w.kind==='error')||source.last_sync_status==='error')iphoneSyncSeverity='error';
+    else if(iphoneSyncSeverity!=='error'&&view.warnings.some(w=>w.kind==='pending'))iphoneSyncSeverity='warning';
+    else if(iphoneSyncSeverity==='ok'&&view.warnings.some(w=>w.kind==='stale'))iphoneSyncSeverity='stale';
     warnings.push(...view.warnings.filter(w=>!preferences.ignoredForAvailability.includes(w.key)).map(w=>w.message));
     additionalOccupationWarnings.push(...view.warnings.filter(w=>preferences.ignoredForAvailability.includes(w.key)).map(w=>w.message));
   }
@@ -77,7 +83,7 @@ export async function workspace(userId:string,range?:{start:string;end:string}):
     preferences.ignoredForAvailability=calendars.filter(c=>c.key!==preferences.defaultCalendar&&informationalCalendar(c.label)).map(c=>c.key);
   }
   events.sort((a,b)=>a.start.localeCompare(b.start)||a.id.localeCompare(b.id));
-  return {calendars,events,warnings,occupationWarnings:[...new Set([...warnings,...additionalOccupationWarnings])],preferences,timezone:prefs.timezone,iphoneSync,accounts:[...new Set([...external.map(s=>isICloudSource(s)?'icloud':s.provider),...bridges.map(()=> 'iphone'),...multi.map(()=> 'iphone')])],checkedAt:new Date().toISOString()};
+  return {calendars,events,warnings,occupationWarnings:[...new Set([...warnings,...additionalOccupationWarnings])],preferences,timezone:prefs.timezone,iphoneSync,iphoneCoverage,iphoneCoverageWarnings,iphoneSyncSeverity,accounts:[...new Set([...external.map(s=>isICloudSource(s)?'icloud':s.provider),...bridges.map(()=> 'iphone'),...multi.map(()=> 'iphone')])],checkedAt:new Date().toISOString()};
 }
 export async function saveWorkspacePreferences(userId:string,value:unknown){
   const next=normalizePrefs(value);const view=await workspace(userId);

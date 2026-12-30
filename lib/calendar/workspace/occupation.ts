@@ -1,4 +1,4 @@
-import { clock, localDay, wallTime, type WorkingHours, type WorkspaceEvent } from './model';
+import { clock, localDay, wallTime, rangeForDay, type IphoneCoverage, type WorkingHours, type WorkspaceEvent } from './model';
 
 type Span = [number, number];
 export type Occupation = { workingMinutes: number; bookedMinutes: number; unbookedMinutes: number };
@@ -86,4 +86,11 @@ export function agendaFilterKeys(keys:readonly string[],hidden:readonly string[]
 }
 export function occupationAccent(percent:number|null):string{
   return percent===null?'#7893ad':percent>=70?'#f1a0a9':percent>=40?'#f2cd84':percent>0?'#84dfcd':'#88a4b7';
+}
+
+// A missing window is unknown, never 0% booked. Only the displayed calendars
+// need coverage for the visual rate; availability rules remain server-side.
+export function iphoneDayCovered(day:string,zone:string,coverage:readonly IphoneCoverage[]|undefined,selected:readonly string[]|null):boolean {
+  const range=rangeForDay(day,zone);
+  return (coverage||[]).filter(c=>selected===null||selected.includes(c.key)).every(c=>!!c.from&&!!c.to&&c.from<=range.start&&c.to>=range.end);
 }

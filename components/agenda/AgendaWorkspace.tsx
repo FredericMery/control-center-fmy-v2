@@ -3,7 +3,7 @@ import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties,type Fo
 import Link from 'next/link';
 import {useAuthStore} from '@/store/authStore';
 import {addDay,clock,dateLabel,localDay,overlaps,rangeForDay,wallTime,type WorkingHours,type WorkspaceEvent,type WorkspaceData} from '@/lib/calendar/workspace/model';
-import {agendaFilterKeys,displayedOccupation,eventsForSelection,isExtendedEvent,occupationAccent} from '@/lib/calendar/workspace/occupation';
+import {agendaFilterKeys,displayedOccupation,eventsForSelection,iphoneDayCovered,isExtendedEvent,occupationAccent} from '@/lib/calendar/workspace/occupation';
 import EventEditor,{type Seed} from './EventEditor';
 import AgendaVoice,{type AgendaAnswer} from './AgendaVoice';
 import AgendaRealtimeVoice from './AgendaRealtimeVoice';
@@ -78,15 +78,26 @@ export default function AgendaWorkspace(){
   const calendarColor=(key:string,provider:string)=>calendars.find(c=>c.key===key)?.color||color(provider);
   const eventsFor=(view:WorkspaceData|null,d:string,selected:readonly string[]|null)=>{const r=rangeForDay(d,zone);return eventsForSelection(view?.events||[],selected).filter(e=>overlaps(e.start,e.end,r.start,r.end)).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start)||Date.parse(a.end)-Date.parse(b.end));};
   const warningsFor=(view:WorkspaceData|null)=>view?.occupationWarnings||view?.warnings||[];
+  // A requested date outside a rolling iPhone window is not a sync failure.
+  // Keep the original server warnings for availability/conflict checks.
+  const syncWarningsFor=(view:WorkspaceData|null)=>warningsFor(view).filter(w=>!view?.iphoneCoverageWarnings?.includes(w));
+  const covered=(view:WorkspaceData|null,d:string,selected:readonly string[]|null)=>!!view&&iphoneDayCovered(d,zone,view.iphoneCoverage,selected);
   const todayItems=eventsFor(todayData,today,configuredSelection), todayTimed=todayItems.filter(e=>!isExtendedEvent(e,zone)), todayExtended=todayItems.length-todayTimed.length;
   const nextToday=todayTimed.find(e=>Date.parse(e.end)>Date.now());
-  const todayStats=todayData&&hours?displayedOccupation(today,zone,hours,todayData.events,configuredSelection):null;
-  const todayPartial=!!current.error||warningsFor(todayData).length>0;
-  const monthPartial=!!month.error||warningsFor(data).length>0;
+  const todayCovered=covered(todayData,today,configuredSelection);
+  const todayStats=todayData&&hours&&todayCovered?displayedOccupation(today,zone,hours,todayData.events,configuredSelection):null;
+  const todayPartial=!!current.error||!todayCovered||syncWarningsFor(todayData).length>0;
+  const monthWarnings=syncWarningsFor(data);
+  const monthPartial=!!month.error||monthWarnings.length>0;
+  const monthUncovered=!!data&&days.some(d=>!covered(data,d,activeSelection));
+  const monthError=!!month.error||data?.iphoneSyncSeverity==='error'||monthWarnings.some(w=>/^Lecture impossible|^Connexion à .* indisponible/.test(w));
+  const monthStatus=month.loading?'Actualisation…':monthError?'Erreur de synchronisation':monthPartial?(data?.iphoneSyncSeverity==='stale'?'Synchronisation ancienne':'Synchronisation à vérifier'):data?'Synchronisé':'Connexion à vérifier';
+  const monthState=month.loading?'loading':monthError?'error':monthPartial||!data?'warning':'ok';
   const detailView=exactData||data;
   const detailItems=detailDay?eventsFor(detailView,detailDay,activeSelection):[];
-  const detailStats=detailDay&&detailView&&hours?displayedOccupation(detailDay,zone,hours,detailView.events,activeSelection):null;
-  const detailPartial=!exactData||!!exact.error||warningsFor(exactData).length>0;
+  const detailCovered=!!detailDay&&covered(detailView,detailDay,activeSelection);
+  const detailStats=detailDay&&detailView&&hours&&detailCovered?displayedOccupation(detailDay,zone,hours,detailView.events,activeSelection):null;
+  const detailPartial=!exactData||!!exact.error||!detailCovered||syncWarningsFor(exactData).length>0;
   function move(delta:number){if(mode==='month'){const d=new Date(day.slice(0,7)+'-01T12:00Z');d.setUTCMonth(d.getUTCMonth()+delta);setDay(d.toISOString().slice(0,10));}else setDay(addDay(day,delta*7));}
   function openNew(d=detailDay||today){const s=wallTime(d,'09:00',zone),start=d===today&&Date.parse(s)<Date.now()?new Date(Math.ceil(Date.now()/1800000)*1800000).toISOString():s;setEditor({seed:{start,end:new Date(Date.parse(start)+1800000).toISOString()}});}
   const askAgenda=useCallback(async(value:string):Promise<AgendaAnswer>=>workspaceRequest('/api/calendar/workspace/ask','POST',{prompt:value}),[]);
@@ -101,11 +112,11 @@ export default function AgendaWorkspace(){
   const editorData=exactData||todayData||data;
   const plan=(s:Seed)=>{setVoice(false);setEditor({seed:s});};
   const percent=(stats:typeof todayStats)=>stats&&stats.workingMinutes>0?Math.round(stats.bookedMinutes/stats.workingMinutes*100):null;
-  const renderOccupation=(stats:typeof todayStats,partial:boolean,heading:string)=>{
+  const renderOccupation=(stats:typeof todayStats,partial:boolean,heading:string,isCovered=true)=>{
     const p=percent(stats);
-    return <div className={ux.occupancy} style={{'--load-accent':occupationAccent(p)} as CSSProperties}><div className={ux.occupationHeader}><span>{heading}{partial&&stats&&<small> · estimé</small>}</span><strong>{p===null?'—':p+'%'}</strong></div><div className={ux.progressTrack} role="img" aria-label={p===null?'Occupation indisponible':p+' %'+(partial?' estimé':'')}><span style={{width:(p??0)+'%'}}/></div><div className={ux.occupationDetails}><span>{stats?duration(stats.bookedMinutes)+' réservées':'Horaires indisponibles'}</span><span>{stats?(stats.workingMinutes===0?'Jour non travaillé':partial?duration(stats.workingMinutes)+' de travail':duration(stats.unbookedMinutes)+' non réservées'):' '}</span></div></div>;
+    return <div className={ux.occupancy} style={{'--load-accent':occupationAccent(p)} as CSSProperties}><div className={ux.occupationHeader}><span>{heading}{partial&&stats&&<small> · estimé</small>}</span><strong>{p===null?'—':p+'%'}</strong></div><div className={ux.progressTrack} role="img" aria-label={p===null?'Occupation indisponible':p+' %'+(partial?' estimé':'')}><span style={{width:(p??0)+'%'}}/></div><div className={ux.occupationDetails}><span>{stats?duration(stats.bookedMinutes)+' réservées':(isCovered?'Horaires indisponibles':'Période non synchronisée')}</span><span>{stats?(stats.workingMinutes===0?'Jour non travaillé':partial?duration(stats.workingMinutes)+' de travail':duration(stats.unbookedMinutes)+' non réservées'):' '}</span></div></div>;
   };
-  const renderWarnings=(warnings:string[])=>!!warnings.length&&<details className={ux.warning}><summary>Synchronisation partielle · {warnings.length} alerte{warnings.length>1?'s':''}</summary>{warnings.map((w,i)=><p key={i}>{w}</p>)}<Link href="/dashboard/agenda/connecteurs">Vérifier mes connexions ›</Link></details>;
+  const renderWarnings=(warnings:string[],error=false)=>!!warnings.length&&<details className={ux.warning} data-severity={error?'error':'warning'}><summary>{error?'Erreur de synchronisation':'Synchronisation à vérifier'} · {warnings.length} alerte{warnings.length>1?'s':''}</summary>{warnings.map((w,i)=><p key={i}>{w}</p>)}<Link href="/dashboard/agenda/connecteurs">Vérifier mes connexions ›</Link></details>;
 
   return <main className={styles.shell+' '+ux.shell}>
     <header className={ux.header}><div><p className={ux.kicker}>{label(today)}</p><h1>Agenda</h1></div><div className={ux.headerActions}><Link className={ux.roundButton} href="/dashboard/agenda/connecteurs" aria-label="Paramétrer mes calendriers">⚙</Link><button className={ux.add} onClick={()=>openNew(today)} disabled={!editorData}>＋ <span>RDV</span></button></div></header>
@@ -114,7 +125,7 @@ export default function AgendaWorkspace(){
       {todayData?<><div className={ux.todayCount}><strong>{todayTimed.length}</strong><span> rendez-vous horaires{todayExtended>0?' · '+todayExtended+' événement'+(todayExtended>1?'s':'')+' longue durée':''}</span></div>
       {nextToday&&<div className={ux.nextEvent} style={{'--next-accent':calendarColor(nextToday.calendarKey,nextToday.provider)} as CSSProperties}><span style={{background:calendarColor(nextToday.calendarKey,nextToday.provider)}}/><div><small>{Date.parse(nextToday.start)<=Date.now()?'En cours':'Prochain rendez-vous'} · {clock(nextToday.start,zone)}</small><strong>{nextToday.title}</strong></div></div>}
       {!nextToday&&<p className={ux.todayStatus}>{todayPartial?'Aucun autre rendez-vous connu aujourd’hui.':'Aucun autre rendez-vous horaire aujourd’hui.'}</p>}
-      {renderOccupation(todayStats,todayPartial,'Occupation du jour')}
+      {renderOccupation(todayStats,todayPartial,'Occupation du jour',todayCovered)}
       {todayPartial&&<p className={ux.estimateNote}>Résumé basé sur les données reçues. La disponibilité réelle reste à confirmer.</p>}</>:<p className={ux.todayStatus}>{current.error||'Chargement de ta journée…'}</p>}
       <form className={ux.askRow} onSubmit={(e:FormEvent)=>{e.preventDefault();void ask();}}><input aria-label="Question à l’assistant" placeholder="Suis-je libre demain à 14 h ?" value={prompt} onChange={e=>setPrompt(e.target.value)} maxLength={1000}/><button type="submit" disabled={!uid||asking||!prompt.trim()} aria-label="Envoyer">{asking?'…':'→'}</button></form>
       {askError&&<div role="alert" className={styles.error}>{askError}</div>}
@@ -127,24 +138,26 @@ export default function AgendaWorkspace(){
       <div className={ux.weekLabels}>{['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].map(t=><span key={t}>{t}</span>)}</div>
       <div className={ux.days} data-mode={mode}>{days.map(d=>{
         const events=eventsFor(data,d,activeSelection);
-        const daily=data&&hours?displayedOccupation(d,zone,hours,events,null):null;
+        const dayCovered=covered(data,d,activeSelection);
+        const daily=data&&hours&&dayCovered?displayedOccupation(d,zone,hours,events,null):null;
         const p=percent(daily);
         const dots=[...new Map(events.map(e=>[e.calendarKey,calendarColor(e.calendarKey,e.provider)])).values()];
-        return <button key={d} style={{'--load-accent':occupationAccent(p),'--day-accent':dots[0]||occupationAccent(p)} as CSSProperties} data-has-events={events.length>0} data-ghost={mode==='month'&&!d.startsWith(day.slice(0,7))} data-today={d===today} aria-current={d===today?'date':undefined} onClick={()=>setDetailDay(d)} aria-label={label(d)+', '+events.length+' événements'+(p!==null?', '+p+' %'+(monthPartial?' estimé':''):'')}><strong>{Number(d.slice(8))}</strong><span className={ux.dayColors} aria-hidden="true">{dots.slice(0,5).map((accent,i)=><i key={i} style={{background:accent}}/>)}</span><span className={ux.cellPercent} data-estimated={monthPartial}>{p===null?'':p+'%'}</span><span className={ux.dayMarker} data-known={p!==null}>{p!==null&&<span className={ux.dayFill} style={{width:Math.min(100,p)+'%'}}/>}</span></button>;
+        return <button key={d} style={{'--load-accent':occupationAccent(p),'--day-accent':dots[0]||occupationAccent(p)} as CSSProperties} data-has-events={events.length>0} data-ghost={mode==='month'&&!d.startsWith(day.slice(0,7))} data-today={d===today} aria-current={d===today?'date':undefined} onClick={()=>setDetailDay(d)} aria-label={label(d)+', '+events.length+' événements'+(p!==null?', '+p+' %'+(monthPartial?' estimé':''):!dayCovered?', période non synchronisée':'')}><strong>{Number(d.slice(8))}</strong><span className={ux.dayColors} aria-hidden="true">{dots.slice(0,5).map((accent,i)=><i key={i} style={{background:accent}}/>)}</span><span className={ux.cellPercent} data-estimated={monthPartial}>{p===null?(!dayCovered&&data?'—':''):p+'%'}</span><span className={ux.dayMarker} data-known={p!==null}>{p!==null&&<span className={ux.dayFill} style={{width:Math.min(100,p)+'%'}}/>}</span></button>;
       })}</div>
       <div className={ux.calendarLegend}><span>Occupation · {selection===undefined?'agendas paramétrés':allSelected?'tous les agendas':'agendas filtrés'}</span>{monthPartial&&<span className={ux.estimateTag}>Estimations</span>}</div><div className={ux.loadLegend} aria-label="Échelle du taux d’occupation"><span><i style={{background:occupationAccent(20)}}/> 1–39 %</span><span><i style={{background:occupationAccent(50)}}/> 40–69 %</span><span><i style={{background:occupationAccent(80)}}/> 70–100 %</span></div>
-      <div className={ux.connection}><div className={ux.connectionText}><span data-state={month.loading?'loading':monthPartial?'warning':data?'ok':'warning'} className={ux.statusDot}/><span>{month.loading?'Actualisation…':month.error?'Lecture impossible':monthPartial?'Données partielles':data?'H+ actualisé à '+clock(data.checkedAt,zone):'Connexion à vérifier'}</span></div><button onClick={reload} disabled={month.loading} aria-label="Actualiser les calendriers">↻ <span>Actualiser</span></button></div>
+      <div className={ux.connection}><div className={ux.connectionText}><span data-state={monthState} className={ux.statusDot}/><span>{monthStatus}</span></div><button onClick={reload} disabled={month.loading} aria-label="Actualiser les calendriers">↻ <span>Actualiser</span></button></div>
+      {monthUncovered&&<p className={ux.estimateNote}>— : journée hors période synchronisée.</p>}
       {settingsView?.iphoneSync&&<p className={ux.estimateNote}>Dernier import iPhone : {settingsView.iphoneSync.lastSync?new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'short',timeZone:zone}).format(new Date(settingsView.iphoneSync.lastSync)):'en attente'}{settingsView.iphoneSync.hourlyObserved?' · Cadence horaire observée':''}</p>}
     </section>
     {month.error&&<div role="alert" className={styles.error}>{month.error}</div>}
-    {renderWarnings(warningsFor(data))}
+    {renderWarnings(monthWarnings,monthError)}
     <footer className={ux.footer}><Link href="/dashboard/agenda/connecteurs">Mes calendriers ›</Link><Link href="/dashboard/agenda/preferences">Mes horaires ›</Link><Link href="/dashboard/agenda/avance">Fonctions avancées ›</Link></footer>
     {detailDay&&!editor&&!voice&&<DayDialog title={label(detailDay)} onClose={()=>setDetailDay(null)}>
       <div className={ux.detailMeta}><p>{detailView?detailItems.length+' événement'+(detailItems.length!==1?'s':''):'Chargement…'} · {allSelected?'Tous les agendas':selectedCount+' sélectionné(s)'}</p><button className={ux.textButton} disabled={!editorData} onClick={()=>openNew(detailDay)}>＋ Ajouter</button></div>
-      {renderOccupation(detailStats,detailPartial,'Occupation de la journée')}
-      {detailPartial&&<p className={ux.estimateNote}>{exact.loading?'Vérification de la journée…':'Estimation basée sur les données reçues. Les créneaux libres ne sont pas confirmés.'}</p>}
+      {renderOccupation(detailStats,detailPartial,'Occupation de la journée',detailCovered)}
+      {detailPartial&&<p className={ux.estimateNote}>{exact.loading?'Vérification de la journée…':!detailCovered?'Cette journée n’est pas entièrement couverte par les données synchronisées.':'Estimation basée sur les données reçues. Les créneaux libres ne sont pas confirmés.'}</p>}
       {exact.error&&<p role="alert" className={ux.estimateNote}>{exact.error}</p>}
-      {renderWarnings(warningsFor(exactData))}
+      {renderWarnings(syncWarningsFor(exactData),!!exact.error||exactData?.iphoneSyncSeverity==='error')}
       {!!detailItems.filter(e=>isExtendedEvent(e,zone)).length&&<div className={ux.extendedGroup}><h3>Journées et longues durées · hors occupation</h3>{detailItems.filter(e=>isExtendedEvent(e,zone)).map(e=>renderEvent(e,detailDay))}</div>}
       <div className={ux.timeline}>{detailItems.filter(e=>!isExtendedEvent(e,zone)).map(e=>renderEvent(e,detailDay))}</div>
       {!detailItems.length&&detailView&&<div className={ux.empty}>{detailPartial?'Aucun événement connu dans les agendas affichés.':'Aucun rendez-vous dans les agendas affichés.'}</div>}

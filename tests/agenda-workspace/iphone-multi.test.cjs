@@ -280,3 +280,50 @@ test('archived selected calendars cannot silently certify availability after imp
   assert.equal(m.multiView(source(meta),range,second).warnings.length,0);
   assert.equal(m.multiView(source(meta),range,second+3*3600000).warnings.length,1);
 });
+
+test('rolling 300-day empty snapshot confirms a missing selected calendar without identical window dates',()=>{
+  const base=select(),hour=3600000;
+  const rolling=(rows,at)=>({...payload(rows,at),from:new Date(at-60000).toISOString(),to:new Date(at-60000+300*86400000).toISOString(),horizonDays:300});
+  let meta=m.receiveMulti(base,rolling([row(a),row(b)],now),now).meta;
+  const at1=now+hour,at2=now+2*hour;
+  meta=m.receiveMulti(m.updateCatalog(meta,[a],at1),rolling([row(a)],at1),at1).meta;
+  assert.ok(meta.entries.find(e=>e.name===b).review);
+  assert.ok(m.publicMulti(source(meta)).catalog.includes(b));
+  const result=m.receiveMulti(m.updateCatalog(meta,[a],at2),rolling([row(a)],at2),at2);
+  assert.equal(result.accepted,true);
+  assert.ok(!m.publicMulti(source(result.meta)).catalog.includes(b));
+  assert.equal(m.multiView(source(result.meta),range,at2).calendars.length,1);
+  assert.equal(m.multiView(source(result.meta),range,at2).warnings.length,0);
+});
+test('unselected absent calendars are archived on a complete accepted import and reappear on return',()=>{
+  let meta=m.receiveMulti(select(),payload([row(a),row(b)]),now).meta;
+  let at=now+60000;
+  meta=m.receiveMulti(m.updateCatalog(meta,[a,b],at),payload([row(a),row(b)],at),at).meta;
+  assert.deepEqual(m.publicMulti(source(meta)).catalog,[a,b]);
+  assert.equal(m.publicMulti(source(meta)).archivedCount,1);
+  at+=60000;
+  meta=m.receiveMulti(m.updateCatalog(meta,[a,b,'Vide'],at),payload([row(a),row(b)],at),at).meta;
+  assert.ok(m.publicMulti(source(meta)).catalog.includes('Vide'));
+  assert.equal(m.publicMulti(source(meta)).archivedCount,0);
+});
+test('rolling window must have two independent fresh catalogues; no confirmation on replay',()=>{
+  const hour=3600000,rolling=(rows,at)=>({...payload(rows,at),from:new Date(at-60000).toISOString(),to:new Date(at-60000+300*86400000).toISOString(),horizonDays:300});
+  let meta=m.receiveMulti(select(),rolling([row(a),row(b)],now),now).meta;
+  let at=now+hour;
+  meta=m.receiveMulti(m.updateCatalog(meta,[a],at),rolling([row(a)],at),at).meta;
+  at+=hour;
+  meta=m.receiveMulti(meta,rolling([row(a)],at),at).meta;
+  assert.ok(m.publicMulti(source(meta)).catalog.includes(b));
+  assert.ok(meta.entries.find(e=>e.name===b).review);
+});
+test('date coverage is separate from real stale or error alerts; server still reports unknown availability',()=>{
+  const meta=m.receiveMulti(select(),payload([row(a),row(b)]),now).meta;
+  const historical={start:'2026-12-01T00:00:00.000Z',end:range.end};
+  const v=m.multiView(source(meta),historical,now);
+  assert.equal(v.warnings.length,2);
+  assert.ok(v.warnings.every(w=>w.kind==='coverage'));
+  assert.equal(v.coverage.length,2);
+  assert.equal(m.multiView(source(meta),range,now).warnings.length,0);
+  assert.ok(m.multiView(source(meta),range,now+3*3600000).warnings.every(w=>w.kind==='stale'));
+  assert.ok(m.multiView({...source(meta),last_sync_status:'error'},range,now).warnings.every(w=>w.kind==='error'));
+});

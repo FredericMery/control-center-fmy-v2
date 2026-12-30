@@ -210,3 +210,7 @@
 .eventBody small{color:color-mix(in srgb,var(--event-accent) 70%,#d1dce5)}
 .filterOptions label:has(input:checked){color:#e7f2f4}
 .filterAll[aria-pressed=true]{color:#a9dfd4}
+
+.statusDot[data-state=error]{background:#f08d9b;box-shadow:0 0 9px #f08d9b55}
+.warning[data-severity=error]{background:#f08d9b0c;border-color:#f08d9b55;color:#f4b4be}
+.warning[data-severity=error] a{color:#f4b4be}

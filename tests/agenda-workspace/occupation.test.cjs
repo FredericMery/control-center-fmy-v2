@@ -61,3 +61,13 @@ test('agenda initial filter honors saved visibility, manual overrides never muta
   assert.deepEqual(agendaFilterKeys(keys,hidden),['work','family']);
   assert.deepEqual(hidden,['legacy','hplus']);
 });
+
+test('day rates are not reported as zero if a displayed iPhone calendar is outside its verified window',()=>{
+  const {iphoneDayCovered}=load('lib/calendar/workspace/occupation.ts');
+  const coverage=[{key:'a',from:wallTime('2026-12-30','00:00',zone),to:wallTime('2027-01-30','00:00',zone)},{key:'b',from:null,to:null}];
+  assert.equal(iphoneDayCovered('2026-12-29',zone,coverage,['a']),false);
+  assert.equal(iphoneDayCovered('2026-12-30',zone,coverage,['a']),true);
+  assert.equal(iphoneDayCovered('2027-01-30',zone,coverage,['a']),false);
+  assert.equal(iphoneDayCovered('2026-12-30',zone,coverage,['a','b']),false);
+  assert.equal(iphoneDayCovered('2026-12-29',zone,coverage,['hplus']),true);
+});
