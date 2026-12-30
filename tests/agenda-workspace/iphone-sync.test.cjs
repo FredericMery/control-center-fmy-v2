@@ -150,3 +150,87 @@ test('bridge diagnostic logs identify stages without logging credentials or cale
   assert.match(log,/snapshot rejected stage=authorization-format status=401/);
   for(const secret of [token,code,'INVALID-CREDENTIAL',lines[0],lines[1],id]) assert.ok(!log.includes(secret));
 });
+
+test('calendar choice is user-confirmed only after a new successful receipt',()=>{
+  const selection=load('lib/calendar/workspace/iphoneSelection.ts');
+  const client=load('lib/calendar/workspace/iphoneSelectionClient.ts');
+  const before='2027-01-03T10:00:00.000Z',receipt='2027-01-03T10:00:05.000Z';
+  const status={connected:true,pairPending:false,lastSync:receipt,count:2,waiting:false,review:false,stale:false};
+  const input={name:' Calendrier ',after:before,receipt,confirmed:true};
+  assert.deepEqual(selection.confirmSelection(input,status,Date.parse(receipt)),{name:'Calendrier',receipt,confirmedAt:receipt});
+  for(const s of [{...status,lastSync:before},{...status,waiting:true},{...status,review:true},{...status,stale:true},{...status,pairPending:true},{...status,connected:false}])assert.throws(()=>selection.confirmSelection(input,s),/réception/);
+  for(const v of [{...input,confirmed:false},{...input,after:receipt},{...input,receipt:before},{...input,name:''},{...input,name:'a\nb'}])assert.throws(()=>selection.confirmSelection(v,status));
+  assert.equal(selection.readSelection({name:'Calendrier',confirmedAt:'bad',receipt}),null);
+  assert.match(client.OPEN_SHORTCUT,/^shortcuts:\/\/open-shortcut\?name=H%2B%20Calendar%20Sync$/);
+  assert.match(client.calendarChangePrompt('Calendrier'),/Ne recrée aucun raccourci ni aucune automatisation/);
+  assert.match(client.calendarChangePrompt('Calendrier'),/Authorization et x-vercel-protection-bypass/);
+});
+test('calendar selection route authenticates and preserves existing settings without touching tokens or snapshots',async()=>{
+  const model=load('lib/calendar/workspace/iphoneSelection.ts');
+  let writes=0,uid='A';
+  const metadata={agenda_workspace:{defaultCalendar:'hplus'},other:{a:1}};
+  const receipt='2027-01-03T10:00:05.000Z';
+  const status={connected:true,pairPending:false,lastSync:receipt,count:2,waiting:false,review:false,stale:false};
+  const db={from(table){assert.equal(table,'scheduling_preferences');return {select(field){assert.equal(field,'metadata');return this;},eq(k,v){assert.equal(k,'user_id');assert.equal(v,'A');return this;},async maybeSingle(){return {data:{metadata},error:null};},async upsert(row,opts){writes++;assert.equal(row.user_id,'A');assert.equal(opts.onConflict,'user_id');assert.deepEqual(row.metadata.agenda_workspace,metadata.agenda_workspace);assert.deepEqual(row.metadata.other,metadata.other);assert.equal(row.metadata.iphone_calendar_selection.name,'Calendrier');assert.equal(row.metadata.iphone_calendar_selection.receipt,receipt);return {error:null};}};}};
+  const route=load('app/api/calendar/iphone-sync/selection/route.ts',{
+    '@/lib/calendar/workspace/serverAuth':{db,userFor:async()=>uid,json:(body,status=200)=>({body,status})},
+    '@/lib/calendar/workspace/iphoneSync':{bridgeStatus:async user=>{assert.equal(user,'A');return status;},readBridgeBody:async req=>req.json()},
+    '@/lib/calendar/workspace/iphoneSyncModel':m,
+    '@/lib/calendar/workspace/iphoneSelection':model,
+  });
+  const req=()=>new Request('https://example.com',{method:'PATCH',body:JSON.stringify({name:'Calendrier',after:'2027-01-03T10:00:00.000Z',receipt,confirmed:true})});
+  uid=null;assert.equal((await route.GET(req())).status,401);assert.equal((await route.POST(req())).status,401);assert.equal((await route.PATCH(req())).status,401);assert.equal(writes,0);
+  uid='A';assert.equal((await route.GET(req())).body.selection,null);assert.equal((await route.POST(req())).body.status.lastSync,receipt);assert.equal((await route.PATCH(req())).status,200);assert.equal(writes,1);
+});
+
+test('universal install only on stable H+ origin with a valid Apple share URL; no embedded credential',()=>{
+  const o=load('lib/calendar/workspace/iphoneOnboarding.ts');
+  const link='https://www.icloud.com/shortcuts/'+'a'.repeat(32);
+  assert.equal(o.publicInstallLink(link,o.IPHONE_PUBLIC_ORIGIN),link);
+  for(const u of [undefined,'https://evil.example/shortcuts/'+'a'.repeat(32),link+'?secret=x',link+'/extra','http://www.icloud.com/shortcuts/'+'a'.repeat(32)])assert.equal(o.publicInstallLink(u,o.IPHONE_PUBLIC_ORIGIN),null);
+  assert.equal(o.publicInstallLink(link,'https://preview.vercel.app'),null);
+  const prompt=o.universalTemplatePrompt();
+  assert.ok(prompt.includes(o.IPHONE_PUBLIC_ORIGIN+'/api/calendar/iphone-sync/pair'));
+  assert.ok(prompt.includes(o.IPHONE_PUBLIC_ORIGIN+'/api/calendar/iphone-sync/snapshot'));
+  assert.ok(prompt.includes('HPlusAgendaIPhone-v1.json'));
+  assert.doesNotMatch(prompt,/x-vercel-protection-bypass|TEST H\+|hp-sync\.[0-9a-f]{8}-/);
+  assert.notEqual(o.shortcutName('legacy'),o.shortcutName('universal-v1'));
+  assert.match(o.shortcutRun(o.shortcutName('universal-v1'),true),/input=clipboard$/);
+  assert.match(o.automationPrompt(o.shortcutName('universal-v1')),/Réutilise les déclencheurs déjà présents/);
+});
+test('fresh onboarding requires receipt from a new pairing of the correct version',()=>{
+  const o=load('lib/calendar/workspace/iphoneOnboarding.ts');
+  const issued=Date.parse('2027-01-03T10:00:00Z');
+  const good={connected:true,pairPending:false,shortcutVersion:'universal-v1',pairedAt:new Date(issued+1000).toISOString()};
+  assert.equal(o.pairedForSetup(good,issued,'universal-v1'),true);
+  for(const s of [null,{...good,pairedAt:null},{...good,pairedAt:new Date(issued-1000).toISOString()},{...good,pairPending:true},{...good,connected:false},{...good,shortcutVersion:'legacy'}])assert.equal(o.pairedForSetup(s,issued,'universal-v1'),false);
+});
+test('old and universal users remain isolated; version only changes after successful pairing and persists through receipts',async()=>{
+  const db=mockDB(),api=load('lib/calendar/workspace/iphoneSync.ts',{'./serverAuth':{db},'./iphoneSyncModel':m});
+  const old=await api.startPairing('existing'),{token:oldToken}=await api.acceptPairing(old.code);
+  const next=await api.startPairing('new','universal-v1');
+  assert.equal((await api.bridgeStatus('new')).shortcutVersion,'legacy');
+  const {token:newToken}=await api.acceptPairing(next.code);
+  const ms=Date.now(),tomorrow=new Date(ms+86400000);tomorrow.setUTCHours(10,0,0,0);
+  const good=payload(ms,[tomorrow.toISOString()+'|'+new Date(+tomorrow+3600000).toISOString()]);
+  await api.receiveSnapshot(newToken,good);
+  let status=await api.bridgeStatus('new');assert.equal(status.shortcutVersion,'universal-v1');assert.ok(Date.parse(status.pairedAt)>=Date.parse(next.issuedAt));
+  assert.equal(status.count,1);assert.equal((await api.bridgeStatus('existing')).count,null);
+  await api.receiveSnapshot(oldToken,good);assert.equal((await api.bridgeStatus('existing')).shortcutVersion,'legacy');
+  const renewal=await api.startPairing('existing','universal-v1');assert.equal((await api.bridgeStatus('existing')).shortcutVersion,'legacy');
+  await api.acceptPairing(renewal.code);assert.equal((await api.bridgeStatus('existing')).shortcutVersion,'universal-v1');
+  await assert.rejects(api.receiveSnapshot(oldToken,good),/révoquée/);
+  await api.disconnectBridge('existing');assert.equal((await api.bridgeStatus('new')).connected,true);
+  assert.equal((await api.bridgeStatus('new')).shortcutVersion,'universal-v1');
+});
+test('pair endpoint rejects extra fields before accepting an association',async()=>{
+  let calls=0;
+  const route=load('app/api/calendar/iphone-sync/pair/route.ts',{
+    '@/lib/calendar/workspace/serverAuth':{json:(body,status=200)=>({body,status})},
+    '@/lib/calendar/workspace/iphoneSyncModel':m,
+    '@/lib/calendar/workspace/iphoneSync':{readBridgeBody:async req=>req.json(),acceptPairing:async()=>{calls++;return {connected:true};}}
+  });
+  const req=body=>new Request('https://example.com',{method:'POST',body:JSON.stringify(body)});
+  assert.equal((await route.POST(req({code:'x',events:[]}))).status,400);
+  assert.equal((await route.POST(req({code:'x'}))).status,200);assert.equal(calls,1);
+});

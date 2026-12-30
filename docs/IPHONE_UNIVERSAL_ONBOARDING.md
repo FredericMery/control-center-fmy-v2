@@ -1,0 +1,29 @@
+# H+ — mise en service universelle du calendrier iPhone
+
+## Expérience utilisateur
+1. Ouvrir Agenda > Mes calendriers > Connecter mon calendrier, puis autoriser le partage des plages occupées.
+2. Installer le raccourci unique **H+ Agenda iPhone** depuis le lien Apple iCloud. Choisir le calendrier exact dans la question d'importation (si le filtre Apple accepte la question) ou dans le sélecteur natif du filtre Calendrier est. Il doit déjà exister dans Calendrier sur l'iPhone. Aucun mot de passe Outlook/iCloud.
+3. Copier la clé à usage unique et lancer le raccourci. H+ attend une nouvelle association de la version prévue et une nouvelle photographie acceptée. Vérifier les créneaux, donner le nom du calendrier sélectionné et confirmer. Une lecture vide initiale nécessite deux lectures espacées d'au moins cinq minutes.
+4. Si souhaité, ouvrir l'automatisation guidée et copier le prompt Apple Intelligence. Vérifier les déclencheurs réels et une réception à l'heure suivante, téléphone verrouillé mais allumé.
+5. Le calendrier iPhone est une source d'occupation seule ; créer des rendez-vous utilise le calendrier d'écriture choisi séparément.
+
+## Préparer le modèle Apple une seule fois
+Le prompt canonique est dans lib/calendar/workspace/iphoneOnboarding.ts (universalTemplatePrompt) et copiable dans la Preview, même pour Fred déjà connecté.
+- Créer un **nouveau** raccourci H+ Agenda iPhone, pas une copie contenant les valeurs de la connexion existante.
+- Le modèle doit cibler https://control-center-fmy-v2.vercel.app (domaine de production Vercel vérifié le 29/12/2026). Le domaine de Preview est protégé et ne doit pas être inscrit dans le modèle public. Ne désactiver aucune protection de Preview. Le code d'association personnel et le jeton Bearer H+ suffisent une fois les routes API effectivement publiées.
+- Le fichier de configuration distinct HPlusAgendaIPhone-v1.json est créé à l'exécution, pas partagé. Vérifier la lecture conditionnelle d'un fichier absent. Vérifier que le raccourci est utilisable avec un second compte et un état vierge; l'iCloud Drive est synchronisé entre appareils du même Apple ID et ne doit pas être partagé avec d'autres utilisateurs. Un seul compte H+ associé pour le raccourci sur un appareil/dossier iCloud. Ne jamais utiliser un dossier partagé. Préférer un stockage local privé si le parcours Apple le permet et si l'importation sans erreur a été validée.
+- Dans les réglages du raccourci, ajouter si possible une question d'importation sur le champ Calendrier du filtre (demander de choisir son calendrier). Vérifier que le calendrier du créateur ne figure pas dans le modèle, qu'aucune donnée personnelle, aucun secret ou fichier ne figure dans les actions, qu'aucune autorisation d'envoi d'événements complets n'est acceptée.
+- Utiliser Partager > Copier le lien iCloud. H+ ne peut pas fabriquer ou signer ce lien depuis le web. Si la question d'importation n'est pas prise en charge par ce champ Apple, guider la sélection unique dans l'action Rechercher les événements du calendrier.
+- Tester l'import depuis ce lien sur un deuxième iPhone (y compris sans Apple Intelligence), autorisations, filtre, premier fichier absent, compte vierge, seconde lecture et écran verrouillé. Vérifier que les en-têtes et les six valeurs dynamiques sont exacts. Si Apple affiche une demande de transmission des événements de calendrier complets, refuser et rectifier le modèle avant diffusion.
+- Une fois le lien validé, renseigner NEXT_PUBLIC_HPLUS_CALENDAR_SHORTCUT_URL dans Vercel pour Production, puis redéployer. L'interface n'affiche l'installation publique que sur le domaine de production et pour un lien iCloud au format attendu. Aucun lien fictif n'est affiché.
+
+## Sécurité et non-régression
+- Les anciennes associations et déclencheurs H+ Calendar Sync restent en place. Le modèle public porte un nom et un fichier distincts. La version du raccourci est liée à une association réussie, pas à l'ouverture du formulaire.
+- Le serveur stocke un hash des codes et jetons. Aucun secret partagé. Code à usage unique de dix minutes ; le jeton ne donne que le droit d'envoyer la photo d'occupation de sa source. Un jeton ne peut pas choisir l'identité de son compte via le corps JSON.
+- Lors d'un nouvel appairage, une réception de l'ancien raccourci pendant la génération ou après expiration du code ne peut pas valider le nouveau parcours : l'horodatage de l'association et la version attendue sont contrôlés, puis l'utilisateur confirme le calendrier et la réception.
+- Déconnexion ou réassociation réussie invalide les anciens jetons. La sélection affichée doit correspondre à la dernière association.
+- Les données brutes des événements ne doivent pas quitter le téléphone. Le serveur ne stocke que les six champs attendus ; il rejette les structures étrangères. Le serveur ne peut toutefois pas empêcher un raccourci mal configuré d'envoyer des détails jusqu'à l'API : validation du modèle Apple avant publication indispensable.
+- Avant ouverture générale : audit des routes publiques, limites et protection anti-abus, vérification RLS/isolation avec deux vrais comptes de test, recette des calendriers vides, rendez-vous en cours, récurrences, fuseaux/DST, et test réel d'automatisation. Les comptes déjà associés ne sont pas migrés automatiquement. Aucune mise en production à ce stade.
+
+## Limites
+PWA : aucun accès direct à EventKit et pas de création automatique d'automatisations iOS. Le lien iCloud partage le raccourci, pas les déclencheurs personnels de chaque iPhone. Les horaires proposés (7h–22h) sont modifiables selon le besoin; durant la nuit le délai de fraîcheur de deux heures peut expirer. Ne pas promettre une disponibilité en temps réel ni garantir l'exécution lorsqu'un iPhone est éteint. La version partagée n'a pas encore été générée/signée sur un appareil Apple ni testée sur un compte vierge réel.

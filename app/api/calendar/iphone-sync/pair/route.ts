@@ -9,6 +9,7 @@ export async function POST(req:NextRequest){
   let stage='read-body';
   try{
     const body=await readBridgeBody(req,2048);
+    if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length!==1||!Object.prototype.hasOwnProperty.call(body,'code'))throw new BridgeError('Code d’association requis.');
     stage='validate-and-associate';
     const result=await acceptPairing(body?.code);
     console.info('HPLUS_IPHONE pair succeeded');

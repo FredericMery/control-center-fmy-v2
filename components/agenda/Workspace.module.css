@@ -66,3 +66,5 @@
 .link{color:var(--agenda);font-size:13px;text-decoration:underline;text-underline-offset:3px}
 @media(min-width:700px){.shell{padding:26px 26px 90px}.overlay{align-items:center}.eventList{gap:10px}.event{min-height:80px}}
 @media(prefers-reduced-motion:no-preference){.event,.button,.primary,.day{transition:background .15s,border-color .15s}}
+
+.settingsSummary{cursor:pointer;color:#c9e6e2;font-weight:650;font-size:15px;line-height:1.6}.settingsSummary::marker{color:#a8d9d0}.settingsContent{display:grid;gap:12px;padding-top:13px}
