@@ -7,8 +7,8 @@ function load(file){
   const req=id=>id.startsWith('.')?load(path.relative(path.resolve(__dirname,'../../'),path.resolve(path.dirname(filename),id+'.ts'))):require(id);
   new Function('require','module','exports',source)(req,m,m.exports);return m.exports;
 }
-const {wallTime}=load('lib/calendar/workspace/model.ts');
-const {occupationForDay,occupationForPeriod}=load('lib/calendar/workspace/occupation.ts');
+const {wallTime,freeSlots}=load('lib/calendar/workspace/model.ts');
+const {occupationForDay,occupationForPeriod,isExtendedEvent}=load('lib/calendar/workspace/occupation.ts');
 const day='2026-12-29',zone='Europe/Paris';
 const prefs={day_start_time:'09:00',day_end_time:'18:00',lunch_start_time:'12:00',lunch_end_time:'13:00',minimum_buffer_minutes:15,allow_meetings_on_weekends:false};
 const e=(a,b,key='cal',blocking=true,d=day)=>({start:wallTime(d,a,zone),end:wallTime(d,b,zone),calendarKey:key,blocking});
@@ -25,7 +25,19 @@ test('protected time excluded even if occupied; weekends zero',()=>{
   assert.deepEqual(occupationForDay(day,zone,p,[e('09:00','12:00')],[]),{workingMinutes:390,bookedMinutes:90,unbookedMinutes:300});
   assert.deepEqual(occupationForDay('2027-01-02',zone,p,[],[]),{workingMinutes:0,bookedMinutes:0,unbookedMinutes:0});
 });
-test('all-day busy and period aggregation',()=>{
-  const events=[e('00:00','23:59')];assert.deepEqual(occupationForPeriod([day,'2026-12-30'],zone,prefs,events,[]),{workingMinutes:960,bookedMinutes:480,unbookedMinutes:480});
+test('all-day, legacy full-day and multi-day events excluded from occupation only',()=>{
+  const events=[e('00:00','23:59'),{...e('09:00','10:00'),allDay:true},{...e('10:00','11:00'),end:wallTime('2026-12-31','11:00',zone)},e('14:00','15:00')];
+  assert.deepEqual(occupationForPeriod([day,'2026-12-30'],zone,prefs,events,[]),{workingMinutes:960,bookedMinutes:60,unbookedMinutes:900});
+  assert.deepEqual(freeSlots(events,wallTime(day,'09:00',zone),wallTime(day,'18:00',zone),zone,prefs,30),[]);
+});
+test('short overnight events still count during working hours',()=>{
+  const overnight={...e('17:00','18:00'),end:wallTime('2026-12-30','10:00',zone)};
+  assert.equal(isExtendedEvent(overnight,zone),false);
+  assert.equal(occupationForPeriod([day,'2026-12-30'],zone,prefs,[overnight],[]).bookedMinutes,120);
+});
+test('civil all-day event on DST transition is excluded even when shorter than 24h',()=>{
+  const event={start:wallTime('2027-03-28','00:00',zone),end:wallTime('2027-03-29','00:00',zone),allDay:false};
+  assert.equal(Date.parse(event.end)-Date.parse(event.start),23*3600000);
+  assert.equal(isExtendedEvent(event,zone),true);
 });
 test('invalid working time never generates a fabricated zero',()=>assert.equal(occupationForDay(day,zone,{...prefs,day_start_time:'18:00'},[],[]),null));
