@@ -21,7 +21,9 @@ type MissingCalendar={name:string;firstAt:string};
 type ArchivedCalendar={name:string;archivedAt:string};
 const ARCHIVE_CONFIRM_MS=5*60000;
 const CATALOG_MAX_AGE_MS=30*60000;
-export type MultiMeta={adapter:string;catalog:string[];selected:string[];revision:number;entries:Entry[];lastCapture?:string;lastSignature?:string;catalogAt?:string;showTitles?:boolean;maskTitles?:boolean;colorSlots?:ColorSlot[];titlesReceivedAt?:string;horizonDays?:MultiHorizon;dynamicHorizon?:boolean;observedCatalog?:string[];catalogProcessedAt?:string;missingCalendars?:MissingCalendar[];archivedCalendars?:ArchivedCalendar[];recentCaptures?:string[]};
+export type MultiCadence=30|60;
+export function configuredCadence(m:MultiMeta):MultiCadence{return m.syncMinutes===30?30:60;}
+export type MultiMeta={syncMinutes?:MultiCadence;adapter:string;catalog:string[];selected:string[];revision:number;entries:Entry[];lastCapture?:string;lastSignature?:string;catalogAt?:string;showTitles?:boolean;maskTitles?:boolean;colorSlots?:ColorSlot[];titlesReceivedAt?:string;horizonDays?:MultiHorizon;dynamicHorizon?:boolean;observedCatalog?:string[];catalogProcessedAt?:string;missingCalendars?:MissingCalendar[];archivedCalendars?:ArchivedCalendar[];recentCaptures?:string[]};
 export function multiId(uid:string,key:string){return sourceId(uid+'|multi-v2',key);}
 export function isMultiSource(s:CalendarSource){return s.provider==='manual'&&s.metadata?.adapter===MULTI_ADAPTER;}
 export const initialMulti=():MultiMeta=>({adapter:MULTI_ADAPTER,catalog:[],selected:[],revision:0,entries:[],horizonDays:DEFAULT_MULTI_HORIZON});
@@ -37,14 +39,14 @@ export function catalogNames(body:unknown){const v=obj(body,['names']);if(typeof
 }
 export function readMulti(s:CalendarSource):MultiMeta{
   const x=s.metadata as unknown as MultiMeta;
-  return {adapter:MULTI_ADAPTER,catalog:x.catalog||[],selected:x.selected||[],revision:x.revision||0,entries:x.entries||[],lastCapture:x.lastCapture,lastSignature:x.lastSignature,catalogAt:x.catalogAt,showTitles:x.showTitles===true,maskTitles:x.maskTitles===true,horizonDays:configuredDays(x),dynamicHorizon:x.dynamicHorizon===true,colorSlots:x.colorSlots,observedCatalog:x.observedCatalog,catalogProcessedAt:x.catalogProcessedAt,missingCalendars:x.missingCalendars,archivedCalendars:x.archivedCalendars,recentCaptures:x.recentCaptures,titlesReceivedAt:x.showTitles===true?x.titlesReceivedAt:undefined};
+  return {adapter:MULTI_ADAPTER,catalog:x.catalog||[],selected:x.selected||[],revision:x.revision||0,entries:x.entries||[],lastCapture:x.lastCapture,lastSignature:x.lastSignature,catalogAt:x.catalogAt,showTitles:x.showTitles===true,maskTitles:x.maskTitles===true,horizonDays:configuredDays(x),syncMinutes:configuredCadence(x),dynamicHorizon:x.dynamicHorizon===true,colorSlots:x.colorSlots,observedCatalog:x.observedCatalog,catalogProcessedAt:x.catalogProcessedAt,missingCalendars:x.missingCalendars,archivedCalendars:x.archivedCalendars,recentCaptures:x.recentCaptures,titlesReceivedAt:x.showTitles===true?x.titlesReceivedAt:undefined};
 }
 export function updateCatalog(meta:MultiMeta,names:string[],now=Date.now()):MultiMeta{
   const catalog=[...new Set([...meta.selected,...names,...meta.catalog])].slice(0,MAX_NAMES);
   return {...meta,catalog,observedCatalog:[...names],catalogAt:new Date(now).toISOString()};
 }
 export function selectMulti(meta:MultiMeta,body:unknown):MultiMeta{
-  const x=obj(body,['selected','revision','showTitles','maskTitles','horizonDays']);
+  const x=obj(body,['selected','revision','showTitles','maskTitles','horizonDays','syncMinutes']);
   if(x.revision!==meta.revision)throw new BridgeError('La liste a changé. Actualise les calendriers.',409);
   if(!Array.isArray(x.selected)||x.selected.length>MAX_SELECTED)throw new BridgeError('Sélectionne au maximum 20 agendas.');
   const selected=[...new Set(x.selected.map(validName))];
@@ -53,24 +55,27 @@ export function selectMulti(meta:MultiMeta,body:unknown):MultiMeta{
   const showTitles=x.showTitles===undefined?meta.showTitles===true:x.showTitles;
   if(x.maskTitles!==undefined&&typeof x.maskTitles!=='boolean')throw new BridgeError('Préférence de masquage invalide.');
   const maskTitles=x.maskTitles===undefined?meta.maskTitles===true:x.maskTitles;
+  if(x.syncMinutes!==undefined&&x.syncMinutes!==30&&x.syncMinutes!==60)throw new BridgeError('Fréquence de synchronisation invalide.');
+  const syncMinutes=x.syncMinutes===undefined?configuredCadence(meta):x.syncMinutes as MultiCadence;
   const horizonDays=x.horizonDays===undefined?configuredDays(meta):horizon(x.horizonDays);
   const changed=JSON.stringify(selected)!==JSON.stringify(meta.selected);
   const horizonChanged=horizonDays!==configuredDays(meta);
   // A display-only change must not invalidate an in-flight snapshot or mark availability stale.
-  if(!changed&&!horizonChanged&&showTitles===(meta.showTitles===true))return maskTitles===(meta.maskTitles===true)?meta:{...meta,maskTitles};
+  if(!changed&&!horizonChanged&&showTitles===(meta.showTitles===true))return maskTitles===(meta.maskTitles===true)&&syncMinutes===configuredCadence(meta)?meta:{...meta,maskTitles,syncMinutes};
   const existing=meta.colorSlots||meta.selected.map((name,slot)=>({name,slot}));
   const colorSlots=existing.filter(c=>selected.includes(c.name)&&Number.isInteger(c.slot)&&c.slot>=0&&c.slot<COLORS.length);
   for(const name of selected)if(!colorSlots.some(c=>c.name===name)){
     const slot=COLORS.findIndex((_,i)=>!colorSlots.some(c=>c.slot===i));colorSlots.push({name,slot});
   }
-  return {...meta,selected,showTitles,maskTitles,horizonDays,colorSlots,...(horizonChanged?{missingCalendars:[],observedCatalog:undefined}:{}),revision:meta.revision+1,entries:meta.entries.filter(e=>selected.includes(e.name)).map(e=>({...e,named:showTitles?e.named:undefined})),titlesReceivedAt:showTitles&&!changed?meta.titlesReceivedAt:undefined,lastCapture:undefined,lastSignature:undefined};
+  return {...meta,selected,showTitles,maskTitles,horizonDays,syncMinutes,colorSlots,...(horizonChanged?{missingCalendars:[],observedCatalog:undefined}:{}),revision:meta.revision+1,entries:meta.entries.filter(e=>selected.includes(e.name)).map(e=>({...e,named:showTitles?e.named:undefined})),titlesReceivedAt:showTitles&&!changed?meta.titlesReceivedAt:undefined,lastCapture:undefined,lastSignature:undefined};
 }
 export function activeMultiNames(meta:MultiMeta){const archived=new Set((meta.archivedCalendars||[]).map(a=>a.name));return meta.selected.filter(n=>!archived.has(n));}
-export function observedHourly(meta:MultiMeta,now=Date.now()){
+export function observedCadence(meta:MultiMeta,minutes:MultiCadence=configuredCadence(meta),now=Date.now()){
   const captures=(meta.recentCaptures||[]).map(Date.parse).filter(Number.isFinite).sort((a,b)=>a-b);
-  if(captures.length<3||now-captures[captures.length-1]>STALE_MS)return false;
-  const recent=captures.slice(-3);return recent.slice(1).every((at,i)=>at-recent[i]>=45*60000&&at-recent[i]<=75*60000);
+  if(captures.length<3||now-captures[captures.length-1]>(minutes+15)*60000)return false;
+  const recent=captures.slice(-3);return recent.slice(1).every((at,i)=>at-recent[i]>=(minutes- Math.min(15,minutes/4))*60000&&at-recent[i]<=(minutes+Math.min(15,minutes/4))*60000);
 }
+export function observedHourly(meta:MultiMeta,now=Date.now()){return observedCadence(meta,60,now);}
 function freshCatalog(meta:MultiMeta,capturedAt:string,now:number){
   const at=meta.catalogAt,observed=meta.observedCatalog;
   // Catalogue is derived from events; never treat an empty, stale or replayed catalogue as proof.
@@ -202,7 +207,7 @@ export function publicMulti(s:CalendarSource|null){
   const active=activeMultiNames(m),archived=new Set((m.archivedCalendars||[]).map(a=>a.name));
   const snapshots=active.map(name=>m.entries.find(e=>e.name===name)?.snapshot);
   const coveredDays=snapshots.length&&snapshots.every(Boolean)?Math.min(...snapshots.map(snap=>Math.round((Date.parse(snap!.to)-Date.parse(snap!.from))/86400000))):null;
-  return {horizonDays:configuredDays(m),coveredDays,dynamicHorizon:m.dynamicHorizon===true,connected:!!(s?.is_enabled&&s.access_token),pairPending:!!(s?.refresh_token&&s.token_expires_at&&Date.parse(s.token_expires_at)>Date.now()),catalog:m.catalog.filter(n=>!archived.has(n)),selected:m.selected,activeSelectedCount:active.length,archivedCount:archived.size,hourlyObserved:observedHourly(m),revision:m.revision,showTitles:m.showTitles===true,maskTitles:m.maskTitles===true,titlesReceivedAt:m.showTitles===true?m.titlesReceivedAt||null:null,catalogAt:m.catalogAt||null,lastSync:s?.last_sync_at||null,calendars:active.map(name=>{const e=m.entries.find(x=>x.name===name);return {name,color:s?multiCalendar(s,name).color:undefined,count:e?.snapshot?.count??null,lastCapture:e?.snapshot?.capturedAt||null,review:!!e?.review,stale:s?.last_sync_status==='waiting'||!e?.snapshot||Date.now()-Date.parse(e.snapshot.capturedAt)>STALE_MS};})};
+  return {syncMinutes:configuredCadence(m),cadenceObserved:observedCadence(m),horizonDays:configuredDays(m),coveredDays,dynamicHorizon:m.dynamicHorizon===true,connected:!!(s?.is_enabled&&s.access_token),pairPending:!!(s?.refresh_token&&s.token_expires_at&&Date.parse(s.token_expires_at)>Date.now()),catalog:m.catalog.filter(n=>!archived.has(n)),selected:m.selected,activeSelectedCount:active.length,archivedCount:archived.size,hourlyObserved:observedHourly(m),revision:m.revision,showTitles:m.showTitles===true,maskTitles:m.maskTitles===true,titlesReceivedAt:m.showTitles===true?m.titlesReceivedAt||null:null,catalogAt:m.catalogAt||null,lastSync:s?.last_sync_at||null,calendars:active.map(name=>{const e=m.entries.find(x=>x.name===name);return {name,color:s?multiCalendar(s,name).color:undefined,count:e?.snapshot?.count??null,lastCapture:e?.snapshot?.capturedAt||null,review:!!e?.review,stale:s?.last_sync_status==='waiting'||!e?.snapshot||Date.now()-Date.parse(e.snapshot.capturedAt)>STALE_MS};})};
 }
 
 /** Keep compatibility for accounts still relying on a legacy bridge. Once the new

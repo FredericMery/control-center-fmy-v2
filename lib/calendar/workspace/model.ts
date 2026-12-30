@@ -1,3 +1,4 @@
+import {schoolZone,type SchoolZone} from './schoolHolidays';
 export type CalendarChoice = {
   key: string; sourceId: string | null; calendarId: string | null;
   provider: string; label: string; writable: boolean; primary: boolean; color?: string;
@@ -7,11 +8,11 @@ export type WorkspaceEvent = {
   title: string; start: string; end: string; allDay: boolean; blocking: boolean;
   location: string; description: string; editable: boolean; provider: string;
 };
-export type WorkspacePreferences = { defaultCalendar: string; hidden: string[]; ignoredForAvailability: string[] };
+export type WorkspacePreferences = { defaultCalendar: string; hidden: string[]; ignoredForAvailability: string[]; schoolZone?:SchoolZone };
 export type IphoneCoverage = {key:string;from:string|null;to:string|null};
 export type WorkspaceData = {
   calendars: CalendarChoice[]; events: WorkspaceEvent[]; warnings: string[]; occupationWarnings?: string[]; iphoneCoverage?: IphoneCoverage[]; iphoneCoverageWarnings?: string[]; iphoneSyncSeverity?: 'ok'|'stale'|'warning'|'error';
-  preferences: WorkspacePreferences; timezone: string; checkedAt: string; accounts?: string[]; iphoneSync?: {lastSync:string|null;hourlyObserved:boolean};
+  preferences: WorkspacePreferences; timezone: string; checkedAt: string; accounts?: string[]; iphoneSync?: {lastSync:string|null;hourlyObserved:boolean;syncMinutes?:30|60;cadenceObserved?:boolean};
 };
 export type EventDraft = { title: string; start: string; end: string; location?: string; description?: string; calendarKey: string; type?: 'pro'|'perso'; requestId?: string };
 export const INTERNAL = 'hplus';
@@ -24,7 +25,7 @@ export function normalizePrefs(value: unknown): WorkspacePreferences {
   const x = value && typeof value === 'object' ? value as Record<string, unknown> : {};
   const safe = (v: unknown) => Array.isArray(v) ? [...new Set(v.filter((s): s is string => typeof s === 'string' && s.length <= 2048))].slice(0, 100) : [];
   return { defaultCalendar: typeof x.defaultCalendar === 'string' && x.defaultCalendar.length <= 2048 ? x.defaultCalendar : INTERNAL,
-    hidden: safe(x.hidden), ignoredForAvailability: safe(x.ignoredForAvailability) };
+    hidden: safe(x.hidden), ignoredForAvailability: safe(x.ignoredForAvailability), schoolZone:schoolZone(x.schoolZone) };
 }
 export function validRange(start: string, end: string, maxDays = 93) {
   const a = Date.parse(start), b = Date.parse(end);

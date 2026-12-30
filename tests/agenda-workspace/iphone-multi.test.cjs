@@ -337,3 +337,14 @@ test('date coverage is separate from real stale or error alerts; server still re
   assert.ok(m.multiView(source(meta),range,now+3*3600000).warnings.every(w=>w.kind==='stale'));
   assert.ok(m.multiView({...source(meta),last_sync_status:'error'},range,now).warnings.every(w=>w.kind==='error'));
 });
+test('cadence is account scoped metadata and changes without invalidating snapshots or revision',()=>{
+ const meta={...select(),lastCapture:'2027-01-03T10:00:00Z',recentCaptures:['2027-01-03T09:00:00Z','2027-01-03T09:30:00Z','2027-01-03T10:00:00Z']};
+ assert.equal(m.configuredCadence(meta),60);
+ const changed=m.selectMulti(meta,{selected:meta.selected,revision:meta.revision,syncMinutes:30});
+ assert.equal(changed.revision,meta.revision);assert.equal(changed.lastCapture,meta.lastCapture);assert.equal(changed.entries,meta.entries);
+ assert.equal(m.readMulti(source(changed)).syncMinutes,30);
+ assert.equal(m.observedCadence(changed,30,now),true);
+ assert.equal(m.observedCadence(changed,60,now),false);
+ assert.equal(m.observedCadence(changed,30,now+46*60000),false);
+ assert.throws(()=>m.selectMulti(meta,{selected:meta.selected,revision:meta.revision,syncMinutes:15}));
+});

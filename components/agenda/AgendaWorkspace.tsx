@@ -4,6 +4,7 @@ import Link from 'next/link';
 import {useAuthStore} from '@/store/authStore';
 import {addDay,clock,dateLabel,localDay,overlaps,rangeForDay,wallTime,type WorkingHours,type WorkspaceEvent,type WorkspaceData} from '@/lib/calendar/workspace/model';
 import {agendaFilterKeys,displayedOccupation,eventsForSelection,iphoneDayCovered,isExtendedEvent,occupationAccent} from '@/lib/calendar/workspace/occupation';
+import {schoolZone,publishedSchoolHolidays,schoolHolidayOn,type SchoolHoliday} from '@/lib/calendar/workspace/schoolHolidays';
 import {weekLayout} from '@/lib/calendar/workspace/monthLayout';
 import EventEditor,{type Seed} from './EventEditor';
 import AgendaVoice,{type AgendaAnswer} from './AgendaVoice';
@@ -66,6 +67,10 @@ export default function AgendaWorkspace(){
   useEffect(()=>{const next=month.data?.timezone||current.data?.timezone;if(next&&next!==zone)setZone(next);},[month.data,current.data,zone]);
   useEffect(()=>{if(!uid)return;let last=Date.now();const focus=()=>{if(document.visibilityState==='visible'&&Date.now()-last>=1000){last=Date.now();reload();}};const restore=(e:PageTransitionEvent)=>{if(e.persisted){last=0;focus();}};const t=window.setInterval(focus,120000);window.addEventListener('focus',focus);window.addEventListener('pageshow',restore);document.addEventListener('visibilitychange',focus);return()=>{clearInterval(t);window.removeEventListener('focus',focus);window.removeEventListener('pageshow',restore);document.removeEventListener('visibilitychange',focus);};},[uid,reload]);
   const settingsView=([todayData,data,exactData].filter((v):v is WorkspaceData=>v!==null).sort((a,b)=>b.checkedAt.localeCompare(a.checkedAt)))[0];
+  const holidayZone=schoolZone(settingsView?.preferences.schoolZone);
+  const [holidayData,setHolidayData]=useState<{zone:string;periods:SchoolHoliday[]}|null>(null);
+  useEffect(()=>{if(holidayZone==='none')return;const controller=new AbortController();fetch('/api/calendar/school-holidays?zone='+holidayZone,{signal:controller.signal}).then(r=>r.ok?r.json():null).then(r=>{if(!controller.signal.aborted&&Array.isArray(r?.periods))setHolidayData({zone:holidayZone,periods:r.periods});}).catch(()=>{});return()=>controller.abort();},[holidayZone]);
+  const holidays=holidayData?.zone===holidayZone?holidayData.periods:publishedSchoolHolidays(holidayZone);
   // Avoid reintroducing a just-archived iPhone calendar from an older month/day response.
   const latestIphoneKeys=new Set(settingsView?.calendars.filter(c=>c.provider==='iphone').map(c=>c.key)||[]);
   const calendars=[...new Map([...(todayData?.calendars||[]),...(data?.calendars||[]),...(exactData?.calendars||[])].map(c=>[c.key,c])).values()].filter(c=>c.provider!=='iphone'||latestIphoneKeys.has(c.key));
@@ -146,8 +151,9 @@ export default function AgendaWorkspace(){
             {weekDays.map((d,i)=>{
               const events=eventsFor(data,d,activeSelection),dayCovered=covered(data,d,activeSelection);
               const daily=data&&hours&&dayCovered?displayedOccupation(d,zone,hours,events,null):null,p=percent(daily);
+              const holiday=schoolHolidayOn(d,holidays);
               const ghost=mode==='month'&&!d.startsWith(day.slice(0,7));
-              return <button key={d} className={ux.monthDay} style={{gridColumn:i+1,'--load-accent':occupationAccent(p)} as CSSProperties} data-ghost={ghost} data-today={d===today} aria-current={d===today?'date':undefined} onClick={()=>setDetailDay(d)} aria-label={label(d)+', '+layout.totals[i]+' événements'+(p!==null?', '+p+' %'+(monthPartial?' estimé':''):!dayCovered?', période non synchronisée':'')}>
+              return <button key={d} className={ux.monthDay} style={{gridColumn:i+1,'--load-accent':occupationAccent(p)} as CSSProperties} data-ghost={ghost} data-holiday={!!holiday} data-today={d===today} aria-current={d===today?'date':undefined} onClick={()=>setDetailDay(d)} aria-label={label(d)+(holiday?', vacances scolaires '+holiday.label:'')+', '+layout.totals[i]+' événements'+(p!==null?', '+p+' %'+(monthPartial?' estimé':''):!dayCovered?', période non synchronisée':'')}>
                 <strong className={ux.monthNumber}>{Number(d.slice(8))}</strong>
                 <span className={ux.monthDayBottom}>{layout.overflow[i]>0&&<span className={ux.monthMore}>+{layout.overflow[i]}</span>}<span className={ux.cellPercent} data-estimated={monthPartial}>{p===null?(!dayCovered&&data?'—':''):p+'%'}</span>{p!==null&&<span className={ux.monthLoad}><i style={{width:Math.min(100,p)+'%'}}/></span>}</span>
               </button>;
@@ -157,9 +163,10 @@ export default function AgendaWorkspace(){
         })}
       </div>
       <div className={ux.calendarLegend}><span>Occupation · {selection===undefined?'agendas paramétrés':allSelected?'tous les agendas':'agendas filtrés'}</span>{monthPartial&&<span className={ux.estimateTag}>Estimations</span>}</div><div className={ux.loadLegend} aria-label="Échelle du taux d’occupation"><span><i style={{background:occupationAccent(20)}}/> 1–39 %</span><span><i style={{background:occupationAccent(50)}}/> 40–69 %</span><span><i style={{background:occupationAccent(80)}}/> 70–100 %</span></div>
+      {holidayZone!=='none'&&<div className={ux.holidayLegend}><i/> Vacances scolaires · Zone {holidayZone}</div>}
       <div className={ux.connection}><div className={ux.connectionText}><span data-state={monthState} className={ux.statusDot}/><span>{monthStatus}</span></div><button onClick={reload} disabled={month.loading} aria-label="Actualiser les calendriers">↻ <span>Actualiser</span></button></div>
       {monthUncovered&&<p className={ux.estimateNote}>— : journée hors période synchronisée.</p>}
-      {settingsView?.iphoneSync&&<p className={ux.estimateNote}>Dernier import iPhone : {settingsView.iphoneSync.lastSync?new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'short',timeZone:zone}).format(new Date(settingsView.iphoneSync.lastSync)):'en attente'}{settingsView.iphoneSync.hourlyObserved?' · Cadence horaire observée':''}</p>}
+      {settingsView?.iphoneSync&&<p className={ux.estimateNote}>Dernier import iPhone : {settingsView.iphoneSync.lastSync?new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'short',timeZone:zone}).format(new Date(settingsView.iphoneSync.lastSync)):'en attente'}{settingsView.iphoneSync.cadenceObserved?' · Cadence '+(settingsView.iphoneSync.syncMinutes||60)+' min observée':settingsView.iphoneSync.hourlyObserved?' · Cadence horaire observée':''}</p>}
     </section>
     {month.error&&<div role="alert" className={styles.error}>{month.error}</div>}
     {renderWarnings(monthWarnings,monthError)}

@@ -6,7 +6,7 @@ import { INTERNAL, normalizePrefs, overlaps, blocksAvailability, informationalCa
 import { providerClient } from './provider';
 import { isLiveSource,isICloudSource } from './icloudCredentials';
 import { bridgeCalendar,bridgeView } from './iphoneSyncModel';
-import { isMultiSource,multiView,workspaceLegacyBridges,readMulti,observedHourly } from './iphoneMultiModel';
+import { isMultiSource,multiView,workspaceLegacyBridges,readMulti,observedHourly,configuredCadence,observedCadence } from './iphoneMultiModel';
 const internal:CalendarChoice={key:INTERNAL,sourceId:null,calendarId:null,provider:'hplus',label:'H+ · Interne',writable:true,primary:false};
 function fromInternal(e:CalendarEvent):WorkspaceEvent{
   return {id:e.id,calendarKey:e.source_provider==='hplus'?INTERNAL:'legacy:'+e.source_provider,remoteId:null,version:e.updated_at,title:e.title,start:e.start_at,end:e.end_at,allDay:e.all_day,blocking:e.is_blocking,location:e.location||'',description:e.description||'',editable:e.source_provider==='hplus'&&!e.is_read_only&&!e.all_day,provider:e.source_provider};
@@ -28,7 +28,7 @@ export async function workspace(userId:string,range?:{start:string;end:string}):
   }
   const multi=sources.filter(isMultiSource),iphoneCoverage:IphoneCoverage[]=[],iphoneCoverageWarnings:string[]=[];
   let iphoneSyncSeverity:'ok'|'stale'|'warning'|'error'='ok';
-  const iphoneSync=multi.length?{lastSync:multi[0].last_sync_at||null,hourlyObserved:observedHourly(readMulti(multi[0]))}:undefined;
+  const iphoneSync=multi.length?{lastSync:multi[0].last_sync_at||null,hourlyObserved:observedHourly(readMulti(multi[0])),syncMinutes:configuredCadence(readMulti(multi[0])),cadenceObserved:observedCadence(readMulti(multi[0]))}:undefined;
   for(const source of multi){
     const view=multiView(source,range);calendars.push(...view.calendars);events.push(...view.events);
     iphoneCoverage.push(...view.coverage);
@@ -87,6 +87,7 @@ export async function workspace(userId:string,range?:{start:string;end:string}):
 }
 export async function saveWorkspacePreferences(userId:string,value:unknown){
   const next=normalizePrefs(value);const view=await workspace(userId);
+  if(value&&typeof value==='object'&&!('schoolZone' in value))next.schoolZone=view.preferences.schoolZone;
   if(!view.calendars.some(c=>c.key===next.defaultCalendar&&c.writable))throw new CalendarError('Choisis un calendrier modifiable.');
   if(next.ignoredForAvailability.includes(next.defaultCalendar))throw new CalendarError('Le calendrier par défaut doit compter dans les disponibilités.');
   const prefs=await getSchedulingPreferences(userId);
