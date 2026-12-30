@@ -23,6 +23,17 @@ test('session has exactly one read/propose tool and bounded output',()=>{
   assert.deepEqual(session.tools.map(t=>t.name),['agenda_lookup']);assert.equal(session.type,'realtime');assert.equal(session.audio.input.turn_detection.create_response,true);assert.equal(session.max_output_tokens,600);
   assert.equal(session.audio.output.voice,'marin');assert.match(session.instructions,/fr-FR/);assert.match(session.instructions,/accent métropolitain neutre/);assert.match(v.AGENDA_GREETING,/fr-FR/);assert.equal(v.VOICE_SECONDS,180);assert.equal(v.VOICE_DAILY_SESSIONS,5);
 });
+test('agenda voice defaults to concise natural replies without hiding uncertainty or confirmation',()=>{
+  const session=v.voiceSession('mini',v.AGENDA_VOICE);
+  assert.match(session.instructions,/une ou deux phrases courtes/);
+  assert.match(session.instructions,/Garde ton débit de parole normal/);
+  assert.match(session.instructions,/Ne commente pas tes recherches/);
+  assert.match(session.instructions,/liste complète sans commentaires/);
+  assert.match(session.instructions,/disponibilité n’est pas vérifiée/);
+  assert.match(session.instructions,/confirmation se fait dans H\+/);
+  assert.match(v.AGENDA_GREETING,/une seule phrase courte/);
+  assert.equal(session.max_output_tokens,600);
+});
 test('call ID validation rejects arbitrary paths',()=>{
   assert.equal(v.realtimeCallId('/v1/realtime/calls/rtc_123'), 'rtc_123');
   assert.equal(v.realtimeCallId('https://x/other'),null);
