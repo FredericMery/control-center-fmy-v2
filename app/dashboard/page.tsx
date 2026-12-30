@@ -1575,11 +1575,11 @@ export default function DashboardPage() {
           <svg className={styles.identityGlyph} viewBox="0 0 360 340" aria-hidden="true">
             <defs>
               <linearGradient id="home-identity-gradient" x1="0%" y1="0%" x2="95%" y2="100%">
-                <stop offset="0%" stopColor="#b8cadb" />
-                <stop offset="20%" stopColor="#90aabe" />
-                <stop offset="52%" stopColor="#728da7" />
-                <stop offset="80%" stopColor="#8291ad" />
-                <stop offset="100%" stopColor="#b9aacb" />
+                <stop offset="0%" stopColor="#c1deef" />
+                <stop offset="20%" stopColor="#98bfd9" />
+                <stop offset="52%" stopColor="#7f9db8" />
+                <stop offset="80%" stopColor="#949ec3" />
+                <stop offset="100%" stopColor="#c3b2d8" />
               </linearGradient>
               <linearGradient id="home-identity-fill" x1="10%" y1="0%" x2="90%" y2="100%">
                 <stop offset="0%" stopColor="#1c2a3c" />

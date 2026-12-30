@@ -54,3 +54,12 @@ test('la lettre reste interactive et son traitement visuel devient discret',()=>
  assert.match(style,/\.moduleSurface\s*\{/);
  assert.doesNotMatch(style.slice(style.indexOf('/* H+ signature dashboard')),/#00bfff|#087fff|#005dff/);
 });
+
+test('pictogrammes de taille identique pour chaque forme et halo léger',()=>{
+ const css=fs.readFileSync('app/dashboard/dashboard-home.module.css','utf8');
+ const style=css.slice(css.indexOf('/* H+ signature dashboard'));
+ assert.match(style,/\.markTileLink svg,\.markAddPlus svg\s*\{ width:var\(--home-icon-size\);height:var\(--home-icon-size\)/);
+ assert.doesNotMatch(style,/data-(?:compact|narrow)[^\n]*svg\s*\{/);
+ assert.match(style,/--home-icon-size:15px/);
+ assert.match(style,/drop-shadow\(0 0 3px #8ac9ff46\)/);
+});

@@ -459,10 +459,10 @@
 
 
 /* H+ signature dashboard: the letter itself remains the interactive home.
-   Matte surfaces, satin outline, and reserved module accents instead of neon. */
+   Matte surfaces, satin outline and a restrained ambient glow. */
 .shell {
   position:relative;isolation:isolate;min-height:100dvh;
-  background:radial-gradient(ellipse at 50% 34%,#152132 0%,#0d1623 48%,#0a111c 90%);
+  background:radial-gradient(ellipse at 50% 34%,#18283c 0%,#0d1726 48%,#0a111c 90%);
   color:#edf1f7;overflow-x:clip;
   font-family:"Avenir Next",Avenir,system-ui,-apple-system,sans-serif;
 }
@@ -481,15 +481,16 @@
 .nameLink { font-size:12px;color:#b8cce4;text-decoration:underline;text-underline-offset:3px; }
 .identityBoard {
   position:relative;isolation:isolate;
+  --home-icon-size:clamp(16px,5.4vw,23px);
   width:min(100%,430px,calc(55dvh * 1.0588));aspect-ratio:360/340;
   flex:none;margin:auto;overflow:visible;
 }
-.identityGlyph { position:absolute;inset:0;width:100%;height:100%;z-index:-1;overflow:visible;pointer-events:none;filter:drop-shadow(0 10px 24px #02071144); }
+.identityGlyph { position:absolute;inset:0;width:100%;height:100%;z-index:-1;overflow:visible;pointer-events:none;filter:drop-shadow(0 0 3px #8ac9ff46) drop-shadow(0 0 10px #6b9bdb2c) drop-shadow(0 10px 24px #02071144); }
 .markTile,.markAdd { position:absolute;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0; }
-.markTileSurface { position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none; }
+.markTileSurface { position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;filter:drop-shadow(0 0 2px color-mix(in srgb,var(--module-accent) 15%,transparent)); }
 .moduleSurface {
   fill:color-mix(in srgb,var(--module-accent) 7%,#1a2636);
-  stroke:color-mix(in srgb,var(--module-accent) 27%,#243144);
+  stroke:color-mix(in srgb,var(--module-accent) 35%,#243144);
   stroke-width:1;
   transition:fill .16s,stroke .16s;
 }
@@ -499,12 +500,11 @@
   min-width:0;color:#e6edf6;font-size:clamp(9px,2.9vw,12px);font-weight:530;letter-spacing:-.015em;
   text-align:center;line-height:1.15;padding:2px 3px;text-decoration:none;border-radius:12px;
 }
-.markTileLink svg { width:clamp(16px,5.5vw,23px);height:clamp(16px,5.5vw,23px);flex:none;color:var(--module-accent);stroke-width:1.65; }
+.markTileLink svg,.markAddPlus svg { width:var(--home-icon-size);height:var(--home-icon-size);flex:none;stroke-width:1.65; }
+.markTileLink svg { color:var(--module-accent);filter:drop-shadow(0 0 2px color-mix(in srgb,var(--module-accent) 24%,transparent)); }
 .markTileLink span { max-width:100%;overflow-wrap:anywhere; }
 .markTile[data-compact="true"] .markTileLink { flex-direction:row;gap:7px; }
-.markTile[data-compact="true"] .markTileLink svg { width:clamp(15px,4.7vw,19px);height:clamp(15px,4.7vw,19px); }
 .markTile[data-narrow="true"] .markTileLink { font-size:clamp(8px,2.35vw,10px);gap:4px; }
-.markTile[data-narrow="true"] .markTileLink svg { width:clamp(15px,4.8vw,20px);height:clamp(15px,4.8vw,20px); }
 .markTile:active { opacity:.82; }
 .markTile .moduleBadgeLink { top:-5px;right:-3px; }
 .markAdd {
@@ -513,11 +513,11 @@
   transition:transform .16s;
 }
 .addSurface { fill:#c8d8ec;stroke:#e1e9f4;stroke-width:1;transition:fill .16s; }
+.markAdd .markTileSurface { filter:drop-shadow(0 0 4px #b1d6ff40); }
 .markAdd:hover .addSurface { fill:#e1e9f5; }
 .markAdd:active { transform:scale(.97); }
 .markAddPlus,.markAddLabel { position:relative;z-index:1; }
 .markAddPlus { display:grid;place-items:center; }
-.markAddPlus svg { width:clamp(23px,7vw,31px);height:clamp(23px,7vw,31px);stroke-width:1.5; }
 .markAddLabel { font-size:clamp(9px,2.85vw,12px);line-height:1.1;font-weight:620; }
 .identityBoard[data-initial="A"] .markAddPlus { margin-top:16%; }
 .searchTrigger {
@@ -557,5 +557,5 @@
 .markTileLink:focus-visible,.markAdd:focus-visible,.searchTrigger:focus-visible,.homeNavItem:focus-visible,.homeSettings:focus-visible { outline:2px solid #b6d2f3;outline-offset:3px; }
 @media (max-width:350px) { .home{padding-inline:13px;} .headerInner{padding-inline:13px;} .markTileLink{font-size:9px;} .homeNavItem{font-size:9px;} }
 @media (max-height:740px) { .content{gap:9px;} .home{padding-bottom:max(8px,env(safe-area-inset-bottom));} .greeting{padding-top:3px;} .identityBoard{width:min(100%,430px,calc(49dvh * 1.0588));} .homeNavItem{min-height:43px;} }
-@media (max-height:600px) { .greeting h1{font-size:21px;} .greeting p{font-size:13px;} .identityBoard{width:min(100%,430px,calc(43dvh * 1.0588));} .markTileLink{font-size:8px;gap:2px;} .markTileLink svg{width:15px;height:15px;} }
+@media (max-height:600px) { .greeting h1{font-size:21px;} .greeting p{font-size:13px;} .identityBoard{width:min(100%,430px,calc(43dvh * 1.0588));--home-icon-size:15px;} .markTileLink{font-size:8px;gap:2px;} }
 @media(prefers-reduced-motion:reduce) { .moduleSurface,.markAdd,.addSurface { transition:none; } }
