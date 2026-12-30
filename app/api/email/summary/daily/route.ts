@@ -213,6 +213,7 @@ async function generateDailySynthesis(
   try {
     const model = 'gpt-4.1-mini';
     const response = await callOpenAi({
+      usageModule: 'emails',
       userId,
       service: 'responses',
       model,

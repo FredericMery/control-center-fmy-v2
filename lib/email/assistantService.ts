@@ -42,6 +42,7 @@ export async function analyzeInboundEmailWithAi(args: {
 
   try {
     const response = await callOpenAi({
+      usageModule: 'emails',
       userId: args.userId,
       service: 'responses',
       model,
@@ -119,6 +120,7 @@ export async function generateReplySuggestionWithAi(args: {
 
   try {
     const response = await callOpenAi({
+      usageModule: 'emails',
       userId: args.userId,
       service: 'responses',
       model,

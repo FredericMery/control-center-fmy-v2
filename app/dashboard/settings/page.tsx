@@ -1229,18 +1229,19 @@ export default function SettingsPage() {
               <>
                 <div className="rounded-2xl border border-white/10 bg-slate-900/65 p-5 shadow-xl shadow-slate-950/40 backdrop-blur">
                   <h2 className="mb-4 text-xs font-semibold uppercase tracking-wider text-slate-400">Consommation IA</h2>
+              <button type="button" className="mb-4 w-full rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-4 py-3 text-left text-sm font-semibold text-cyan-200" onClick={() => router.push("/dashboard/budget")}>Budget IA · dépenses par jour et par module →</button>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="rounded-xl border border-white/10 bg-slate-950/50 p-4">
                       <p className="text-xs text-slate-400 mb-1">{t("settings.totalUsage")}</p>
                       <p className="text-2xl font-bold text-white">{usage?.totals.tokens || 0}</p>
                       <p className="text-xs text-slate-500">{t("settings.aiTokens")}</p>
-                      <p className="mt-1.5 text-xs text-cyan-300">~ {Number(usage?.totals.costEstimate || 0).toFixed(4)} EUR</p>
+                      <p className="mt-1.5 text-xs text-cyan-300">~ {Number(usage?.totals.costEstimate || 0).toFixed(4)} USD estimés</p>
                     </div>
                     <div className="rounded-xl border border-white/10 bg-slate-950/50 p-4">
                       <p className="text-xs text-slate-400 mb-1">{t("settings.thisMonth")}</p>
                       <p className="text-2xl font-bold text-white">{usage?.thisMonth.tokens || 0}</p>
                       <p className="text-xs text-slate-500">{t("settings.aiTokens")}</p>
-                      <p className="mt-1.5 text-xs text-cyan-300">~ {Number(usage?.thisMonth.costEstimate || 0).toFixed(4)} EUR</p>
+                      <p className="mt-1.5 text-xs text-cyan-300">~ {Number(usage?.thisMonth.costEstimate || 0).toFixed(4)} USD estimés</p>
                     </div>
                   </div>
                 </div>

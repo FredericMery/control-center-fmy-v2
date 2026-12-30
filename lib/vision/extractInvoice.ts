@@ -24,7 +24,7 @@ interface ExtractedInvoiceData {
  */
 export async function extractInvoiceData(base64Image: string, userId: string): Promise<ExtractedInvoiceData> {
   try {
-    const rawText = await callGoogleVision(userId, base64Image);
+    const rawText = await callGoogleVision(userId, base64Image, 'depenses');
     return parseInvoiceFromRawText(rawText, userId);
   } catch (error) {
     console.error('Erreur pipeline OCR + IA:', error);
@@ -154,6 +154,7 @@ async function parseInvoiceWithGpt(userId: string, rawText: string): Promise<Rec
   ].join('\n');
 
   const response = await callOpenAi({
+    usageModule: 'depenses',
     userId,
     service: 'responses',
     model,

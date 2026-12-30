@@ -168,6 +168,7 @@ export async function POST(
 
   try {
     const response = await callOpenAi({
+      usageModule: 'courrier',
       userId,
       service: 'responses',
       model: 'gpt-4.1-mini',

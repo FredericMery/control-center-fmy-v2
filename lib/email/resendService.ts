@@ -185,6 +185,7 @@ async function generateExpenseEmailBodyWithAi(args: {
 
   try {
     const response = await callOpenAi({
+      usageModule: 'emails',
       userId: args.userId,
       service: 'responses',
       model,

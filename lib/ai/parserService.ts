@@ -129,6 +129,7 @@ export async function parseOcrToTemplateFields(args: {
   ].join('\n');
 
   const response = await callOpenAi({
+    usageModule: 'memoire',
     userId,
     service: 'responses',
     model,
@@ -221,6 +222,7 @@ export async function parseOcrToMemory(
   ].join('\n');
 
   const response = await callOpenAi({
+    usageModule: 'memoire',
     userId,
     service: 'responses',
     model,

@@ -22,6 +22,7 @@ export async function generateEmbedding(userId: string, input: string): Promise<
   const model = 'text-embedding-3-small';
 
   const result = await callOpenAi({
+    usageModule: 'memoire',
     userId,
     service: 'embeddings',
     model,

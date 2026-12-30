@@ -70,6 +70,7 @@ export async function parseMeetingPromptWithAi(args: {
 
   try {
     const response = await callOpenAi({
+      usageModule: 'reunions',
       userId: args.userId,
       service: 'responses',
       model,
@@ -166,6 +167,7 @@ export async function cleanTranscriptWithAi(args: {
 
   try {
     const response = await callOpenAi({
+      usageModule: 'reunions',
       userId: args.userId,
       service: 'responses',
       model,
@@ -200,6 +202,7 @@ export async function understandMeetingWithAi(args: {
 
   try {
     const response = await callOpenAi({
+      usageModule: 'reunions',
       userId: args.userId,
       service: 'responses',
       model,
@@ -255,6 +258,7 @@ export async function extractActionsWithAi(args: {
 
   try {
     const response = await callOpenAi({
+      usageModule: 'reunions',
       userId: args.userId,
       service: 'responses',
       model,
@@ -327,6 +331,7 @@ export async function generateFollowupInsightWithAi(args: {
 
   try {
     const response = await callOpenAi({
+      usageModule: 'reunions',
       userId: args.userId,
       service: 'responses',
       model,
@@ -392,6 +397,7 @@ export async function computeMeetingOptimizationWithAi(args: {
 
   try {
     const response = await callOpenAi({
+      usageModule: 'reunions',
       userId: args.userId,
       service: 'responses',
       model,

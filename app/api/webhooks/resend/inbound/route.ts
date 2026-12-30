@@ -1199,6 +1199,7 @@ async function analyzeTaskEmail(args: {
   try {
     const model = 'gpt-4.1-mini';
     const response = await callOpenAi({
+      usageModule: 'emails',
       userId: args.userId,
       service: 'responses',
       model,

@@ -240,6 +240,7 @@ async function categorizeTasks(
     let json: unknown;
     try {
       json = await callOpenAi({
+        usageModule: 'taches',
         userId,
         service: 'chat/completions',
         model: 'gpt-4o-mini',

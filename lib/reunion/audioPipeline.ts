@@ -149,6 +149,7 @@ export async function transcribeAudioWithWhisper(args: {
 
   if (args.file.size <= WHISPER_SAFE_DIRECT_LIMIT_BYTES) {
     const response = await callOpenAiAudioTranscription({
+      usageModule: 'reunions',
       userId: args.userId,
       file: args.file,
       model: 'whisper-1',
@@ -176,6 +177,7 @@ export async function transcribeAudioWithWhisper(args: {
   for (const chunk of chunks) {
     try {
       const response = await callOpenAiAudioTranscription({
+        usageModule: 'reunions',
         userId: args.userId,
         file: chunk,
         model: 'whisper-1',

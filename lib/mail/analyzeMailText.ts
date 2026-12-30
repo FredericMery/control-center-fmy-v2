@@ -287,6 +287,7 @@ export async function analyzeMailText(
     try {
       const today = new Date().toISOString().slice(0, 10);
       const response = await callOpenAi({
+        usageModule: 'courrier',
         userId,
         service: 'chat/completions',
         model: 'gpt-4o-mini',

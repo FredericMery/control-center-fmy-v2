@@ -6,6 +6,7 @@ export interface AiUsageInput {
   service: string;
   tokensUsed?: number;
   costEstimate?: number;
+  usageModule?: string;
 }
 
 export function requireValidationCode(code?: string | null): void {
@@ -17,13 +18,20 @@ export function requireValidationCode(code?: string | null): void {
 
 export async function logAiUsage(input: AiUsageInput): Promise<void> {
   const supabase = getSupabaseAdminClient();
-  const { error } = await supabase.from('ai_usage_logs').insert({
+  const record = {
     user_id: input.userId,
     provider: input.provider,
     service: input.service,
     tokens_used: input.tokensUsed ?? 0,
     cost_estimate: input.costEstimate ?? 0,
-  });
+  };
+  // Preserve the established service names for existing analytics. Old schemas still accept the original record.
+  let { error } = await supabase.from('ai_usage_logs').insert(input.usageModule
+    ? { ...record, module: input.usageModule, cost_kind: 'estimated' }
+    : record);
+  if (input.usageModule && error && ['42703', 'PGRST204'].includes(error.code)) {
+    ({ error } = await supabase.from('ai_usage_logs').insert(record));
+  }
 
   if (error) {
     console.error('Failed to log AI usage:', error.message);
@@ -35,6 +43,7 @@ interface OpenAiRequest<TBody> {
   service: string;
   body: TBody;
   model: string;
+  usageModule?: string;
 }
 
 interface OpenAiAudioTranscriptionRequest {
@@ -43,6 +52,7 @@ interface OpenAiAudioTranscriptionRequest {
   model?: string;
   language?: string;
   prompt?: string;
+  usageModule?: string;
 }
 
 export async function callOpenAi<TBody>(input: OpenAiRequest<TBody>) {
@@ -77,6 +87,7 @@ export async function callOpenAi<TBody>(input: OpenAiRequest<TBody>) {
     service: input.service,
     tokensUsed: usageTokens,
     costEstimate: cost,
+    usageModule: input.usageModule,
   });
 
   return json;
@@ -120,6 +131,7 @@ export async function callOpenAiAudioTranscription(input: OpenAiAudioTranscripti
     service: 'audio/transcriptions',
     tokensUsed: 0,
     costEstimate: 0,
+    usageModule: input.usageModule,
   });
 
   return json as {
@@ -129,7 +141,7 @@ export async function callOpenAiAudioTranscription(input: OpenAiAudioTranscripti
   };
 }
 
-export async function callGoogleVision(userId: string, imageBase64: string): Promise<string> {
+export async function callGoogleVision(userId: string, imageBase64: string, usageModule?: string): Promise<string> {
   const apiKey =
     process.env.GOOGLE_VISION_KEY ||
     process.env.GOOGLE_VISION_API_KEY ||
@@ -176,12 +188,13 @@ export async function callGoogleVision(userId: string, imageBase64: string): Pro
     service: 'vision_ocr',
     tokensUsed: 1,
     costEstimate: 0.0015,
+    usageModule,
   });
 
   return rawText;
 }
 
-function estimateOpenAiCost(model: string, totalTokens: number): number {
+export function estimateOpenAiCost(model: string, totalTokens: number): number {
   if (!totalTokens || totalTokens < 1) return 0;
 
   const lowerModel = model.toLowerCase();

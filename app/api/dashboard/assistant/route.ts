@@ -189,6 +189,7 @@ async function detectAssistantAction(args: {
 }): Promise<AssistantActionPlan> {
   const model = 'gpt-4.1-mini';
   const response = await callOpenAi({
+    usageModule: 'assistant',
     userId: args.userId,
     service: 'responses',
     model,
@@ -621,6 +622,7 @@ export async function POST(request: NextRequest) {
       }
 
       const response = await callOpenAi({
+        usageModule: 'assistant',
         userId,
         service: 'responses',
         model,
@@ -766,6 +768,7 @@ export async function POST(request: NextRequest) {
 
       const model = 'gpt-4.1-mini';
       const summaryResponse = await callOpenAi({
+        usageModule: 'assistant',
         userId,
         service: 'responses',
         model,

@@ -36,6 +36,7 @@ export async function askMemoryAgent(input: AskMemoryAgentInput) {
 
   const model = 'gpt-4.1-mini';
   const response = await callOpenAi({
+    usageModule: 'assistant',
     userId: input.userId,
     service: 'responses',
     model,

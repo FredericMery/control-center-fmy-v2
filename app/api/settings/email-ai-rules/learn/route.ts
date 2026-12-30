@@ -123,6 +123,7 @@ async function synthesizeRulesFromSamples(userId: string, samples: Array<Record<
   try {
     const model = 'gpt-4.1-mini';
     const response = await callOpenAi({
+      usageModule: 'emails',
       userId,
       service: 'responses',
       model,
