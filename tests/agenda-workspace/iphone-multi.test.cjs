@@ -227,3 +227,56 @@ test('dynamic horizon changes retain previous snapshot until correctly scoped ne
  const outside=m.multiView(source(smaller),{start:'2027-05-01T00:00:00Z',end:'2027-05-02T00:00:00Z'},now+60000);
  assert.equal(outside.warnings.length,1);
 });
+
+test('two independent complete imports archive missing calendars, preserve selection, and restore on reappearance',()=>{
+  let meta=m.receiveMulti(select(),payload([row(a),row(b)]),now).meta;
+  const firstAt=now+60000, secondAt=now+360000;
+  meta=m.receiveMulti(m.updateCatalog(meta,[a],firstAt),payload([row(a)],firstAt),firstAt).meta;
+  assert.ok(m.multiView(source(meta),range,firstAt).calendars.some(c=>c.label===b));
+  assert.equal(m.publicMulti(source(meta)).archivedCount,0);
+  meta=m.receiveMulti(m.updateCatalog(meta,[a],secondAt),payload([row(a)],secondAt),secondAt).meta;
+  const archivedStatus=m.publicMulti(source(meta));
+  assert.equal(archivedStatus.archivedCount,2); // Famille and previously detected, unselected Vide
+  assert.deepEqual(archivedStatus.catalog,[a]);
+  assert.deepEqual(archivedStatus.selected,[a,b]);assert.equal(archivedStatus.activeSelectedCount,1);
+  assert.deepEqual(m.multiView(source(meta),range,secondAt).calendars.map(c=>c.label),[a]);
+  assert.ok(!m.multiView(source(meta),range,secondAt).events.some(e=>e.calendarKey===m.multiCalendar(source(meta),b).key));
+  const restoreAt=now+420000;
+  meta=m.receiveMulti(m.updateCatalog(meta,[a,b],restoreAt),payload([row(a),row(b)],restoreAt),restoreAt).meta;
+  assert.deepEqual(m.multiView(source(meta),range,restoreAt).calendars.map(c=>c.label),[a,b]);
+  assert.equal(m.publicMulti(source(meta)).activeSelectedCount,2);
+});
+test('catalog-only, empty catalog, failed snapshot and same catalog replay never falsely archive',()=>{
+  let meta=m.receiveMulti(select(),payload([row(a),row(b)]),now).meta;
+  let at=now+60000;
+  meta=m.updateCatalog(meta,[a],at);
+  assert.equal(m.publicMulti(source(meta)).archivedCount,0);
+  assert.throws(()=>m.receiveMulti(meta,payload([row(a)],at,1,{complete:false}),at));
+  meta=m.receiveMulti(meta,payload([row(a)],at),at).meta;
+  at=now+360000;
+  meta=m.receiveMulti(meta,payload([row(a)],at),at).meta;
+  assert.equal(m.publicMulti(source(meta)).archivedCount,0);
+  at=now+420000;
+  meta=m.receiveMulti(m.updateCatalog(meta,[],at),payload([],at),at).meta;
+  at=now+780000;
+  meta=m.receiveMulti(m.updateCatalog(meta,[],at),payload([],at),at).meta;
+  assert.equal(m.publicMulti(source(meta)).archivedCount,0);
+});
+test('hourly cadence is inferred only from successful imports, not an installed automation',()=>{
+  const base=select(),hour=3600000;
+  let meta=m.receiveMulti(base,payload([row(a),row(b)]),now).meta;
+  assert.equal(m.observedHourly(meta,now),false);
+  for(const at of [now+hour,now+2*hour])meta=m.receiveMulti(meta,payload([row(a),row(b)],at),at).meta;
+  assert.equal(m.observedHourly(meta,now+2*hour),true);
+  assert.equal(m.observedHourly(meta,now+5*hour),false);
+});
+
+test('archived selected calendars cannot silently certify availability after import becomes stale',()=>{
+  let meta=m.receiveMulti(select([a]),payload([row(a)]),now).meta;
+  const first=now+60000,second=now+360000;
+  meta=m.receiveMulti(m.updateCatalog(meta,[b],first),payload([],first),first).meta;
+  meta=m.receiveMulti(m.updateCatalog(meta,[b],second),payload([],second),second).meta;
+  assert.equal(m.multiView(source(meta),range,second).calendars.length,0);
+  assert.equal(m.multiView(source(meta),range,second).warnings.length,0);
+  assert.equal(m.multiView(source(meta),range,second+3*3600000).warnings.length,1);
+});
