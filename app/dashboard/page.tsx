@@ -1575,28 +1575,25 @@ export default function DashboardPage() {
           <svg className={styles.identityGlyph} viewBox="0 0 360 340" aria-hidden="true">
             <defs>
               <linearGradient id="home-identity-gradient" x1="0%" y1="0%" x2="95%" y2="100%">
-                <stop offset="0%" stopColor="#d0f9ff" />
-                <stop offset="20%" stopColor="#63e8ff" />
-                <stop offset="52%" stopColor="#39b8ff" />
-                <stop offset="80%" stopColor="#7b86ff" />
-                <stop offset="100%" stopColor="#f4dcff" />
+                <stop offset="0%" stopColor="#b8cadb" />
+                <stop offset="20%" stopColor="#90aabe" />
+                <stop offset="52%" stopColor="#728da7" />
+                <stop offset="80%" stopColor="#8291ad" />
+                <stop offset="100%" stopColor="#b9aacb" />
               </linearGradient>
               <linearGradient id="home-identity-fill" x1="10%" y1="0%" x2="90%" y2="100%">
-                <stop offset="0%" stopColor="#143a76" />
-                <stop offset="55%" stopColor="#071e41" />
-                <stop offset="100%" stopColor="#151b4e" />
+                <stop offset="0%" stopColor="#1c2a3c" />
+                <stop offset="55%" stopColor="#151f2e" />
+                <stop offset="100%" stopColor="#1b2435" />
               </linearGradient>
             </defs>
             {letterLayout.outline ? (
               <g strokeLinejoin="round">
-                <path d={letterLayout.outline} fill="none" stroke="#1b8dff" strokeWidth="11" opacity=".28" />
-                <path d={letterLayout.outline} fill="url(#home-identity-fill)" stroke="url(#home-identity-gradient)" strokeWidth="3.8" />
-                <path d={letterLayout.outline} fill="none" stroke="#e1faff" strokeWidth="1.1" opacity=".86" />
+                <path d={letterLayout.outline} fill="url(#home-identity-fill)" stroke="url(#home-identity-gradient)" strokeWidth="2" />
               </g>
             ) : (
               <g transform="translate(24.83 23.45) scale(3.1034 2.931)" fill="none" strokeLinecap="round" strokeLinejoin="round">
-                <path d={glyphPath(initial)} stroke="#1c91ff" strokeWidth="29.5" opacity=".25" />
-                <path d={glyphPath(initial)} stroke="url(#home-identity-gradient)" strokeWidth="27.3" />
+                <path d={glyphPath(initial)} stroke="url(#home-identity-gradient)" strokeWidth="26.4" />
                 <path d={glyphPath(initial)} stroke="url(#home-identity-fill)" strokeWidth="25.1" />
               </g>
             )}
@@ -1606,8 +1603,8 @@ export default function DashboardPage() {
             const label = MODULE_LABELS[module.id];
             const tile = letterLayout.tiles[index];
             return (
-              <div key={module.id} className={styles.markTile}
-                style={{ ...homeTileStyle(tile), "--module-accent": HOME_NEON_COLORS[module.id] || DASHBOARD_MODULE_THEMES[module.id].accent } as CSSProperties}>
+              <div key={module.id} className={styles.markTile} data-compact={tile.h < 50 ? "true" : undefined} data-narrow={tile.w < 70 ? "true" : undefined}
+                style={{ ...homeTileStyle(tile), "--module-accent": DASHBOARD_MODULE_THEMES[module.id].accent } as CSSProperties}>
                 <HomeTileSurface shape={tile.shape} id={module.id} />
                 <Link href={module.link} className={styles.markTileLink} aria-label={label}>
                   <HomeIcon name={module.id} />
@@ -1625,7 +1622,7 @@ export default function DashboardPage() {
           })}
           <button type="button" className={styles.markAdd} style={homeTileStyle(letterLayout.add)} onClick={() => setQuickCreateOpen(true)} aria-label="Ajout rapide" aria-expanded={quickCreateOpen}>
             <HomeTileSurface shape={letterLayout.add.shape} id="add" />
-            <span className={styles.markAddPlus} aria-hidden="true">+</span><span className={styles.markAddLabel}>Ajouter</span>
+            <span className={styles.markAddPlus}><HomeIcon name="plus" /></span><span className={styles.markAddLabel}>Ajouter</span>
           </button>
         </section>
         {quickCreateOpen && (
@@ -1683,7 +1680,7 @@ export default function DashboardPage() {
               <div className={styles.toolsGrid}>
                 {cards.filter(module => homeSearchMatches(MODULE_LABELS[module.id],toolQuery)).map(module => {
                   const count = countsAvailable ? moduleNotifications[module.id] : 0;
-                  return <div key={module.id} className={styles.moduleTile} style={{"--module-accent": HOME_NEON_COLORS[module.id] || DASHBOARD_MODULE_THEMES[module.id].accent} as CSSProperties}>
+                  return <div key={module.id} className={styles.moduleTile} style={{"--module-accent": DASHBOARD_MODULE_THEMES[module.id].accent} as CSSProperties}>
                     <Link href={module.link} className={styles.module} onClick={closeTools}><HomeIcon name={module.id} /><span>{MODULE_LABELS[module.id]}</span></Link>
                     {count > 0 && <Link href={`/dashboard/notifications?module=${module.id}`} onClick={closeTools} className={styles.moduleBadgeLink} aria-label={`${MODULE_LABELS[module.id]} : ${count} notifications`}><span className={styles.moduleBadge}>{count > 99 ? "99+" : count}</span></Link>}
                   </div>;
@@ -2433,11 +2430,6 @@ export default function DashboardPage() {
   );
 }
 
-const HOME_NEON_COLORS: Partial<Record<DashboardModuleId,string>> = {
-  pro:"#74c9ff", memoire:"#99efb1", perso:"#ff8cdf", expenses:"#ffdb85",
-  planning:"#59e3f0", reunions:"#64e0e8", courrier:"#b7a4ff", emails:"#c88dff", english:"#e7a5ff",
-};
-
 function homeTileStyle(tile: HomeTile): CSSProperties {
   return { left: (tile.x/360*100)+"%", top: (tile.y/340*100)+"%", width: (tile.w/360*100)+"%", height: (tile.h/340*100)+"%" };
 }
@@ -2448,19 +2440,15 @@ function homeSearchMatches(label: string, query: string): boolean {
 }
 
 function HomeTileSurface({shape,id}: {shape:HomeTile["shape"];id:string}) {
+  const primary = id === "add";
   return <svg className={styles.markTileSurface} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-    <defs><linearGradient id={`tile-fill-${id}`} x1="0%" y1="0%" x2="90%" y2="100%">
-      <stop offset="0%" stopColor="var(--module-accent)" stopOpacity=".33"/>
-      <stop offset="46%" stopColor="#0d254c" stopOpacity=".96"/>
-      <stop offset="100%" stopColor="var(--module-accent)" stopOpacity=".23"/>
-    </linearGradient></defs>
-    <path d={TILE_PATHS[shape]} fill={`url(#tile-fill-${id})`} stroke="var(--module-accent)" strokeOpacity=".76" strokeWidth="1.65" vectorEffect="non-scaling-stroke" />
-    <path d={TILE_PATHS[shape]} fill="none" stroke="#dcf6ff" strokeOpacity=".22" strokeWidth=".55" vectorEffect="non-scaling-stroke" />
+    <path d={TILE_PATHS[shape]} className={primary ? styles.addSurface : styles.moduleSurface} vectorEffect="non-scaling-stroke" />
   </svg>;
 }
 
 function HomeIcon({ name }: { name: string }) {
   const paths: Record<string, string> = {
+    plus: "M12 5v14 M5 12h14",
     home: "M3 10l9-7 9 7v11h-7v-7h-4v7H3z",
     tools: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
     search: "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M15 15l6 6",

@@ -42,3 +42,15 @@ test('F : les branches horizontales respirent et les boutons restent dans leurs 
  assert.ok(middle.every(t=>t.y>=137&&t.y+t.h<=218));
  assert.ok(f.tiles.slice(5).every(t=>t.y>=218&&t.y+t.h<=326));
 });
+
+test('la lettre reste interactive et son traitement visuel devient discret',()=>{
+ const page=fs.readFileSync('app/dashboard/page.tsx','utf8');
+ const style=fs.readFileSync('app/dashboard/dashboard-home.module.css','utf8');
+ assert.match(page,/className=\{styles\.identityBoard\} data-initial=\{initial\}/);
+ assert.match(page,/slice\(0,letterLayout.tiles.length\)/);
+ assert.match(page,/homeTileStyle\(tile\)/);
+ assert.match(page,/strokeWidth="2" \/>/);
+ assert.match(page,/data-compact=\{tile.h < 50/);
+ assert.match(style,/\.moduleSurface\s*\{/);
+ assert.doesNotMatch(style.slice(style.indexOf('/* H+ signature dashboard')),/#00bfff|#087fff|#005dff/);
+});
