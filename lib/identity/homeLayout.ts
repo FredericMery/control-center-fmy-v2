@@ -7,7 +7,7 @@ export type HomeLetterLayout = { outline?: string; add: HomeTile; tiles: HomeTil
 // A and F use individually drawn, continuous outer contours. Other letters
 // follow their own glyph strokes; their points are in the glyph coordinate system.
 const aOutline = "M180 9 C151 9 137 19 124 47 L13 285 Q-2 318 34 323 L101 323 Q119 323 127 306 L147 258 Q153 245 166 245 H194 Q208 245 214 258 L234 306 Q242 323 259 323 H326 Q362 323 347 290 L236 47 C223 19 209 9 180 9 Z";
-const fOutline = "M29 12 H321 Q347 12 347 38 V77 Q347 101 323 101 H130 V120 H292 Q318 120 318 146 V180 Q318 205 292 205 H130 V300 Q130 326 104 326 H32 Q9 326 9 302 V37 Q9 12 29 12 Z";
+const fOutline = "M29 12 H321 Q347 12 347 38 V69 Q347 94 322 94 H137 Q130 94 130 101 V130 Q130 137 137 137 H292 Q318 137 318 163 V192 Q318 218 292 218 H137 Q130 218 130 225 V300 Q130 326 104 326 H32 Q9 326 9 302 V37 Q9 12 29 12 Z";
 
 const tile = (x: number, y: number, w: number, h: number, shape: TileShape = "rounded"): HomeTile => ({x,y,w,h,shape});
 
@@ -57,15 +57,15 @@ export function homeLetterLayout(initial: string): HomeLetterLayout {
   };
   if (letter === "F") return {
     outline: fOutline,
-    add: tile(137,127,82,70),
+    add: tile(137,145,82,65),
     tiles: [
-      tile(18,19,100,74),
-      tile(129,19,100,74),
-      tile(240,19,99,74),
-      tile(18,127,104,70),
-      tile(231,127,79,70),
-      tile(18,213,104,49),
-      tile(18,269,104,49),
+      tile(18,19,100,67),
+      tile(129,19,100,67),
+      tile(240,19,99,67),
+      tile(18,145,104,65),
+      tile(231,145,79,65),
+      tile(18,225,104,43),
+      tile(18,275,104,43),
     ],
   };
   const points = letterPoints[letter] || letterPoints.H;

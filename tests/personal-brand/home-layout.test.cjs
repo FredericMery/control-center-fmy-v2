@@ -32,3 +32,13 @@ test('tous les modules conservent une place dans Outils et le budget reste protÃ
  assert.match(page,/openAssistantWithVoice/);
  assert.match(page,/\/dashboard\/notifications/);
 });
+
+test('F : les branches horizontales respirent et les boutons restent dans leurs contours',()=>{
+ const f=layouts.homeLetterLayout('F');
+ assert.match(f.outline,/H137 Q130 94 130 101 V130 Q130 137 137 137/);
+ assert.equal(137-94,43);
+ const top=f.tiles.slice(0,3), middle=[f.add,...f.tiles.slice(3,5)];
+ assert.ok(top.every(t=>t.y+t.h<=94));
+ assert.ok(middle.every(t=>t.y>=137&&t.y+t.h<=218));
+ assert.ok(f.tiles.slice(5).every(t=>t.y>=218&&t.y+t.h<=326));
+});

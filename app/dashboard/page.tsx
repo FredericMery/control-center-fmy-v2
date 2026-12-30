@@ -1589,14 +1589,14 @@ export default function DashboardPage() {
             </defs>
             {letterLayout.outline ? (
               <g strokeLinejoin="round">
-                <path d={letterLayout.outline} fill="none" stroke="#1b8dff" strokeWidth="14" opacity=".34" />
-                <path d={letterLayout.outline} fill="url(#home-identity-fill)" stroke="url(#home-identity-gradient)" strokeWidth="5" />
-                <path d={letterLayout.outline} fill="none" stroke="#e1faff" strokeWidth="1.5" opacity=".9" />
+                <path d={letterLayout.outline} fill="none" stroke="#1b8dff" strokeWidth="11" opacity=".28" />
+                <path d={letterLayout.outline} fill="url(#home-identity-fill)" stroke="url(#home-identity-gradient)" strokeWidth="3.8" />
+                <path d={letterLayout.outline} fill="none" stroke="#e1faff" strokeWidth="1.1" opacity=".86" />
               </g>
             ) : (
               <g transform="translate(24.83 23.45) scale(3.1034 2.931)" fill="none" strokeLinecap="round" strokeLinejoin="round">
-                <path d={glyphPath(initial)} stroke="#1c91ff" strokeWidth="31" opacity=".3" />
-                <path d={glyphPath(initial)} stroke="url(#home-identity-gradient)" strokeWidth="28" />
+                <path d={glyphPath(initial)} stroke="#1c91ff" strokeWidth="29.5" opacity=".25" />
+                <path d={glyphPath(initial)} stroke="url(#home-identity-gradient)" strokeWidth="27.3" />
                 <path d={glyphPath(initial)} stroke="url(#home-identity-fill)" strokeWidth="25.1" />
               </g>
             )}
@@ -2454,8 +2454,8 @@ function HomeTileSurface({shape,id}: {shape:HomeTile["shape"];id:string}) {
       <stop offset="46%" stopColor="#0d254c" stopOpacity=".96"/>
       <stop offset="100%" stopColor="var(--module-accent)" stopOpacity=".23"/>
     </linearGradient></defs>
-    <path d={TILE_PATHS[shape]} fill={`url(#tile-fill-${id})`} stroke="var(--module-accent)" strokeOpacity=".78" strokeWidth="2.4" vectorEffect="non-scaling-stroke" />
-    <path d={TILE_PATHS[shape]} fill="none" stroke="#dcf6ff" strokeOpacity=".26" strokeWidth=".8" vectorEffect="non-scaling-stroke" />
+    <path d={TILE_PATHS[shape]} fill={`url(#tile-fill-${id})`} stroke="var(--module-accent)" strokeOpacity=".76" strokeWidth="1.65" vectorEffect="non-scaling-stroke" />
+    <path d={TILE_PATHS[shape]} fill="none" stroke="#dcf6ff" strokeOpacity=".22" strokeWidth=".55" vectorEffect="non-scaling-stroke" />
   </svg>;
 }
 
@@ -2485,7 +2485,7 @@ function HomeIcon({ name }: { name: string }) {
     settings: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M12 3v2 M12 19v2 M3 12h2 M19 12h2 M5.6 5.6L7 7 M17 17l1.4 1.4 M18.4 5.6L17 7 M7 17l-1.4 1.4",
   };
   return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
       <path d={paths[name]} />
     </svg>
   );
