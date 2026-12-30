@@ -76,3 +76,14 @@ export function eventsForSelection(events:WorkspaceEvent[], selected:readonly st
 export function displayedOccupation(day:string,zone:string,prefs:WorkingHours,events:WorkspaceEvent[],selected:readonly string[]|null):Occupation|null {
   return occupationForDay(day,zone,prefs,eventsForSelection(events,selected),[]);
 }
+
+// undefined = saved visibility settings, null = explicitly show all connected agenda sources.
+// A session override is separate from the persisted preferences and never changes synchronization.
+export function agendaFilterKeys(keys:readonly string[],hidden:readonly string[],override?:readonly string[]|null):string[]{
+  const unique=[...new Set(keys)];
+  if(override===undefined)return unique.filter(k=>!hidden.includes(k));
+  return override===null?unique:unique.filter(k=>override.includes(k));
+}
+export function occupationAccent(percent:number|null):string{
+  return percent===null?'#7893ad':percent>=70?'#f1a0a9':percent>=40?'#f2cd84':percent>0?'#84dfcd':'#88a4b7';
+}

@@ -183,3 +183,30 @@
 .daySheet .timeline:empty{display:none}
 @media(min-width:700px){.todayPanel{padding:20px;gap:15px}.dayDialog{inset:0;margin:auto;max-height:85dvh;border-radius:24px}.daySheet{padding:22px}.days[data-mode=month] button,.days[data-mode=week] button{min-height:76px}.cellPercent{font-size:12px}.calendarTop{gap:15px}.filter{max-width:330px}.todayCount strong{font-size:32px}}
 @media(max-width:375px){.todayPanel{padding:12px}.filter summary{font-size:11px;padding:0 6px}.viewToggle button{padding:0 7px}.days[data-mode=month] button,.days[data-mode=week] button{min-height:58px}.daySheet{padding:12px 12px max(16px,env(safe-area-inset-bottom))}}
+
+/* H+ color accents: calendar identity is independent from workload intensity. */
+.todayPanel{background:radial-gradient(ellipse at 4% 0%,#346f7860,transparent 58%),radial-gradient(ellipse at 95% 0%,#6a5ca74a,transparent 65%),linear-gradient(145deg,#172e3b,#172034 82%);border-color:#a1b7eb36}
+.voiceButton{background:#b4a4ef20;border-color:#b4a4ef50;color:#d9ccff}
+.todayCount strong{color:#a7e9db}
+.nextEvent{background:linear-gradient(100deg,color-mix(in srgb,var(--next-accent,#9bdbcc) 19%,#101b2c),#101b2c 80%);border-color:color-mix(in srgb,var(--next-accent,#9bdbcc) 30%,transparent)}
+.occupancy .occupationHeader>strong{color:var(--load-accent,#bceadd)}
+.occupancy .progressTrack>span{background:linear-gradient(90deg,color-mix(in srgb,var(--load-accent,#9bdbcc) 63%,#35546c),var(--load-accent,#9bdbcc))}
+.calendarPanel{background:radial-gradient(ellipse at 100% 0%,#24496160,transparent 60%),#111f2b;border-color:#9bbbd531}
+.days button{background:#ffffff08;border-color:#9bbbd51c;transition:background .15s ease,border-color .15s ease}
+.days button[data-has-events=true]{background:linear-gradient(155deg,color-mix(in srgb,var(--day-accent,#84dfcd) 21%,#14232e),#14232e 95%);border-color:color-mix(in srgb,var(--day-accent,#84dfcd) 32%,#14232e)}
+.days button[data-today=true],.days button[aria-current=date]{background:linear-gradient(155deg,#31575b,#1d3848);color:#e5fff7;border:1px solid #abe6d4;box-shadow:0 0 0 1px #abe6d444}
+.days button[data-today=true] strong{color:#e5fff7}
+.days button[data-ghost=true]{opacity:.46}
+.days button .cellPercent,.days button[data-today=true] .cellPercent{color:var(--load-accent,#b3dfd9)}
+.cellPercent[data-estimated=true]{text-decoration:underline dotted;text-underline-offset:2px}
+.days button .dayFill,.days button[data-today=true] .dayFill,.days button[aria-current=date] .dayFill{background:var(--load-accent,#84dfcd)}
+.days button .dayMarker[data-known=true],.days button[data-today=true] .dayMarker[data-known=true],.days button[aria-current=date] .dayMarker[data-known=true]{background:#ffffff1a}
+.dayColors{width:80%;max-width:60px;gap:2px;align-items:center}
+.dayColors i{width:auto;min-width:3px;max-width:15px;flex:1;height:6px;border-radius:4px;box-shadow:0 0 5px #0001}
+.loadLegend{display:flex;justify-content:flex-start;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0 0;color:#a8bdca;font-size:10px}
+.loadLegend>span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.loadLegend i{width:7px;height:7px;border-radius:3px;display:inline-block}
+.event,.event[data-extended=true]{background:linear-gradient(110deg,color-mix(in srgb,var(--event-accent) 20%,#111d29),#111d29 82%);border-color:color-mix(in srgb,var(--event-accent) 24%,#111d29);border-left:4px solid var(--event-accent)}
+.eventBody small{color:color-mix(in srgb,var(--event-accent) 70%,#d1dce5)}
+.filterOptions label:has(input:checked){color:#e7f2f4}
+.filterAll[aria-pressed=true]{color:#a9dfd4}

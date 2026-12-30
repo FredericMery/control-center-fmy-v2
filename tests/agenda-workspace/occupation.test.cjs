@@ -50,3 +50,14 @@ test('visual occupation defaults to every calendar and follows multi-select with
   assert.equal(displayedOccupation(day,zone,prefs,events,[]).bookedMinutes,0);
   assert.equal(eventsForSelection(events,['family']).length,2);
 });
+test('agenda initial filter honors saved visibility, manual overrides never mutate settings',()=>{
+  const {agendaFilterKeys}=load('lib/calendar/workspace/occupation.ts');
+  const keys=['work','family','legacy','hplus'],hidden=['legacy','hplus'];
+  assert.deepEqual(agendaFilterKeys(keys,hidden),['work','family']);
+  assert.deepEqual(agendaFilterKeys(keys,hidden,null),keys);
+  assert.deepEqual(agendaFilterKeys(keys,hidden,['legacy','missing']),['legacy']);
+  assert.deepEqual(agendaFilterKeys(keys,hidden,[]),[]);
+  assert.deepEqual(agendaFilterKeys([...keys,'new'],hidden),['work','family','new']);
+  assert.deepEqual(agendaFilterKeys(keys,hidden),['work','family']);
+  assert.deepEqual(hidden,['legacy','hplus']);
+});

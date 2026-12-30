@@ -3,7 +3,7 @@ import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties,type Fo
 import Link from 'next/link';
 import {useAuthStore} from '@/store/authStore';
 import {addDay,clock,dateLabel,localDay,overlaps,rangeForDay,wallTime,type WorkingHours,type WorkspaceEvent,type WorkspaceData} from '@/lib/calendar/workspace/model';
-import {displayedOccupation,eventsForSelection,isExtendedEvent} from '@/lib/calendar/workspace/occupation';
+import {agendaFilterKeys,displayedOccupation,eventsForSelection,isExtendedEvent,occupationAccent} from '@/lib/calendar/workspace/occupation';
 import EventEditor,{type Seed} from './EventEditor';
 import AgendaVoice,{type AgendaAnswer} from './AgendaVoice';
 import {readWorkspace,workspaceRequest} from './workspaceClient';
@@ -41,7 +41,7 @@ function DayDialog({title,onClose,children}:{title:string;onClose:()=>void;child
 export default function AgendaWorkspace(){
   const uid=useAuthStore(s=>s.user?.id);
   const [zone,setZone]=useState(initialZone),[day,setDay]=useState(()=>localDay(new Date(),initialZone)),[mode,setMode]=useState<Mode>('month');
-  const [refresh,setRefresh]=useState(0),[detailDay,setDetailDay]=useState<string|null>(null),[selection,setSelection]=useState<string[]|null>(null);
+  const [refresh,setRefresh]=useState(0),[detailDay,setDetailDay]=useState<string|null>(null),[selection,setSelection]=useState<string[]|null|undefined>(undefined);
   const [hoursResult,setHoursResult]=useState<{uid:string;hours:WorkingHours|null}|null>(null);
   const [editor,setEditor]=useState<{event?:WorkspaceEvent;seed?:Seed}|null>(null);
   const [prompt,setPrompt]=useState(''),[answer,setAnswer]=useState<AgendaAnswer|null>(null),[asking,setAsking]=useState(false),[askError,setAskError]=useState(''),[voice,setVoice]=useState(false);
@@ -59,21 +59,25 @@ export default function AgendaWorkspace(){
   const exactData=exact.data?.timezone===zone?exact.data:null;
   const hours=hoursResult?.uid===uid?hoursResult?.hours||null:null;
   const reload=useCallback(()=>setRefresh(v=>v+1),[]);
-  useEffect(()=>{setAnswer(null);setEditor(null);setVoice(false);setDetailDay(null);setSelection(null);setPrompt('');setAskError('');askSeq.current++;requesting.current=false;setAsking(false);},[uid]);
+  useEffect(()=>{setAnswer(null);setEditor(null);setVoice(false);setDetailDay(null);setSelection(undefined);setPrompt('');setAskError('');askSeq.current++;requesting.current=false;setAsking(false);},[uid]);
   useEffect(()=>{if(!uid)return;let active=true;workspaceRequest('/api/calendar/preferences').then(p=>{if(active)setHoursResult({uid,hours:p?.preferences||null});}).catch(()=>{if(active)setHoursResult({uid,hours:null});});return()=>{active=false;};},[uid,refresh]);
   useEffect(()=>{const next=month.data?.timezone||current.data?.timezone;if(next&&next!==zone)setZone(next);},[month.data,current.data,zone]);
   useEffect(()=>{const focus=()=>{if(document.visibilityState==='visible')reload();};const t=window.setInterval(focus,120000);window.addEventListener('focus',focus);document.addEventListener('visibilitychange',focus);return()=>{clearInterval(t);window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus);};},[reload]);
   const calendars=useMemo(()=>[...new Map([...(todayData?.calendars||[]),...(data?.calendars||[]),...(exactData?.calendars||[])].map(c=>[c.key,c])).values()],[todayData,data,exactData]);
-  const activeSelection=selection===null?null:selection.filter(k=>calendars.some(c=>c.key===k));
-  const selectedCount=activeSelection===null?calendars.length:activeSelection.length;
-  const allSelected=activeSelection===null||selectedCount===calendars.length;
-  function toggleCalendar(key:string){setSelection(old=>{const keys=old===null?calendars.map(c=>c.key):old.filter(k=>calendars.some(c=>c.key===k));const next=keys.includes(key)?keys.filter(k=>k!==key):[...keys,key];return next.length===calendars.length?null:next;});}
+  const settingsView=([todayData,data,exactData].filter((v):v is WorkspaceData=>v!==null).sort((a,b)=>b.checkedAt.localeCompare(a.checkedAt)))[0];
+  const hidden=settingsView?.preferences.hidden||[];
+  const keys=calendars.map(c=>c.key);
+  const configuredSelection=agendaFilterKeys(keys,hidden);
+  const activeSelection=agendaFilterKeys(keys,hidden,selection);
+  const selectedCount=activeSelection.length;
+  const allSelected=selectedCount===calendars.length;
+  function toggleCalendar(key:string){setSelection(old=>{const current=agendaFilterKeys(keys,hidden,old);const next=current.includes(key)?current.filter(k=>k!==key):[...current,key];return next.length===keys.length?null:next;});}
   const calendarColor=(key:string,provider:string)=>calendars.find(c=>c.key===key)?.color||color(provider);
   const eventsFor=(view:WorkspaceData|null,d:string,selected:readonly string[]|null)=>{const r=rangeForDay(d,zone);return eventsForSelection(view?.events||[],selected).filter(e=>overlaps(e.start,e.end,r.start,r.end)).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start)||Date.parse(a.end)-Date.parse(b.end));};
   const warningsFor=(view:WorkspaceData|null)=>view?.occupationWarnings||view?.warnings||[];
-  const todayItems=eventsFor(todayData,today,null), todayTimed=todayItems.filter(e=>!isExtendedEvent(e,zone)), todayExtended=todayItems.length-todayTimed.length;
+  const todayItems=eventsFor(todayData,today,configuredSelection), todayTimed=todayItems.filter(e=>!isExtendedEvent(e,zone)), todayExtended=todayItems.length-todayTimed.length;
   const nextToday=todayTimed.find(e=>Date.parse(e.end)>Date.now());
-  const todayStats=todayData&&hours?displayedOccupation(today,zone,hours,todayData.events,null):null;
+  const todayStats=todayData&&hours?displayedOccupation(today,zone,hours,todayData.events,configuredSelection):null;
   const todayPartial=!!current.error||warningsFor(todayData).length>0;
   const monthPartial=!!month.error||warningsFor(data).length>0;
   const detailView=exactData||data;
@@ -96,16 +100,16 @@ export default function AgendaWorkspace(){
   const percent=(stats:typeof todayStats)=>stats&&stats.workingMinutes>0?Math.round(stats.bookedMinutes/stats.workingMinutes*100):null;
   const renderOccupation=(stats:typeof todayStats,partial:boolean,heading:string)=>{
     const p=percent(stats);
-    return <div className={ux.occupancy}><div className={ux.occupationHeader}><span>{heading}{partial&&stats&&<small> · estimé</small>}</span><strong>{p===null?'—':p+'%'}</strong></div><div className={ux.progressTrack} role="img" aria-label={p===null?'Occupation indisponible':p+' %'+(partial?' estimé':'')}><span style={{width:(p??0)+'%'}}/></div><div className={ux.occupationDetails}><span>{stats?duration(stats.bookedMinutes)+' réservées':'Horaires indisponibles'}</span><span>{stats?(stats.workingMinutes===0?'Jour non travaillé':partial?duration(stats.workingMinutes)+' de travail':duration(stats.unbookedMinutes)+' non réservées'):' '}</span></div></div>;
+    return <div className={ux.occupancy} style={{'--load-accent':occupationAccent(p)} as CSSProperties}><div className={ux.occupationHeader}><span>{heading}{partial&&stats&&<small> · estimé</small>}</span><strong>{p===null?'—':p+'%'}</strong></div><div className={ux.progressTrack} role="img" aria-label={p===null?'Occupation indisponible':p+' %'+(partial?' estimé':'')}><span style={{width:(p??0)+'%'}}/></div><div className={ux.occupationDetails}><span>{stats?duration(stats.bookedMinutes)+' réservées':'Horaires indisponibles'}</span><span>{stats?(stats.workingMinutes===0?'Jour non travaillé':partial?duration(stats.workingMinutes)+' de travail':duration(stats.unbookedMinutes)+' non réservées'):' '}</span></div></div>;
   };
   const renderWarnings=(warnings:string[])=>!!warnings.length&&<details className={ux.warning}><summary>Synchronisation partielle · {warnings.length} alerte{warnings.length>1?'s':''}</summary>{warnings.map((w,i)=><p key={i}>{w}</p>)}<Link href="/dashboard/agenda/connecteurs">Vérifier mes connexions ›</Link></details>;
 
   return <main className={styles.shell+' '+ux.shell}>
     <header className={ux.header}><div><p className={ux.kicker}>{label(today)}</p><h1>Agenda</h1></div><div className={ux.headerActions}><Link className={ux.roundButton} href="/dashboard/agenda/connecteurs" aria-label="Paramétrer mes calendriers">⚙</Link><button className={ux.add} onClick={()=>openNew(today)} disabled={!editorData}>＋ <span>RDV</span></button></div></header>
     <section className={ux.todayPanel} aria-label="Résumé d’aujourd’hui">
-      <div className={ux.todayHead}><div className={ux.todayIdentity}><span className={ux.miniOrb} aria-hidden="true">✦</span><div><h2>Mon assistant</h2><p>Aujourd’hui · tous les agendas</p></div></div><button type="button" className={ux.voiceButton} disabled={!uid||asking} onClick={()=>setVoice(true)}>Parler ↗</button></div>
+      <div className={ux.todayHead}><div className={ux.todayIdentity}><span className={ux.miniOrb} aria-hidden="true">✦</span><div><h2>Mon assistant</h2><p>Aujourd’hui · agendas paramétrés</p></div></div><button type="button" className={ux.voiceButton} disabled={!uid||asking} onClick={()=>setVoice(true)}>Parler ↗</button></div>
       {todayData?<><div className={ux.todayCount}><strong>{todayTimed.length}</strong><span> rendez-vous horaires{todayExtended>0?' · '+todayExtended+' événement'+(todayExtended>1?'s':'')+' longue durée':''}</span></div>
-      {nextToday&&<div className={ux.nextEvent}><span style={{background:calendarColor(nextToday.calendarKey,nextToday.provider)}}/><div><small>{Date.parse(nextToday.start)<=Date.now()?'En cours':'Prochain rendez-vous'} · {clock(nextToday.start,zone)}</small><strong>{nextToday.title}</strong></div></div>}
+      {nextToday&&<div className={ux.nextEvent} style={{'--next-accent':calendarColor(nextToday.calendarKey,nextToday.provider)} as CSSProperties}><span style={{background:calendarColor(nextToday.calendarKey,nextToday.provider)}}/><div><small>{Date.parse(nextToday.start)<=Date.now()?'En cours':'Prochain rendez-vous'} · {clock(nextToday.start,zone)}</small><strong>{nextToday.title}</strong></div></div>}
       {!nextToday&&<p className={ux.todayStatus}>{todayPartial?'Aucun autre rendez-vous connu aujourd’hui.':'Aucun autre rendez-vous horaire aujourd’hui.'}</p>}
       {renderOccupation(todayStats,todayPartial,'Occupation du jour')}
       {todayPartial&&<p className={ux.estimateNote}>Résumé basé sur les données reçues. La disponibilité réelle reste à confirmer.</p>}</>:<p className={ux.todayStatus}>{current.error||'Chargement de ta journée…'}</p>}
@@ -115,17 +119,17 @@ export default function AgendaWorkspace(){
       <button className={ux.todayLink} onClick={()=>{setDay(today);setDetailDay(today);}}>Voir ma journée <span>›</span></button>
     </section>
     <section className={ux.calendarPanel} aria-label="Calendrier">
-      <div className={ux.calendarTop}><details className={ux.filter}><summary><span className={ux.filterIcon} aria-hidden="true">☷</span>{allSelected?'Tous les calendriers':selectedCount+' calendrier'+(selectedCount!==1?'s':'')}<span aria-hidden="true">⌄</span></summary><div className={ux.filterOptions}><button className={ux.filterAll} aria-pressed={allSelected} onClick={()=>setSelection(null)}>Tous les calendriers <span>{allSelected?'✓':''}</span></button>{calendars.map(c=><label key={c.key}><span className={ux.filterColor} style={{background:calendarColor(c.key,c.provider)}}/><span>{c.label}</span><input type="checkbox" checked={activeSelection===null||activeSelection.includes(c.key)} onChange={()=>toggleCalendar(c.key)}/></label>)}</div></details><div className={ux.viewToggle}>{([['month','Mois'],['week','Sem.']] as const).map(([m,t])=><button key={m} aria-label={m==='month'?'Mois':'Semaine'} aria-pressed={mode===m} onClick={()=>setMode(m)}>{t}</button>)}</div></div>
+      <div className={ux.calendarTop}><details className={ux.filter}><summary><span className={ux.filterIcon} aria-hidden="true">☷</span>{allSelected?'Tous les calendriers':selectedCount+' calendrier'+(selectedCount!==1?'s':'')}<span aria-hidden="true">⌄</span></summary><div className={ux.filterOptions}><button className={ux.filterAll} aria-pressed={allSelected} onClick={()=>setSelection(null)}>Tous les calendriers <span>{allSelected?'✓':''}</span></button><button className={ux.filterAll} aria-pressed={selection===undefined} onClick={()=>setSelection(undefined)}>Sélection des paramètres <span>{selection===undefined?'✓':''}</span></button>{calendars.map(c=><label key={c.key}><span className={ux.filterColor} style={{background:calendarColor(c.key,c.provider)}}/><span>{c.label}</span><input type="checkbox" checked={activeSelection.includes(c.key)} onChange={()=>toggleCalendar(c.key)}/></label>)}</div></details><div className={ux.viewToggle}>{([['month','Mois'],['week','Sem.']] as const).map(([m,t])=><button key={m} aria-label={m==='month'?'Mois':'Semaine'} aria-pressed={mode===m} onClick={()=>setMode(m)}>{t}</button>)}</div></div>
       <div className={ux.dateHead}><div><h2>{mode==='month'?monthLabel(day):shortDay(first)+' – '+shortDay(days[6])}</h2></div><div className={ux.dateNav}><button className={ux.todayButton} onClick={()=>setDay(today)}>Aujourd’hui</button><button className={ux.nav} onClick={()=>move(-1)} aria-label="Précédent">‹</button><button className={ux.nav} onClick={()=>move(1)} aria-label="Suivant">›</button></div></div>
       <div className={ux.weekLabels}>{['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].map(t=><span key={t}>{t}</span>)}</div>
       <div className={ux.days} data-mode={mode}>{days.map(d=>{
         const events=eventsFor(data,d,activeSelection);
-        const daily=data&&hours?displayedOccupation(d,zone,hours,data.events,activeSelection):null;
+        const daily=data&&hours?displayedOccupation(d,zone,hours,events,null):null;
         const p=percent(daily);
         const dots=[...new Map(events.map(e=>[e.calendarKey,calendarColor(e.calendarKey,e.provider)])).values()];
-        return <button key={d} data-ghost={mode==='month'&&!d.startsWith(day.slice(0,7))} data-today={d===today} aria-current={d===today?'date':undefined} onClick={()=>setDetailDay(d)} aria-label={label(d)+', '+events.length+' événements'+(p!==null?', '+p+' %'+(monthPartial?' estimé':''):'')}><strong>{Number(d.slice(8))}</strong><span className={ux.dayColors} aria-hidden="true">{dots.slice(0,5).map((accent,i)=><i key={i} style={{background:accent}}/>)}</span><span className={ux.cellPercent} data-estimated={monthPartial}>{p===null?'':p+'%'}</span><span className={ux.dayMarker} data-known={p!==null}>{p!==null&&<span className={ux.dayFill} style={{width:Math.min(100,p)+'%'}}/>}</span></button>;
+        return <button key={d} style={{'--load-accent':occupationAccent(p),'--day-accent':dots[0]||occupationAccent(p)} as CSSProperties} data-has-events={events.length>0} data-ghost={mode==='month'&&!d.startsWith(day.slice(0,7))} data-today={d===today} aria-current={d===today?'date':undefined} onClick={()=>setDetailDay(d)} aria-label={label(d)+', '+events.length+' événements'+(p!==null?', '+p+' %'+(monthPartial?' estimé':''):'')}><strong>{Number(d.slice(8))}</strong><span className={ux.dayColors} aria-hidden="true">{dots.slice(0,5).map((accent,i)=><i key={i} style={{background:accent}}/>)}</span><span className={ux.cellPercent} data-estimated={monthPartial}>{p===null?'':p+'%'}</span><span className={ux.dayMarker} data-known={p!==null}>{p!==null&&<span className={ux.dayFill} style={{width:Math.min(100,p)+'%'}}/>}</span></button>;
       })}</div>
-      <div className={ux.calendarLegend}><span>Occupation · {allSelected?'tous les agendas':'agendas filtrés'}</span>{monthPartial&&<span className={ux.estimateTag}>Estimations</span>}</div>
+      <div className={ux.calendarLegend}><span>Occupation · {selection===undefined?'agendas paramétrés':allSelected?'tous les agendas':'agendas filtrés'}</span>{monthPartial&&<span className={ux.estimateTag}>Estimations</span>}</div><div className={ux.loadLegend} aria-label="Échelle du taux d’occupation"><span><i style={{background:occupationAccent(20)}}/> 1–39 %</span><span><i style={{background:occupationAccent(50)}}/> 40–69 %</span><span><i style={{background:occupationAccent(80)}}/> 70–100 %</span></div>
       <div className={ux.connection}><div className={ux.connectionText}><span data-state={month.loading?'loading':monthPartial?'warning':data?'ok':'warning'} className={ux.statusDot}/><span>{month.loading?'Actualisation…':month.error?'Lecture impossible':monthPartial?'Données partielles':data?'Actualisé à '+clock(data.checkedAt,zone):'Connexion à vérifier'}</span></div><button onClick={reload} disabled={month.loading} aria-label="Actualiser les calendriers">↻ <span>Actualiser</span></button></div>
     </section>
     {month.error&&<div role="alert" className={styles.error}>{month.error}</div>}
