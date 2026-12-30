@@ -42,3 +42,17 @@ test('F : les branches horizontales respirent et les boutons restent dans leurs 
  assert.ok(middle.every(t=>t.y>=137&&t.y+t.h<=218));
  assert.ok(f.tiles.slice(5).every(t=>t.y>=218&&t.y+t.h<=326));
 });
+
+test('nouvel accueil : monogramme indépendant, tous les modules actifs accessibles directement',()=>{
+ const page=fs.readFileSync('app/dashboard/page.tsx','utf8');
+ const block=page.slice(page.indexOf('className={styles.workspaceGrid}'),page.indexOf('{quickCreateOpen && ('));
+ assert.match(page,/className=\{styles\.welcomeMonogram\}/);
+ assert.match(page,/glyphPath\(initial\)/);
+ assert.match(block,/\[\.\.\.cards\]\.sort\([^\n]*\)\.map\(module/);
+ assert.doesNotMatch(block,/\.slice\(/);
+ assert.match(block,/href=\{module\.link\}/);
+ assert.match(block,/notifications\?module=/);
+ assert.match(page,/className=\{styles\.primaryAdd\}/);
+ assert.match(page,/quickCreateOptions\.map\(option/);
+ assert.match(page,/onClick=\{\(\) => setQuickCreateOpen\(false\)\}/);
+});

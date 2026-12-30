@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import Link from "next/link";
 import styles from "./dashboard-home.module.css";
 import { firstNameFromMetadata, personalInitial, glyphPath } from "@/lib/identity/personalBrand";
-import { homeLetterLayout, HOME_MODULE_ORDER, TILE_PATHS, type HomeTile } from "@/lib/identity/homeLayout";
 import { useTaskStore } from "@/store/taskStore";
 import { useNotificationStore } from "@/store/notificationStore";
 import { MODULE_LABELS } from "@/lib/notifications/presentation";
@@ -90,7 +89,6 @@ export default function DashboardPage() {
   const user = useAuthStore((state) => state.user);
   const firstName = firstNameFromMetadata(user?.user_metadata);
   const initial = personalInitial(firstName);
-  const letterLayout = homeLetterLayout(initial);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [toolQuery, setToolQuery] = useState("");
   const closeTools = () => { setToolsOpen(false); setToolQuery(""); };
@@ -1566,105 +1564,83 @@ export default function DashboardPage() {
   return (
     <div className={styles.home}>
       <div className={styles.content}>
-        <div className={styles.greeting}>
-          <h1>{language === "en" ? "Hello" : language === "es" ? "¡Hola" : "Bonjour"}{firstName ? ` ${firstName}` : ""} !</h1>
-          <p>Que souhaitez-vous faire ?</p>
-          {!firstName && <Link href="/dashboard/settings" className={styles.nameLink}>Personnaliser mon accueil</Link>}
-        </div>
-        <section aria-label="Fonctionnalités" className={styles.identityBoard} data-initial={initial}>
-          <svg className={styles.identityGlyph} viewBox="0 0 360 340" aria-hidden="true">
-            <defs>
-              <linearGradient id="home-identity-gradient" x1="0%" y1="0%" x2="95%" y2="100%">
-                <stop offset="0%" stopColor="#d0f9ff" />
-                <stop offset="20%" stopColor="#63e8ff" />
-                <stop offset="52%" stopColor="#39b8ff" />
-                <stop offset="80%" stopColor="#7b86ff" />
-                <stop offset="100%" stopColor="#f4dcff" />
-              </linearGradient>
-              <linearGradient id="home-identity-fill" x1="10%" y1="0%" x2="90%" y2="100%">
-                <stop offset="0%" stopColor="#143a76" />
-                <stop offset="55%" stopColor="#071e41" />
-                <stop offset="100%" stopColor="#151b4e" />
-              </linearGradient>
-            </defs>
-            {letterLayout.outline ? (
-              <g strokeLinejoin="round">
-                <path d={letterLayout.outline} fill="none" stroke="#1b8dff" strokeWidth="11" opacity=".28" />
-                <path d={letterLayout.outline} fill="url(#home-identity-fill)" stroke="url(#home-identity-gradient)" strokeWidth="3.8" />
-                <path d={letterLayout.outline} fill="none" stroke="#e1faff" strokeWidth="1.1" opacity=".86" />
+        <section className={styles.welcomePanel} aria-label="Accueil personnalisé">
+          <div className={styles.welcomeContent}>
+            <h1>{language === "en" ? "Hello" : language === "es" ? "Hola" : "Bonjour"}{firstName ? "," : " !"}{firstName && <span>{firstName}</span>}</h1>
+            <p>Que souhaitez-vous faire ?</p>
+            {!firstName && <Link href="/dashboard/settings" className={styles.nameLink}>Personnaliser mon accueil</Link>}
+            <button type="button" className={styles.primaryAdd} onClick={() => setQuickCreateOpen(true)} aria-label="Ajout rapide" aria-expanded={quickCreateOpen}>
+              <HomeIcon name="plus" /> Ajouter
+            </button>
+          </div>
+          <div className={styles.welcomeMonogram} aria-hidden="true">
+            <svg viewBox="0 0 124 124" fill="none">
+              <defs>
+                <linearGradient id="home-monogram-edge" x1="0%" y1="0%" x2="95%" y2="100%">
+                  <stop offset="0%" stopColor="#d2e7fb" />
+                  <stop offset="52%" stopColor="#8ca7d2" />
+                  <stop offset="100%" stopColor="#665c96" />
+                </linearGradient>
+                <linearGradient id="home-monogram-body" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop stopColor="#283a56" />
+                  <stop offset="100%" stopColor="#131e31" />
+                </linearGradient>
+              </defs>
+              <g transform="translate(6 6) scale(1.12)" strokeLinecap="round" strokeLinejoin="round">
+                <path d={glyphPath(initial)} stroke="url(#home-monogram-edge)" strokeWidth="19" />
+                <path d={glyphPath(initial)} stroke="url(#home-monogram-body)" strokeWidth="16.5" />
               </g>
-            ) : (
-              <g transform="translate(24.83 23.45) scale(3.1034 2.931)" fill="none" strokeLinecap="round" strokeLinejoin="round">
-                <path d={glyphPath(initial)} stroke="#1c91ff" strokeWidth="29.5" opacity=".25" />
-                <path d={glyphPath(initial)} stroke="url(#home-identity-gradient)" strokeWidth="27.3" />
-                <path d={glyphPath(initial)} stroke="url(#home-identity-fill)" strokeWidth="25.1" />
-              </g>
-            )}
-          </svg>
-          {[...cards].sort((a,b) => HOME_MODULE_ORDER.indexOf(a.id)-HOME_MODULE_ORDER.indexOf(b.id)).slice(0,letterLayout.tiles.length).map((module, index) => {
-            const count = countsAvailable ? moduleNotifications[module.id] : 0;
-            const label = MODULE_LABELS[module.id];
-            const tile = letterLayout.tiles[index];
-            return (
-              <div key={module.id} className={styles.markTile}
-                style={{ ...homeTileStyle(tile), "--module-accent": HOME_NEON_COLORS[module.id] || DASHBOARD_MODULE_THEMES[module.id].accent } as CSSProperties}>
-                <HomeTileSurface shape={tile.shape} id={module.id} />
-                <Link href={module.link} className={styles.markTileLink} aria-label={label}>
-                  <HomeIcon name={module.id} />
-                  <span>{label}</span>
-                </Link>
-                {count > 0 && (
-                  <Link href={`/dashboard/notifications?module=${module.id}`}
-                    className={styles.moduleBadgeLink}
-                    aria-label={`${label} : ${count} notification${count > 1 ? "s" : ""} non lue${count > 1 ? "s" : ""}`}>
-                    <span className={styles.moduleBadge}>{count > 99 ? "99+" : count}</span>
+            </svg>
+            <span className={styles.monogramPlus}>+</span>
+          </div>
+        </section>
+
+        <button type="button" className={styles.searchTrigger} onClick={() => { setToolsOpen(true); setToolQuery(""); }}>
+          <HomeIcon name="search" /><span>Rechercher un outil...</span>
+        </button>
+        <section aria-label="Fonctionnalités" className={styles.workspaceTools}>
+          <div className={styles.workspaceHeading}>
+            <h2>Mes outils</h2>
+            <button type="button" className={styles.allToolsLink} onClick={() => { setToolQuery(""); setToolsOpen(true); }} aria-expanded={toolsOpen}>Tout voir <HomeIcon name="chevron" /></button>
+          </div>
+          <div className={styles.workspaceGrid}>
+            {[...cards].sort((a,b) => HOME_MODULE_ORDER.indexOf(a.id)-HOME_MODULE_ORDER.indexOf(b.id)).map(module => {
+              const count = countsAvailable ? moduleNotifications[module.id] : 0;
+              const label = MODULE_LABELS[module.id];
+              return (
+                <div key={module.id} className={styles.workspaceTile} style={{ "--module-accent": DASHBOARD_MODULE_THEMES[module.id].accent } as CSSProperties}>
+                  <Link href={module.link} className={styles.workspaceTileLink} aria-label={label}>
+                    <span className={styles.workspaceTileIcon}><HomeIcon name={module.id} /></span>
+                    <span className={styles.workspaceTileLabel}>{label}</span>
                   </Link>
-                )}
-              </div>
-            );
-          })}
-          <button type="button" className={styles.markAdd} style={homeTileStyle(letterLayout.add)} onClick={() => setQuickCreateOpen(true)} aria-label="Ajout rapide" aria-expanded={quickCreateOpen}>
-            <HomeTileSurface shape={letterLayout.add.shape} id="add" />
-            <span className={styles.markAddPlus} aria-hidden="true">+</span><span className={styles.markAddLabel}>Ajouter</span>
-          </button>
+                  {count > 0 && (
+                    <Link href={`/dashboard/notifications?module=${module.id}`} className={styles.workspaceBadgeLink}
+                      aria-label={`${label} : ${count} notification${count > 1 ? "s" : ""} non lue${count > 1 ? "s" : ""}`}>
+                      <span className={styles.workspaceBadge}>{count > 99 ? "99+" : count}</span>
+                    </Link>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </section>
         {quickCreateOpen && (
           <div className={styles.quickOverlay} onClick={() => setQuickCreateOpen(false)}>
-            <section aria-label="Ajout rapide" role="dialog" aria-modal="true" className={styles.quickDialog} onClick={event => event.stopPropagation()}>
-              <p className={styles.sectionLabel}>Ajout rapide</p>
-              <div className={styles.radial}>
-            {quickCreateOptions.map((option, index) => {
-              const angle = (-90 + index * (360 / quickCreateOptions.length)) * (Math.PI / 180);
-              const x = Math.cos(angle).toFixed(6);
-              const y = Math.sin(angle).toFixed(6);
-
-              return (
-                <Link
-                  key={option.id}
-                  href={option.link}
-                  className={`${styles.radialOption} ${quickCreateOpen ? styles.optionOpen : styles.optionClosed}`}
-                  style={{
-                    "--module-accent": DASHBOARD_MODULE_THEMES[option.moduleId].accent,
-                    transform: quickCreateOpen
-                      ? `translate(calc(var(--quick-radius) * ${x}), calc(var(--quick-radius) * ${y})) scale(1)`
-                      : "translate(0, 0) scale(0.5)",
-                  } as CSSProperties}
-                  tabIndex={quickCreateOpen ? undefined : -1}
-                >
-                  <HomeIcon name={option.id} />
-                  <span>{option.label}</span>
-                </Link>
-              );
-            })}
-
-                <button type="button" className={styles.quickButton} onClick={() => setQuickCreateOpen(false)} aria-label="Fermer l’ajout rapide"><span aria-hidden="true">×</span></button>
+            <section aria-label="Ajout rapide" role="dialog" aria-modal="true" className={styles.toolsSheet} onClick={event => event.stopPropagation()}>
+              <div className={styles.toolsHeader}>
+                <h2>Ajouter</h2><button type="button" onClick={() => setQuickCreateOpen(false)} aria-label="Fermer">×</button>
+              </div>
+              <div className={styles.toolsGrid}>
+                {quickCreateOptions.map(option => (
+                  <Link key={option.id} href={option.link} className={styles.module} onClick={() => setQuickCreateOpen(false)}
+                    style={{ "--module-accent": DASHBOARD_MODULE_THEMES[option.moduleId].accent } as CSSProperties}>
+                    <HomeIcon name={option.id} /><span>{option.label}</span>
+                  </Link>
+                ))}
               </div>
             </section>
           </div>
         )}
-        <button type="button" className={styles.searchTrigger} onClick={() => { setToolsOpen(true); setToolQuery(""); }}>
-          <HomeIcon name="search" /><span>Rechercher un outil...</span>
-        </button>
         {isNewcomer && <button type="button" className={styles.setupShortcut} onClick={() => setSetupOpen(true)}>Configurer mon espace</button>}
         <nav aria-label="Navigation accueil" className={`${styles.homeNav} ${isBudgetOwner(user?.id) ? styles.homeNavWithBudget : ""}`}>
           <Link href="/dashboard" aria-current="page" className={`${styles.homeNavItem} ${styles.homeNavActive}`}><HomeIcon name="home" /><span>Accueil</span></Link>
@@ -1683,7 +1659,7 @@ export default function DashboardPage() {
               <div className={styles.toolsGrid}>
                 {cards.filter(module => homeSearchMatches(MODULE_LABELS[module.id],toolQuery)).map(module => {
                   const count = countsAvailable ? moduleNotifications[module.id] : 0;
-                  return <div key={module.id} className={styles.moduleTile} style={{"--module-accent": HOME_NEON_COLORS[module.id] || DASHBOARD_MODULE_THEMES[module.id].accent} as CSSProperties}>
+                  return <div key={module.id} className={styles.moduleTile} style={{"--module-accent": DASHBOARD_MODULE_THEMES[module.id].accent} as CSSProperties}>
                     <Link href={module.link} className={styles.module} onClick={closeTools}><HomeIcon name={module.id} /><span>{MODULE_LABELS[module.id]}</span></Link>
                     {count > 0 && <Link href={`/dashboard/notifications?module=${module.id}`} onClick={closeTools} className={styles.moduleBadgeLink} aria-label={`${MODULE_LABELS[module.id]} : ${count} notifications`}><span className={styles.moduleBadge}>{count > 99 ? "99+" : count}</span></Link>}
                   </div>;
@@ -2433,34 +2409,17 @@ export default function DashboardPage() {
   );
 }
 
-const HOME_NEON_COLORS: Partial<Record<DashboardModuleId,string>> = {
-  pro:"#74c9ff", memoire:"#99efb1", perso:"#ff8cdf", expenses:"#ffdb85",
-  planning:"#59e3f0", reunions:"#64e0e8", courrier:"#b7a4ff", emails:"#c88dff", english:"#e7a5ff",
-};
-
-function homeTileStyle(tile: HomeTile): CSSProperties {
-  return { left: (tile.x/360*100)+"%", top: (tile.y/340*100)+"%", width: (tile.w/360*100)+"%", height: (tile.h/340*100)+"%" };
-}
+const HOME_MODULE_ORDER: DashboardModuleId[] = ["pro","perso","planning","memoire","expenses","reunions","courrier","emails","english"];
 
 function homeSearchMatches(label: string, query: string): boolean {
   const normalize = (value:string) => value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
   return normalize(label).includes(normalize(query.trim()));
 }
 
-function HomeTileSurface({shape,id}: {shape:HomeTile["shape"];id:string}) {
-  return <svg className={styles.markTileSurface} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-    <defs><linearGradient id={`tile-fill-${id}`} x1="0%" y1="0%" x2="90%" y2="100%">
-      <stop offset="0%" stopColor="var(--module-accent)" stopOpacity=".33"/>
-      <stop offset="46%" stopColor="#0d254c" stopOpacity=".96"/>
-      <stop offset="100%" stopColor="var(--module-accent)" stopOpacity=".23"/>
-    </linearGradient></defs>
-    <path d={TILE_PATHS[shape]} fill={`url(#tile-fill-${id})`} stroke="var(--module-accent)" strokeOpacity=".76" strokeWidth="1.65" vectorEffect="non-scaling-stroke" />
-    <path d={TILE_PATHS[shape]} fill="none" stroke="#dcf6ff" strokeOpacity=".22" strokeWidth=".55" vectorEffect="non-scaling-stroke" />
-  </svg>;
-}
-
 function HomeIcon({ name }: { name: string }) {
   const paths: Record<string, string> = {
+    plus: "M12 5v14 M5 12h14",
+    chevron: "M9 5l7 7-7 7",
     home: "M3 10l9-7 9 7v11h-7v-7h-4v7H3z",
     tools: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
     search: "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M15 15l6 6",
