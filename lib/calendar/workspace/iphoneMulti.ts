@@ -56,13 +56,26 @@ export async function deviceConfig(token:unknown){
   const s=await device(token),a=readMulti(s);
   return {revision:a.revision,selected:a.selected.join('\n'),horizonDays:a.horizonDays??DEFAULT_MULTI_HORIZON};
 }
+// Only authenticated, rejected imports can change the connection status.
+// Never persist the payload, credential, or raw exception; leave the last
+// successful snapshots and time intact. Concurrent or obsolete requests do
+// not create a spurious error.
+async function markImportError(s:CalendarSource,error:unknown){
+  if(error instanceof BridgeError&&[400,403,413].includes(error.status)){
+    try{await cas(s,{last_sync_status:'error',last_sync_error:'Import iPhone refusé. Relance la synchronisation.'});}catch{/* Do not overwrite a concurrent successful import. */}
+  }
+}
 export async function deviceCatalog(token:unknown,body:unknown){
-  const s=await device(token),a=readMulti(s),meta=updateCatalog(a,catalogNames(body));
+  const s=await device(token),a=readMulti(s);
+  let meta:ReturnType<typeof updateCatalog>;
+  try{meta=updateCatalog(a,catalogNames(body));}catch(e){await markImportError(s,e);throw e;}
   await cas(s,{metadata:meta});
   return {revision:meta.revision,selected:meta.selected.join('\n'),titleMode:meta.showTitles===true?'titles-v1':'busy-only',message:'Calendriers détectés. Choisis-les dans H+.'};
 }
 export async function deviceSnapshot(token:unknown,body:unknown){
-  const s=await device(token),decision=receiveMulti(readMulti(s),body);
+  const s=await device(token);
+  let decision:ReturnType<typeof receiveMulti>;
+  try{decision=receiveMulti(readMulti(s),body);}catch(e){await markImportError(s,e);throw e;}
   if(decision.changed)await cas(s,{metadata:decision.meta,last_sync_status:decision.accepted?'success':'review',...(decision.accepted?{last_sync_at:new Date().toISOString(),last_sync_error:null}:{})});
   return {accepted:decision.accepted,message:decision.accepted?'Agendas iPhone actualisés.':'Nouvelle lecture nécessaire dans au moins 5 minutes. Les créneaux précédents restent disponibles.'};
 }

@@ -68,7 +68,7 @@ test('service scopes tokens to V2 and account; pairing is one-time, re-pair revo
   const q={select(){return q;},eq(k,v){filter.push(r=>r[k]===v);return q;},contains(k,v){filter.push(r=>Object.entries(v).every(([a,b])=>r[k]?.[a]===b));return q;},update(v){operation='update';values=v;return q;},insert(v){if(rows.has(v.id))return Promise.resolve({error:{}});rows.set(v.id,{...v,updated_at:new Date().toISOString()});return Promise.resolve({error:null});},async maybeSingle(){const r=[...rows.values()].find(x=>filter.every(f=>f(x)));if(!r)return {data:null,error:null};if(operation==='update')Object.assign(r,values);return {data:structuredClone(r),error:null};}};return q;
  }};
  process.env.CALENDAR_CREDENTIAL_KEY=key;
- const server=load('lib/calendar/workspace/iphoneMulti.ts',{'./serverAuth':{db}});
+ const server=load('lib/calendar/workspace/iphoneMulti.ts',{'./serverAuth':{db},'./iphoneSyncModel':v1});
  const v1id=v1.sourceId('alpha',key),v1row={id:v1id,user_id:'alpha',provider:'manual',metadata:{adapter:v1.IPHONE_ADAPTER},access_token:'existing',is_enabled:true};rows.set(v1id,v1row);
  const pair=await server.multiPair('alpha',true);assert.equal((await server.multiStatus('beta')).connected,false);
  assert.equal(rows.get(m.multiId('alpha',key)).refresh_token,v1.hashSecret(pair.code));
@@ -83,6 +83,16 @@ test('service scopes tokens to V2 and account; pairing is one-time, re-pair revo
  const maskedStatus=await server.changeMulti('alpha',{selected:[a,b],revision:1,maskTitles:true});
  assert.equal(maskedStatus.maskTitles,true);assert.equal(maskedStatus.revision,1);assert.equal(maskedStatus.showTitles,true);assert.equal(beforeMask.last_sync_status,'success');
  assert.equal((await server.deviceCatalog(token,{names:'Travail\nFamille'})).titleMode,'titles-v1');
+ const stamp=Date.now(),date=(offset)=>new Date(stamp+offset).toISOString();
+ const goodRows=[a,b].map(n=>n+'|'+date(3600000)+'|'+date(7200000));
+ const good={revision:1,capturedAt:date(0),from:date(-60000),to:date(300*86400000-60000),count:2,intervals:goodRows.join('\n'),complete:true,horizonDays:300};
+ await assert.rejects(server.deviceSnapshot(token,{...good,count:99}),e=>e.status===400);
+ assert.equal(rows.get(m.multiId('alpha',key)).last_sync_status,'error');
+ assert.equal(rows.get(m.multiId('alpha',key)).metadata.entries.length,0);
+ await assert.rejects(server.deviceSnapshot(token,{...good,revision:0}),e=>e.status===409);
+ assert.equal((await server.deviceSnapshot(token,good)).accepted,true);
+ assert.equal(rows.get(m.multiId('alpha',key)).last_sync_status,'success');
+ assert.equal(rows.get(m.multiId('alpha',key)).last_sync_error,null);
  const next=await server.multiPair('alpha');assert.equal((await server.deviceConfig(token)).revision,1);
  const pending=await server.multiStatus('alpha');assert.equal(pending.connected,true);assert.equal(pending.pairPending,true);assert.deepEqual(pending.selected,[a,b]);
  const renewed=await server.claimMulti(next.code);await assert.rejects(server.deviceConfig(token),e=>e.status===401);assert.equal((await server.deviceConfig(renewed.token)).revision,1);
