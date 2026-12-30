@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import styles from "./dashboard-home.module.css";
-import { firstNameFromMetadata, personalInitial, glyphPath, moduleSlots } from "@/lib/identity/personalBrand";
+import { firstNameFromMetadata, personalInitial, glyphPath } from "@/lib/identity/personalBrand";
+import { homeLetterLayout, HOME_MODULE_ORDER, TILE_PATHS, type HomeTile } from "@/lib/identity/homeLayout";
 import { useTaskStore } from "@/store/taskStore";
 import { useNotificationStore } from "@/store/notificationStore";
 import { MODULE_LABELS } from "@/lib/notifications/presentation";
@@ -89,7 +90,16 @@ export default function DashboardPage() {
   const user = useAuthStore((state) => state.user);
   const firstName = firstNameFromMetadata(user?.user_metadata);
   const initial = personalInitial(firstName);
-  const slots = moduleSlots(initial);
+  const letterLayout = homeLetterLayout(initial);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [toolQuery, setToolQuery] = useState("");
+  const closeTools = () => { setToolsOpen(false); setToolQuery(""); };
+  useEffect(() => {
+    if (!toolsOpen) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") { setToolsOpen(false); setToolQuery(""); } };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toolsOpen]);
   const { tasks, fetchTasks } = useTaskStore();
   const notificationAccount = useNotificationStore(state => state.accountId);
   const notificationReady = useNotificationStore(state => state.ready);
@@ -1558,30 +1568,48 @@ export default function DashboardPage() {
       <div className={styles.content}>
         <div className={styles.greeting}>
           <h1>{language === "en" ? "Hello" : language === "es" ? "¡Hola" : "Bonjour"}{firstName ? ` ${firstName}` : ""} !</h1>
+          <p>Que souhaitez-vous faire ?</p>
           {!firstName && <Link href="/dashboard/settings" className={styles.nameLink}>Personnaliser mon accueil</Link>}
         </div>
         <section aria-label="Fonctionnalités" className={styles.identityBoard} data-initial={initial}>
-          <svg className={styles.identityGlyph} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <svg className={styles.identityGlyph} viewBox="0 0 360 340" aria-hidden="true">
             <defs>
-              <linearGradient id="home-identity-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#59e8ff" />
-                <stop offset="52%" stopColor="#459aff" />
-                <stop offset="100%" stopColor="#ad7aff" />
+              <linearGradient id="home-identity-gradient" x1="0%" y1="0%" x2="95%" y2="100%">
+                <stop offset="0%" stopColor="#d0f9ff" />
+                <stop offset="20%" stopColor="#63e8ff" />
+                <stop offset="52%" stopColor="#39b8ff" />
+                <stop offset="80%" stopColor="#7b86ff" />
+                <stop offset="100%" stopColor="#f4dcff" />
+              </linearGradient>
+              <linearGradient id="home-identity-fill" x1="10%" y1="0%" x2="90%" y2="100%">
+                <stop offset="0%" stopColor="#143a76" />
+                <stop offset="55%" stopColor="#071e41" />
+                <stop offset="100%" stopColor="#151b4e" />
               </linearGradient>
             </defs>
-            <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-              <path d={glyphPath(initial)} stroke="url(#home-identity-gradient)" strokeWidth="19" opacity=".8" />
-              <path d={glyphPath(initial)} stroke="#0c2450" strokeWidth="16" />
-              <path d={glyphPath(initial)} stroke="url(#home-identity-gradient)" strokeWidth="13" opacity=".26" />
-            </g>
+            {letterLayout.outline ? (
+              <g strokeLinejoin="round">
+                <path d={letterLayout.outline} fill="none" stroke="#1b8dff" strokeWidth="14" opacity=".34" />
+                <path d={letterLayout.outline} fill="url(#home-identity-fill)" stroke="url(#home-identity-gradient)" strokeWidth="5" />
+                <path d={letterLayout.outline} fill="none" stroke="#e1faff" strokeWidth="1.5" opacity=".9" />
+              </g>
+            ) : (
+              <g transform="translate(24.83 23.45) scale(3.1034 2.931)" fill="none" strokeLinecap="round" strokeLinejoin="round">
+                <path d={glyphPath(initial)} stroke="#1c91ff" strokeWidth="31" opacity=".3" />
+                <path d={glyphPath(initial)} stroke="url(#home-identity-gradient)" strokeWidth="28" />
+                <path d={glyphPath(initial)} stroke="url(#home-identity-fill)" strokeWidth="25.1" />
+              </g>
+            )}
           </svg>
-          {cards.map((module, index) => {
+          {[...cards].sort((a,b) => HOME_MODULE_ORDER.indexOf(a.id)-HOME_MODULE_ORDER.indexOf(b.id)).slice(0,letterLayout.tiles.length).map((module, index) => {
             const count = countsAvailable ? moduleNotifications[module.id] : 0;
             const label = MODULE_LABELS[module.id];
+            const tile = letterLayout.tiles[index];
             return (
-              <div key={module.id} className={styles.moduleTile}
-                style={{ "--module-accent": DASHBOARD_MODULE_THEMES[module.id].accent, gridColumn: ((slots[index] - 1) % 3) + 1, gridRow: Math.ceil(slots[index] / 3) } as CSSProperties}>
-                <Link href={module.link} className={styles.module}>
+              <div key={module.id} className={styles.markTile}
+                style={{ ...homeTileStyle(tile), "--module-accent": HOME_NEON_COLORS[module.id] || DASHBOARD_MODULE_THEMES[module.id].accent } as CSSProperties}>
+                <HomeTileSurface shape={tile.shape} id={module.id} />
+                <Link href={module.link} className={styles.markTileLink} aria-label={label}>
                   <HomeIcon name={module.id} />
                   <span>{label}</span>
                 </Link>
@@ -1595,9 +1623,9 @@ export default function DashboardPage() {
               </div>
             );
           })}
-
-          <button type="button" className={styles.identityAdd} onClick={() => setQuickCreateOpen(true)} aria-label="Ajout rapide" aria-expanded={quickCreateOpen}>
-            <span aria-hidden="true">+</span><span>Ajouter</span>
+          <button type="button" className={styles.markAdd} style={homeTileStyle(letterLayout.add)} onClick={() => setQuickCreateOpen(true)} aria-label="Ajout rapide" aria-expanded={quickCreateOpen}>
+            <HomeTileSurface shape={letterLayout.add.shape} id="add" />
+            <span className={styles.markAddPlus} aria-hidden="true">+</span><span className={styles.markAddLabel}>Ajouter</span>
           </button>
         </section>
         {quickCreateOpen && (
@@ -1634,69 +1662,49 @@ export default function DashboardPage() {
             </section>
           </div>
         )}
-        <section aria-label="Notifications et configuration" className={styles.identityStatus}>
-          {isNewcomer && (
-            <button
-              type="button"
-              onClick={() => setSetupOpen((prev) => !prev)}
-              className={styles.module}
-            >
-              <HomeIcon name="settings" />
-              <span>Configurer</span>
-            </button>
-          )}
-          <Link href="/dashboard/notifications" className={`${styles.module} ${styles.notificationModule}`}
-            aria-label={`Notifications : ${totalNotifications} non lues`}>
-            <span className={styles.notificationModuleLabel}><HomeIcon name="notifications" /><span>Notifications</span></span>
-            {countsAvailable && totalNotifications > 0 ? (
-              <span className={styles.notificationTotal}>{totalNotifications} <span>non lue{totalNotifications > 1 ? "s" : ""}</span></span>
-            ) : countsAvailable ? <span className={styles.notificationQuiet}>À jour</span> : <span aria-hidden="true" className={styles.notificationQuiet}>—</span>}
+        <button type="button" className={styles.searchTrigger} onClick={() => { setToolsOpen(true); setToolQuery(""); }}>
+          <HomeIcon name="search" /><span>Rechercher un outil...</span>
+        </button>
+        {isNewcomer && <button type="button" className={styles.setupShortcut} onClick={() => setSetupOpen(true)}>Configurer mon espace</button>}
+        <nav aria-label="Navigation accueil" className={`${styles.homeNav} ${isBudgetOwner(user?.id) ? styles.homeNavWithBudget : ""}`}>
+          <Link href="/dashboard" aria-current="page" className={`${styles.homeNavItem} ${styles.homeNavActive}`}><HomeIcon name="home" /><span>Accueil</span></Link>
+          <button type="button" onClick={() => { setToolQuery(""); setToolsOpen(true); }} className={styles.homeNavItem} aria-expanded={toolsOpen}><HomeIcon name="tools" /><span>Outils</span></button>
+          <Link href="/dashboard/notifications" className={styles.homeNavItem} aria-label={`Notifications : ${totalNotifications} non lues`}>
+            <span className={styles.navIconWrap}><HomeIcon name="notifications" />{countsAvailable && totalNotifications > 0 && <span className={styles.navCounter}>{totalNotifications > 99 ? "99+" : totalNotifications}</span>}</span><span>Notifications</span>
           </Link>
-        </section>
+          {isBudgetOwner(user?.id) && <Link href="/dashboard/budget" className={styles.homeNavItem}><HomeIcon name="budget" /><span>Budget</span></Link>}
+        </nav>
 
-        <section aria-label="Actions rapides" className={`${styles.dock} ${isBudgetOwner(user?.id) ? styles.dockWithBudget : ""}`}>
-          <button
-            type="button"
-            onClick={openAssistantModal}
-            className={styles.dockAction}
-          >
-            <HomeIcon name="assistant" />
-            <span>Assistant</span>
-          </button>
-          <button
-            type="button"
-            onClick={openAssistantWithVoice}
-            className={styles.dockAction}
-          >
-            <HomeIcon name="vocal" />
-            <span>Vocal</span>
-          </button>
-          <button
-            type="button"
-            onClick={openGuide}
-            className={styles.dockAction}
-          >
-            <HomeIcon name="guide" />
-            <span>Guide</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setPropositionsOpen((prev) => !prev)}
-            className={`${styles.dockAction} ${propositionsOpen ? styles.dockActive : ""}`}
-          >
-            <HomeIcon name="propositions" />
-            <span>Propositions</span>
-            {proposals.length > 0 && (
-              <span className="absolute -right-1 -top-1 rounded-full border border-cyan-300/50 bg-cyan-500/80 px-1.5 text-[10px] font-bold text-white">
-                {proposals.length}
-              </span>
-            )}
-          </button>
-          {isBudgetOwner(user?.id) && <Link href="/dashboard/budget" className={`${styles.dockAction} ${styles.budgetDockAction}`}>
-            <HomeIcon name="budget" />
-            <span>Budget</span>
-          </Link>}
-        </section>
+        {toolsOpen && (
+          <div className={styles.quickOverlay} onClick={closeTools}>
+            <section role="dialog" aria-modal="true" aria-label="Outils" className={styles.toolsSheet} onClick={event => event.stopPropagation()}>
+              <div className={styles.toolsHeader}><h2>Outils</h2><button type="button" onClick={closeTools} aria-label="Fermer">×</button></div>
+              <label className={styles.toolsSearch}><HomeIcon name="search" /><input value={toolQuery} onChange={event => setToolQuery(event.target.value)} placeholder="Rechercher un outil..." aria-label="Rechercher un outil" /></label>
+              <div className={styles.toolsGrid}>
+                {cards.filter(module => homeSearchMatches(MODULE_LABELS[module.id],toolQuery)).map(module => {
+                  const count = countsAvailable ? moduleNotifications[module.id] : 0;
+                  return <div key={module.id} className={styles.moduleTile} style={{"--module-accent": HOME_NEON_COLORS[module.id] || DASHBOARD_MODULE_THEMES[module.id].accent} as CSSProperties}>
+                    <Link href={module.link} className={styles.module} onClick={closeTools}><HomeIcon name={module.id} /><span>{MODULE_LABELS[module.id]}</span></Link>
+                    {count > 0 && <Link href={`/dashboard/notifications?module=${module.id}`} onClick={closeTools} className={styles.moduleBadgeLink} aria-label={`${MODULE_LABELS[module.id]} : ${count} notifications`}><span className={styles.moduleBadge}>{count > 99 ? "99+" : count}</span></Link>}
+                  </div>;
+                })}
+                {[
+                  {id:"assistant",label:"Assistant",action:openAssistantModal},
+                  {id:"vocal",label:"Vocal",action:openAssistantWithVoice},
+                  {id:"guide",label:"Guide",action:openGuide},
+                  {id:"propositions",label:"Propositions",action:() => setPropositionsOpen(true)},
+                ].filter(item => homeSearchMatches(item.label,toolQuery)).map(item => (
+                  <button key={item.id} type="button" className={styles.module} onClick={() => { closeTools(); void item.action(); }}>
+                    <HomeIcon name={item.id} /><span>{item.label}</span>
+                    {item.id === "propositions" && proposals.length > 0 && <span className={styles.moduleBadge}>{proposals.length}</span>}
+                  </button>
+                ))}
+                {isBudgetOwner(user?.id) && homeSearchMatches("Budget",toolQuery) && <Link href="/dashboard/budget" className={styles.module} onClick={closeTools}><HomeIcon name="budget" />Budget</Link>}
+                {isNewcomer && homeSearchMatches("Configurer",toolQuery) && <button type="button" className={styles.module} onClick={() => { closeTools(); setSetupOpen(true); }}><HomeIcon name="settings" />Configurer</button>}
+              </div>
+            </section>
+          </div>
+        )}
 
         {isNewcomer && setupOpen && (
           <section className="fixed inset-3 z-40 overflow-y-auto rounded-3xl border border-cyan-300/30 bg-slate-900/95 p-4 shadow-2xl backdrop-blur sm:inset-8 sm:p-5">
@@ -2425,8 +2433,37 @@ export default function DashboardPage() {
   );
 }
 
+const HOME_NEON_COLORS: Partial<Record<DashboardModuleId,string>> = {
+  pro:"#74c9ff", memoire:"#99efb1", perso:"#ff8cdf", expenses:"#ffdb85",
+  planning:"#59e3f0", reunions:"#64e0e8", courrier:"#b7a4ff", emails:"#c88dff", english:"#e7a5ff",
+};
+
+function homeTileStyle(tile: HomeTile): CSSProperties {
+  return { left: (tile.x/360*100)+"%", top: (tile.y/340*100)+"%", width: (tile.w/360*100)+"%", height: (tile.h/340*100)+"%" };
+}
+
+function homeSearchMatches(label: string, query: string): boolean {
+  const normalize = (value:string) => value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  return normalize(label).includes(normalize(query.trim()));
+}
+
+function HomeTileSurface({shape,id}: {shape:HomeTile["shape"];id:string}) {
+  return <svg className={styles.markTileSurface} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id={`tile-fill-${id}`} x1="0%" y1="0%" x2="90%" y2="100%">
+      <stop offset="0%" stopColor="var(--module-accent)" stopOpacity=".33"/>
+      <stop offset="46%" stopColor="#0d254c" stopOpacity=".96"/>
+      <stop offset="100%" stopColor="var(--module-accent)" stopOpacity=".23"/>
+    </linearGradient></defs>
+    <path d={TILE_PATHS[shape]} fill={`url(#tile-fill-${id})`} stroke="var(--module-accent)" strokeOpacity=".78" strokeWidth="2.4" vectorEffect="non-scaling-stroke" />
+    <path d={TILE_PATHS[shape]} fill="none" stroke="#dcf6ff" strokeOpacity=".26" strokeWidth=".8" vectorEffect="non-scaling-stroke" />
+  </svg>;
+}
+
 function HomeIcon({ name }: { name: string }) {
   const paths: Record<string, string> = {
+    home: "M3 10l9-7 9 7v11h-7v-7h-4v7H3z",
+    tools: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+    search: "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M15 15l6 6",
     pro: "M3 8h18v12H3z M8 8V5h8v3 M3 12h18",
     "task-pro": "M3 8h18v12H3z M8 8V5h8v3 M3 12h18",
     perso: "M12 21s-8-4.5-8-10a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 11c0 5.5-8 10-8 10z",

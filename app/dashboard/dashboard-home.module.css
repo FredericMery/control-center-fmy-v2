@@ -457,57 +457,105 @@
   .moduleBadge { min-width: 20px; height: 20px; font-size: 10px; }
 }
 
-/* Personal identity: same modules, new illuminated monogram. */
+
+/* H+ personal home — continuous illuminated silhouette, matched to the user's reference. */
 .shell {
-  background: radial-gradient(ellipse at 50% 0%, #163b76 0%, #0b1c3e 32%, #070d21 78%);
-}
-.header { background: #080f24c9; }
-.brandMark {
-  border-color: #65d9ff;
-  color: #f0faff;
-  background: linear-gradient(145deg,#168ee3,#263c93);
-  box-shadow: inset 0 0 10px #6fe3ff80, 0 0 15px #1a9dfe65;
-  font-size: 15px;
-}
-.content { gap: 12px; }
-.greeting { text-align: center; padding: 8px 0 1px; }
-.greeting h1 { font-size: clamp(22px,6.1vw,32px); line-height: 1.12; font-weight: 720; letter-spacing: -.035em; overflow-wrap: anywhere; }
-.nameLink { font-size: 11px; color: #a4d5ff; text-decoration: underline; text-underline-offset: 3px; }
-.identityBoard {
   position: relative; isolation: isolate;
-  width: 100%; max-width: 430px; margin: auto;
-  min-height: 300px; height: clamp(300px, 49dvh, 435px);
-  display: grid; grid-template-columns: repeat(3,minmax(0,1fr));
-  grid-template-rows: repeat(4,minmax(0,1fr));
-  gap: 10px; padding: 15px 9px;
+  min-height: 100dvh;
+  background:
+    radial-gradient(ellipse at 50% -5%, #1754a4 0, #082040 28%, transparent 62%),
+    radial-gradient(ellipse at 82% 43%, #0c397c 0, transparent 53%),
+    linear-gradient(160deg,#061328,#07152f 63%,#040c20);
+  overflow-x: clip;
 }
-.identityGlyph { position: absolute; inset: 3%; height: 94%; width: 94%; z-index: -1; overflow: visible; filter: drop-shadow(0 0 9px #31baff96) drop-shadow(0 0 22px #5648fd55); pointer-events: none; }
-.identityBoard .moduleTile { min-height: 0; }
-.identityBoard .module {
-  height: 100%; min-height: 44px; flex-direction: column; gap: 5px;
-  padding: 5px 2px; border-radius: 21px;
-  border-color: color-mix(in srgb,var(--module-accent) 70%,#102342);
-  background: linear-gradient(150deg,color-mix(in srgb,var(--module-accent) 25%,#0b2444),#0b1733e8 82%);
-  box-shadow: inset 0 0 12px color-mix(in srgb,var(--module-accent) 22%,transparent),0 4px 11px #03081670;
-  color: #f4f8ff; text-align:center; font-size: 11px;
+.shell::before, .shell::after {
+  content: ""; pointer-events: none; position: absolute; z-index: -1;
+  width: 140%; height: 66%; left: -20%; top: -18%;
+  border-radius: 0 0 50% 50%;
+  border: 1px solid #2895ff42;
+  box-shadow: 0 22px 70px #0872ef25, inset 0 -12px 45px #0872ef20;
+  transform: rotate(-12deg);
 }
-.identityBoard .module svg { width: 24px; height: 24px; }
-.identityBoard .module span { max-width: 100%; overflow-wrap: anywhere; }
-.identityAdd {
-  grid-column: 2; grid-row: 3; min-height: 44px; border-radius: 22px;
-  display: flex; flex-direction:column; align-items:center; justify-content:center;
-  border: 2px solid #6be4ff; color: #f5fdff;
-  background: linear-gradient(150deg,#1373cc,#102c81);
-  box-shadow: inset 0 0 16px #2db9ffb0,0 0 18px #3cbfff9c;
-  font-weight: 700; font-size: 12px;
+.shell::after { top: 3%; transform: rotate(17deg); border-color:#24a8ff18; box-shadow:0 12px 42px #086def19; }
+.header { background: transparent; border-bottom: 0; }
+.headerInner { min-height: 57px; padding-inline: 18px; }
+.brand { gap:10px; }
+.brandMark {
+  border: 1.5px solid #65d9ff; color: #f0faff;
+  background: linear-gradient(145deg,#2cbbff,#0663d8 55%,#1640a1);
+  box-shadow: inset 0 0 10px #6fe3ff99,0 0 12px #1a9dfe70;
+  font-size: 15px; border-radius: 12px;
 }
-.identityAdd span:first-child { font-size: 40px; line-height: .8; font-weight: 400; }
-.identityAdd:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-.identityStatus { display: grid; gap: 6px; }
-.identityStatus .notificationModule { background: #0c1932c9; }
-.dock { background: #10203dbd; border-color: #79b4ed45; }
-.quickOverlay { position: fixed; inset: 0; z-index: 45; background: #040817b8; display: grid; place-items:center; padding: 14px; backdrop-filter: blur(7px); }
-.quickDialog { max-width: 100%; border: 1px solid #79b4ed75; border-radius: 28px; padding: 15px; background: #0b1c39; box-shadow: 0 15px 60px #0008; text-align:center; }
-.quickDialog .quickButton { background: linear-gradient(145deg,#189aec,#2744a2); color: #fff; border-color:#70d9ff; text-shadow: none; }
-@media (max-height: 740px) { .content { gap: 7px; } .identityBoard { min-height: 252px; height: clamp(252px,45dvh,345px); gap: 7px; padding:9px 5px; } .greeting { padding-top: 3px; } .identityBoard .module { border-radius: 15px; gap:3px; } .identityBoard .module svg { width:20px; height:20px; } }
-@media (max-height: 600px) { .identityBoard { height: 240px; min-height: 240px; } .greeting h1 { font-size: 21px; } }
+.homeBrandName { font-size: 17px; font-weight: 750; letter-spacing: -.025em; color:#f0f7ff; }
+.homeSettings { width:42px;height:42px;border-radius:50%;border:1.5px solid #6897c990;background:#11284b99;display:grid;place-items:center;color:#e3f8ff;box-shadow:inset 0 0 12px #4776b82c; }
+.homeSettings svg { width:22px;height:22px; }
+.home { padding: 2px 20px max(16px, env(safe-area-inset-bottom)); }
+.content { gap: 12px; max-width: 470px; align-items:stretch; }
+.greeting { text-align:center; padding: 5px 0 3px; }
+.greeting h1 { font-size:clamp(23px,6.6vw,34px);line-height:1.1;font-weight:730;letter-spacing:-.028em;overflow-wrap:anywhere; }
+.greeting p { margin-top:5px;font-size:clamp(13px,3.8vw,19px);font-weight:500;line-height:1.25;color:#adccf4; }
+.nameLink { font-size:11px;color:#b8d9ff;text-decoration:underline;text-underline-offset:3px; }
+.identityBoard {
+  position:relative; isolation:isolate;
+  width:min(100%, 430px, calc(55dvh * 1.0588)); aspect-ratio:360/340;
+  flex:none; margin:auto; overflow:visible;
+}
+.identityGlyph { position:absolute; inset:0; width:100%;height:100%; z-index:-1; overflow:visible; filter:drop-shadow(0 0 5px #46c9ff) drop-shadow(0 0 14px #087fff99) drop-shadow(0 0 24px #705bff55);pointer-events:none; }
+.markTile, .markAdd { position:absolute;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0; }
+.markTileSurface { position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;filter:drop-shadow(0 0 3px color-mix(in srgb,var(--module-accent) 60%,transparent)); }
+.markTileLink {
+  position:relative; z-index:1; width:100%;height:100%; display:flex; flex-direction:column;align-items:center;justify-content:center; gap:4px;
+  min-width:0; color:#f5f8ff; font-size:clamp(8px,2.75vw,12px);font-weight:690;text-align:center;line-height:1.1;
+  text-shadow:0 1px 3px #000b;padding:2px 3px; text-decoration:none; border-radius:15px;
+}
+.markTileLink svg { width:clamp(16px,5.6vw,25px);height:clamp(16px,5.6vw,25px);flex:none;color:var(--module-accent);filter:drop-shadow(0 0 3px color-mix(in srgb,var(--module-accent) 44%,transparent));stroke-width:1.9; }
+.markTileLink span { max-width:100%; overflow-wrap:anywhere; }
+.markTileLink:focus-visible, .markAdd:focus-visible, .searchTrigger:focus-visible, .homeNavItem:focus-visible { outline:2px solid #e8fbff; outline-offset:3px; }
+.markTile:active { filter:brightness(1.2); }
+.markAdd {
+  --module-accent:#45dfff; flex-direction:column; gap:2px; color:#f8feff;
+  background:transparent;border:0;border-radius:19px; font-weight:750;
+  filter:drop-shadow(0 0 7px #00bfff) drop-shadow(0 0 12px #005dff);
+}
+.markAdd .markTileSurface { filter:drop-shadow(0 0 4px #2fdfff); }
+.markAddPlus,.markAddLabel { position:relative; z-index:1; }
+.markAddPlus { font-size:clamp(29px,9vw,51px);font-weight:400;line-height:.7; }
+.markAddLabel { font-size:clamp(9px,2.9vw,13px);line-height:1.1; }
+.identityBoard[data-initial="A"] .markAdd { padding-top:0; }
+.identityBoard[data-initial="A"] .markAddPlus { margin-top:15%; }
+.identityBoard[data-initial="A"] .markTile:nth-last-of-type(1) .markTileLink, .identityBoard[data-initial="A"] .markTile:nth-last-of-type(2) .markTileLink { font-size:clamp(8px,2.4vw,10px); }
+.markTile .moduleBadgeLink { top:-5px;right:-3px; }
+.searchTrigger {
+  display:flex;align-items:center;gap:12px; min-height:44px; margin:0 auto; padding:8px 15px;
+  width:100%;max-width:430px;border:1.5px solid #6c9cda99;border-radius:999px;background:#112a50a8;color:#cee4ff;text-align:left;font-size:14px;font-weight:530;box-shadow:inset 0 1px 8px #6099e91b;
+}
+.searchTrigger svg { width:22px;height:22px;color:#e8f7ff;flex:none; }
+.setupShortcut { align-self:center;color:#b5e3ff;font-size:12px;text-decoration:underline; }
+.homeNav {
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;width:100%;max-width:430px;margin:0 auto;
+  padding:4px;border:1.5px solid #6496d099;border-radius:999px;background:linear-gradient(180deg,#193a68b8,#081c3ccc);box-shadow:inset 0 1px 9px #8acbff36,0 5px 24px #0003;
+}
+.homeNavWithBudget { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.homeNavItem {
+  display:flex; flex-direction:column;align-items:center;justify-content:center;min-width:0;min-height:48px;
+  gap:4px;padding:4px 1px;border-radius:999px;color:#eef8ff;font-size:clamp(9px,2.7vw,12px);font-weight:660;line-height:1;position:relative;
+}
+.homeNavItem svg { width:23px;height:23px;flex:none;stroke-width:1.8; }
+.homeNavActive { border:1.4px solid #4ea8fd;background:radial-gradient(ellipse at bottom,#167ee7,#104286 65%,#0d2b63);color:#89e1ff;box-shadow:inset 0 0 13px #51bfff69,0 0 8px #128cfa3d; }
+.navIconWrap { position:relative;display:grid;place-items:center; }
+.navCounter { position:absolute;right:-12px;top:-5px;min-width:15px;height:15px;border-radius:99px;background:#4fc4ff;color:#061a3d;display:grid;place-items:center;padding:0 3px;font-size:8px;font-weight:800; }
+.quickOverlay { position:fixed;inset:0;z-index:45;background:#040817b8;display:grid;place-items:center;padding:14px;backdrop-filter:blur(7px); }
+.quickDialog { max-width:100%;border:1px solid #79b4ed75;border-radius:28px;padding:15px;background:#0b1c39;box-shadow:0 15px 60px #0008;text-align:center; }
+.quickDialog .quickButton { background:linear-gradient(145deg,#189aec,#2744a2);color:#fff;border-color:#70d9ff;text-shadow:none; }
+.toolsSheet { display:flex;flex-direction:column;gap:14px;width:min(100%,460px);max-height:85dvh;overflow-y:auto;overscroll-behavior:contain;border:1px solid #6c9cda99;border-radius:28px;background:linear-gradient(165deg,#153361,#09162d);padding:17px;box-shadow:0 20px 70px #0009; }
+.toolsHeader { display:flex;align-items:center;justify-content:space-between; }
+.toolsHeader h2 { font-size:22px;font-weight:750; }
+.toolsHeader button { min-width:44px;min-height:44px;border-radius:50%;background:#ffffff14;font-size:26px; }
+.toolsSearch { display:flex;gap:8px;align-items:center;padding:7px 12px;min-height:44px;border:1px solid #6c9cda88;border-radius:13px;background:#081a35; }
+.toolsSearch svg { width:19px;height:19px;flex:none; }
+.toolsSearch input { width:100%;min-width:0;background:transparent;color:#fff;font-size:16px;outline:none; }
+.toolsGrid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px; }
+.toolsGrid .module { justify-content:flex-start;padding:11px;min-height:48px; }
+@media (max-width:350px) { .home{padding-inline:13px;} .markTileLink{font-size:9px;} .homeNavItem{font-size:9px;} }
+@media (max-height:740px) { .content{gap:7px;} .home{padding-bottom:max(8px,env(safe-area-inset-bottom));} .greeting{padding-top:2px;} .identityBoard{width:min(100%,430px,calc(49dvh * 1.0588));} .homeNavItem{min-height:43px;} }
+@media (max-height:600px) { .greeting h1{font-size:21px;} .greeting p{font-size:13px;} .identityBoard{width:min(100%,430px,calc(43dvh * 1.0588));} .markTileLink{font-size:8px;gap:2px;} .markTileLink svg{width:15px;height:15px;} }

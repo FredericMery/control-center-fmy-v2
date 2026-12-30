@@ -74,14 +74,18 @@ export default function DashboardLayout({
             <div className={pathname === "/dashboard" ? styles.brandMark : "flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-200/20 bg-cyan-400/15 font-bold text-cyan-200 shadow-lg shadow-cyan-950/40"}>
               {pathname === "/dashboard" ? `${personalInitial(firstNameFromMetadata(user?.user_metadata))}+` : "CC"}
             </div>
-            <div>
+            {pathname === "/dashboard" ? <span className={styles.homeBrandName}>+ FMY</span> : <div>
               <span className="text-base font-semibold tracking-tight text-white">Control Center</span>
-              <p className={pathname === "/dashboard" ? styles.signature : "text-[11px] text-slate-400"}>{pathname === "/dashboard" ? "FMY" : t('nav.control')}</p>
-            </div>
+              <p className="text-[11px] text-slate-400">{t('nav.control')}</p>
+            </div>}
           </Link>
 
           <div className="flex items-center gap-2">
-            <nav className={pathname === "/dashboard" ? styles.settings : "flex max-w-[52vw] items-center gap-1 overflow-x-auto rounded-xl border border-white/10 bg-slate-900/70 p-1 text-sm sm:max-w-none"}>
+            {pathname === "/dashboard" ? (
+              <Link href="/dashboard/settings" className={styles.homeSettings} aria-label={t('nav.settings')}>
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M4.9 4.9l2.2 2.2m9.8 9.8 2.2 2.2M19.1 4.9l-2.2 2.2M7.1 16.9l-2.2 2.2" /></svg>
+              </Link>
+            ) : <nav className="flex max-w-[52vw] items-center gap-1 overflow-x-auto rounded-xl border border-white/10 bg-slate-900/70 p-1 text-sm sm:max-w-none">
               <Link
                 href="/dashboard/settings"
                 className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 font-medium transition sm:px-3 ${
@@ -92,7 +96,7 @@ export default function DashboardLayout({
               >
                 {t('nav.settings')}
               </Link>
-            </nav>
+            </nav>}
 
             {pathname !== "/dashboard" && (
               <Link
