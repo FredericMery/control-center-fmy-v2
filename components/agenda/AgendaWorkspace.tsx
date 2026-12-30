@@ -154,7 +154,7 @@ export default function AgendaWorkspace(){
               const holiday=schoolHolidayOn(d,holidays);
               const ghost=mode==='month'&&!d.startsWith(day.slice(0,7));
               return <button key={d} className={ux.monthDay} style={{gridColumn:i+1,'--load-accent':occupationAccent(p)} as CSSProperties} data-ghost={ghost} data-holiday={!!holiday} data-today={d===today} aria-current={d===today?'date':undefined} onClick={()=>setDetailDay(d)} aria-label={label(d)+(holiday?', vacances scolaires '+holiday.label:'')+', '+layout.totals[i]+' événements'+(p!==null?', '+p+' %'+(monthPartial?' estimé':''):!dayCovered?', période non synchronisée':'')}>
-                <strong className={ux.monthNumber}>{Number(d.slice(8))}</strong>
+                <span className={ux.monthDate}><strong className={ux.monthNumber}>{Number(d.slice(8))}</strong>{holiday&&<span className={ux.holidayPalm} aria-hidden="true">🌴</span>}</span>
                 <span className={ux.monthDayBottom}>{layout.overflow[i]>0&&<span className={ux.monthMore}>+{layout.overflow[i]}</span>}<span className={ux.cellPercent} data-estimated={monthPartial}>{p===null?(!dayCovered&&data?'—':''):p+'%'}</span>{p!==null&&<span className={ux.monthLoad}><i style={{width:Math.min(100,p)+'%'}}/></span>}</span>
               </button>;
             })}
