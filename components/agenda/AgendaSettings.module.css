@@ -63,3 +63,8 @@
 .setupOk,.setupPending{font-size:12px;text-align:right;margin:0 2px;color:#93dcba;font-weight:600}
 .setupPending{color:#a6bbc5;font-weight:400}
 .group[id],.innerGroup[id]{scroll-margin-top:90px}
+.autoPrompt{display:grid;gap:7px;min-width:0}
+.autoPrompt label,.autoPrompt strong{font-size:13px;font-weight:650;color:#d9e8e9}
+.autoPrompt textarea{width:100%;min-width:0;resize:vertical;min-height:84px;font-size:12px;line-height:1.45}
+.autoPrompt small{font-size:12px;color:#edc896}
+.autoStatus[data-ready=true]{color:#93dcba;font-weight:600}

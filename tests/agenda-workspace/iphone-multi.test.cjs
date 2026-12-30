@@ -348,3 +348,21 @@ test('cadence is account scoped metadata and changes without invalidating snapsh
  assert.equal(m.observedCadence(changed,30,now+46*60000),false);
  assert.throws(()=>m.selectMulti(meta,{selected:meta.selected,revision:meta.revision,syncMinutes:15}));
 });
+
+test('automation prompt uses selected cadence and only the established shortcut',()=>{
+ const {multiAutomationPrompt,multiAutomationTimes,MULTI_SHORTCUT_NAME}=load('lib/calendar/workspace/iphoneMultiOnboarding.ts');
+ for(const cadence of [30,60]){
+  const times=multiAutomationTimes(cadence),prompt=multiAutomationPrompt(cadence);
+  assert.equal(times.length,1440/cadence);assert.equal(new Set(times).size,times.length);
+  assert.equal(times[0],'00:00');assert.equal(times.at(-1),cadence===30?'23:30':'23:00');
+  assert.ok(prompt.includes('toutes les '+cadence+' minutes'));assert.ok(prompt.includes(MULTI_SHORTCUT_NAME));
+  assert.ok(prompt.includes(times.join(', ')));assert.match(prompt,/sans créer de nouveau raccourci/);
+  assert.match(prompt,/Exécuter immédiatement/);assert.match(prompt,/manuellement/);
+  assert.equal(times.includes('00:30'),cadence===30);
+  assert.doesNotMatch(prompt,/hp-pair\.|hp-sync\./);
+ }
+ const setup=fs.readFileSync(path.resolve(__dirname,'../../components/agenda/IPhoneMultiSetup.tsx'),'utf8');
+ assert.match(setup,/multiAutomationPrompt\(cadence\)/);
+ assert.match(setup,/shortcutOpen\(MULTI_SHORTCUT_NAME\)/);
+ assert.doesNotMatch(setup,/Télécharger le raccourci de synchronisation/);
+});

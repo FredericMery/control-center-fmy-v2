@@ -1,8 +1,8 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {workspaceRequest} from './workspaceClient';
-import {shortcutRun} from '@/lib/calendar/workspace/iphoneOnboarding';
-import {MULTI_SHORTCUT_NAME,MULTI_SHORTCUT_ICLOUD,MULTI_SHORTCUT_FILE,MULTI_SHORTCUT_DOWNLOAD} from '@/lib/calendar/workspace/iphoneMultiOnboarding';
+import {shortcutRun,shortcutOpen} from '@/lib/calendar/workspace/iphoneOnboarding';
+import {MULTI_SHORTCUT_NAME,MULTI_SHORTCUT_ICLOUD,MULTI_SHORTCUT_FILE,MULTI_SHORTCUT_DOWNLOAD,multiAutomationPrompt,multiAutomationTimes} from '@/lib/calendar/workspace/iphoneMultiOnboarding';
 import ui from './IPhoneSyncSetup.module.css';
 import styles from './Workspace.module.css';
 import settings from './AgendaSettings.module.css';
@@ -14,6 +14,8 @@ const date=(v:string|null)=>v?new Date(v).toLocaleString('fr-FR',{dateStyle:'sho
 export default function IPhoneMultiSetup({onRefresh,onSetupStatus}:{onRefresh:()=>void;onSetupStatus?:(value:AgendaSetupObservation|null)=>void}){
   const [status,setStatus]=useState<Status|null>(null),[selection,setSelection]=useState<string[]>([]),[revision,setRevision]=useState<number|null>(null),[dirty,setDirty]=useState(false),[busy,setBusy]=useState(false),[consent,setConsent]=useState(false),[code,setCode]=useState(''),[expires,setExpires]=useState(''),[notice,setNotice]=useState(''),[error,setError]=useState(''),[copied,setCopied]=useState(false);
   const codeRef=useRef<HTMLTextAreaElement>(null);
+  const autoPromptRef=useRef<HTMLTextAreaElement>(null);
+  const [promptCopy,setPromptCopy]=useState<'idle'|'copied'|'manual'>('idle');
   const load=useCallback(async()=>{try{const s:Status=await workspaceRequest(API);setStatus(s);if(!dirty){setSelection(s.selected);setRevision(s.revision);}if(s.connected&&!s.pairPending)setCode('');setError('');}catch(e){setError(e instanceof Error?e.message:'Connexion indisponible.');}},[dirty]);
   useEffect(()=>{void load();const focus=()=>{if(document.visibilityState==='visible')void load();};const timer=window.setInterval(focus,120000);window.addEventListener('focus',focus);document.addEventListener('visibilitychange',focus);return()=>{clearInterval(timer);window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus);};},[load]);
   useEffect(()=>{onSetupStatus?.(status&&!error?{status,dirty}:null);},[status,dirty,error,onSetupStatus]);
@@ -44,10 +46,20 @@ export default function IPhoneMultiSetup({onRefresh,onSetupStatus}:{onRefresh:()
     setStatus(s);setRevision(s.revision);setNotice('Durée enregistrée. Lance la synchronisation pour actualiser la période.');onRefresh();
   });
   const cadence=status?.syncMinutes===30?30:60;
+  const autoPrompt=multiAutomationPrompt(cadence);
+  useEffect(()=>{setPromptCopy('idle');},[cadence]);
+  const copyAutoPrompt=async()=>{
+    setPromptCopy('idle');
+    const el=autoPromptRef.current;
+    const select=()=>{el?.focus();el?.select();el?.setSelectionRange(0,autoPrompt.length);};
+    try{select();if(document.execCommand('copy')){setPromptCopy('copied');return;}}catch{}
+    try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(autoPrompt);setPromptCopy('copied');return;}}catch{}
+    select();setPromptCopy('manual');
+  };
   const setCadence=(syncMinutes:30|60)=>perform(async()=>{
     if(!status||dirty)return;
     const s:Status=await workspaceRequest(API,'PATCH',{selected:status.selected,revision:status.revision,syncMinutes});
-    setStatus(s);setRevision(s.revision);setNotice('Fréquence souhaitée enregistrée. Adapte les déclencheurs sur ton iPhone.');onRefresh();
+    setStatus(s);setRevision(s.revision);setNotice('Fréquence enregistrée. Copie le prompt actualisé ci-dessous.');onRefresh();
   });
   const download=<a className={ui.secondary} href={MULTI_SHORTCUT_ICLOUD} target="_blank" rel="noopener noreferrer">{status?.connected?'Réinstaller le raccourci':'Installer le raccourci'} ↗</a>;
   const refresh=<button className={ui.secondary} disabled={busy} onClick={()=>void perform(async()=>{await load();onRefresh();})}>↻ Vérifier l’état</button>;
@@ -84,14 +96,14 @@ export default function IPhoneMultiSetup({onRefresh,onSetupStatus}:{onRefresh:()
       {status.showTitles&&!status.titlesReceivedAt&&(status.activeSelectedCount??status.selected.length)>0&&<p className={ui.hint}>En attente des titres. Lance le raccourci H+ Multi-agendas.</p>}
       </div></details>
       <details id="agenda-setup-auto" className={settings.innerGroup}><summary className={settings.summary}><span className={settings.summaryText}><strong>Synchronisation automatique</strong><small>Toutes les {cadence} min · {status.cadenceObserved?'cadence observée':'à confirmer'}</small></span></summary><div className={settings.content}>
-        <label className={ui.multiItem}><span className={ui.multiName}><strong>Fréquence souhaitée</strong><small>À configurer également dans Raccourcis</small></span><select className={ui.horizonSelect} aria-label="Fréquence de synchronisation automatique" value={cadence} disabled={busy||dirty} onChange={e=>void setCadence(e.target.value==='30'?30:60)}><option value="30">30 min</option><option value="60">60 min</option></select></label>
-        <p>{status.cadenceObserved?'Cadence observée sur les trois derniers imports.':'Cadence non confirmée pour le moment.'} Dernier import : {date(status.lastSync)}.</p>
-        <a className={ui.secondary} href={MULTI_SHORTCUT_ICLOUD} target="_blank" rel="noopener noreferrer">Télécharger le raccourci de synchronisation ↗</a>
-        <p className={ui.hint}>Si « H+ Multi-agendas » est déjà installé, inutile de le télécharger à nouveau. Apple ne permet pas à H+ d’installer les déclencheurs personnels à ta place.</p>
-        <a className={ui.primary} href="shortcuts://">Ouvrir Raccourcis ↗</a>
-        <ol><li>Dans Raccourcis, ouvre Automatisation → + → Heure de la journée.</li><li>Choisis une heure, Tous les jours, Exécuter immédiatement.</li><li>Sélectionne « H+ Multi-agendas » (pas l’ancien SYNC PRO).</li><li>Répète aux heures souhaitées : {cadence===30?'00:00, 00:30, 01:00, 01:30… (48 déclencheurs pour 24 h).':'00:00, 01:00, 02:00… (24 déclencheurs pour 24 h).'} Si tu changes de fréquence, ajoute ou désactive les déclencheurs intermédiaires.</li></ol>
-        <details><summary>Voir les horaires sur 24 h</summary><p>{Array.from({length:1440/cadence},(_,i)=>String(Math.floor(i*cadence/60)).padStart(2,'0')+':'+String(i*cadence%60).padStart(2,'0')).join(' · ')}</p></details>
-        <p className={ui.hint}>H+ vérifie les imports reçus, pas l’existence des automatisations iOS. Aucun changement de clé ni de raccourci.</p>
+        <label className={ui.multiItem}><span className={ui.multiName}><strong>1. Choisir la fréquence</strong><small>La consigne se met à jour automatiquement.</small></span><select className={ui.horizonSelect} aria-label="Fréquence de synchronisation automatique" value={cadence} disabled={busy||dirty} onChange={e=>void setCadence(e.target.value==='30'?30:60)}><option value="30">30 min</option><option value="60">60 min</option></select></label>
+        <div className={settings.autoPrompt}><label htmlFor="agenda-auto-prompt">2. Copier le prompt</label><textarea id="agenda-auto-prompt" ref={autoPromptRef} className={styles.input} rows={4} readOnly value={autoPrompt}/><button type="button" className={ui.primary} disabled={busy||dirty} onClick={()=>void copyAutoPrompt()}>{promptCopy==='copied'?'✓ Prompt copié':'Copier le prompt'}</button>{promptCopy==='manual'&&<small role="status">Le texte est sélectionné. Touche Copier dans le menu iPhone.</small>}</div>
+        <div className={settings.autoPrompt}><strong>3. Configurer sur l’iPhone</strong><a className={ui.primary} href={shortcutOpen(MULTI_SHORTCUT_NAME)}>Ouvrir Raccourcis ↗</a><p>Ouvre le raccourci existant puis accède à Automatisation (ou à l’onglet Automatisation).</p></div>
+        <p className={ui.hint}>Utilise Automatisation dans Raccourcis. Si un champ de description de l’automatisation est proposé, colle le prompt. Sinon, suis l’installation manuelle ci-dessous. Ne colle pas le prompt dans l’éditeur du raccourci principal.</p>
+        <details><summary>Installation manuelle · {multiAutomationTimes(cadence).length} horaires</summary><ol><li>Dans Raccourcis, touche Automatisation → + → Heure de la journée.</li><li>Choisis un horaire, Tous les jours et Exécuter immédiatement.</li><li>Sélectionne le raccourci existant « {MULTI_SHORTCUT_NAME} ».</li><li>Répète pour les horaires manquants : {multiAutomationTimes(cadence).join(' · ')}. Désactive uniquement les anciens déclencheurs H+ redondants, après vérification.</li></ol></details>
+        <p role="status" className={settings.autoStatus} data-ready={!!status.cadenceObserved}>{status.cadenceObserved?'✓ Cadence observée':'En attente de confirmation des imports'} · Dernier import : {date(status.lastSync)}.</p>
+        {refresh}
+        <p className={ui.hint}>H+ valide la cadence lorsque les trois derniers imports correspondent à la fréquence choisie. Aucun nouveau raccourci ni nouvelle clé.</p>
       </div></details>
       {status.calendars.some(c=>c.review)&&<p className={ui.hint}>Une deuxième lecture est nécessaire dans 5 min.</p>}
       <details className={settings.innerGroup}><summary className={settings.summary}><span className={settings.summaryText}><strong>Gérer la connexion</strong><small>Réinstaller, réassocier ou déconnecter</small></span></summary><div className={settings.content}>{download}{status.showTitles&&<button className={ui.textButton} disabled={busy||dirty} onClick={()=>{if(window.confirm("Retirer l’autorisation de synchroniser les titres ? Les titres stockés seront supprimés. Les horaires restent disponibles."))void setTitlePreference({showTitles:false,maskTitles:true});}}>Ne plus transmettre les titres</button>}<button className={ui.secondary} disabled={busy||dirty} onClick={()=>void startPair()}>Réassocier mon iPhone</button><p className={ui.hint}>Génère une nouvelle clé sans effacer tes agendas. L’ancienne clé cesse de fonctionner seulement lorsque la nouvelle association réussit.</p>{instructions}<button className={ui.textButton} disabled={busy} onClick={()=>{if(window.confirm('Déconnecter la synchronisation avec H+ ? Aucun événement de ton iPhone ne sera supprimé.'))void perform(async()=>{await workspaceRequest(API,'DELETE');setDirty(false);setConsent(false);setCode('');setStatus(null);await load();onRefresh();});}}>Déconnecter mon iPhone</button></div></details>

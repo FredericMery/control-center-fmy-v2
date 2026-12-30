@@ -18,3 +18,21 @@ export function multiShortcutPrompt(origin=IPHONE_PUBLIC_ORIGIN){
 5. POST JSON ${base}/snapshot, Authorization = Bearer espace jeton. Corps JSON avec exactement horizonDays (valeur reçue à l’étape 2), revision (nombre reçu à l’étape 3), capturedAt, from, to (textes ISO), count (nombre de lignes), intervals (texte de lignes, ou texte vide), complete (booléen true). Les champs contiennent les VARIABLES réelles. En cas d’erreur de conversion ou de lecture, n’envoie rien. Aucun titre de RDV, note, lieu, invité, identifiant, événement brut ou fichier ne doit être transmis. Pas d'en-tête Vercel. Retourne seulement la valeur message ou termine silencieusement. Ne crée aucune automatisation. Le raccourci doit fonctionner sans intervention après l’association.
 Attention : seuls les noms observés dans la période configurée peuvent être détectés. Ne pas choisir des calendriers homonymes (ils ne sont pas distinguables par ce raccourci). N’utilise ce modèle que sur les calendriers dont le partage des plages occupées est autorisé. Vérifie manuellement la configuration de chaque requête avant d’autoriser l’accès aux calendriers.`;
 }
+
+export function multiAutomationTimes(minutes:30|60):string[]{
+ const cadence=minutes===30?30:60;
+ return Array.from({length:1440/cadence},(_,i)=>String(Math.floor(i*cadence/60)).padStart(2,'0')+':'+String(i*cadence%60).padStart(2,'0'));
+}
+export function multiAutomationPrompt(minutes:30|60):string{
+ const cadence=minutes===30?30:60;
+ const times=multiAutomationTimes(cadence);
+ return [
+  'Configure les automatisations personnelles de cet iPhone pour synchroniser H+ toutes les '+cadence+' minutes.',
+  'Utilise exclusivement le raccourci existant « '+MULTI_SHORTCUT_NAME+' », sans le modifier et sans créer de nouveau raccourci.',
+  'Tous les jours, aux heures locales suivantes : '+times.join(', ')+'.',
+  'Pour chaque horaire manquant, utilise le déclencheur Heure de la journée, la répétition Tous les jours et Exécuter immédiatement. Ne transmets aucune entrée au raccourci.',
+  'Ne crée aucun doublon. Ne modifie pas les autres automatisations. Si la fréquence a changé, indique les anciens déclencheurs H+ redondants à désactiver manuellement.',
+  'Ne demande aucune clé, ne lis ni ne modifie les rendez-vous directement. Aucun raccourci intermédiaire.',
+  'Si la création des déclencheurs personnels par description n’est pas disponible, indique comment les créer manuellement dans Automatisation, sans modifier le raccourci existant. Ne prétends pas avoir créé une automatisation sans confirmation iOS.'
+ ].join('\n');
+}
