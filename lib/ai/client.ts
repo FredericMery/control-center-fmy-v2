@@ -1,4 +1,5 @@
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
+import { priceOpenAiUsage } from './usagePricing';
 
 export interface AiUsageInput {
   userId: string;
@@ -7,6 +8,8 @@ export interface AiUsageInput {
   tokensUsed?: number;
   costEstimate?: number;
   usageModule?: string;
+  usageModel?: string;
+  usageFeature?: string;
 }
 
 export function requireValidationCode(code?: string | null): void {
@@ -26,10 +29,11 @@ export async function logAiUsage(input: AiUsageInput): Promise<void> {
     cost_estimate: input.costEstimate ?? 0,
   };
   // Preserve the established service names for existing analytics. Old schemas still accept the original record.
-  let { error } = await supabase.from('ai_usage_logs').insert(input.usageModule
-    ? { ...record, module: input.usageModule, cost_kind: 'estimated' }
+  const tagged=Boolean(input.usageModule||input.usageModel||input.usageFeature);
+  let { error } = await supabase.from('ai_usage_logs').insert(tagged
+    ? { ...record, module: input.usageModule??null, model: input.usageModel??null, feature: input.usageFeature??null, cost_kind: 'estimated' }
     : record);
-  if (input.usageModule && error && ['42703', 'PGRST204'].includes(error.code)) {
+  if (tagged && error && ['42703', 'PGRST204'].includes(error.code)) {
     ({ error } = await supabase.from('ai_usage_logs').insert(record));
   }
 
@@ -80,14 +84,17 @@ export async function callOpenAi<TBody>(input: OpenAiRequest<TBody>) {
     (json?.usage?.prompt_tokens || 0) + (json?.usage?.completion_tokens || 0) ||
     0;
 
-  const cost = estimateOpenAiCost(input.model, usageTokens);
+  const billedModel=typeof json?.model==='string'?json.model:input.model;
+  const cost=priceOpenAiUsage(billedModel,json?.usage);
   await logAiUsage({
     userId: input.userId,
     provider: 'openai',
     service: input.service,
     tokensUsed: usageTokens,
-    costEstimate: cost,
+    costEstimate: cost??0,
     usageModule: input.usageModule,
+    usageModel: billedModel,
+    usageFeature: cost===null?'usage_unpriced_v1':'usage_priced_v1',
   });
 
   return json;
@@ -132,6 +139,8 @@ export async function callOpenAiAudioTranscription(input: OpenAiAudioTranscripti
     tokensUsed: 0,
     costEstimate: 0,
     usageModule: input.usageModule,
+    usageModel: model,
+    usageFeature: 'usage_unpriced_v1',
   });
 
   return json as {
@@ -194,18 +203,3 @@ export async function callGoogleVision(userId: string, imageBase64: string, usag
   return rawText;
 }
 
-export function estimateOpenAiCost(model: string, totalTokens: number): number {
-  if (!totalTokens || totalTokens < 1) return 0;
-
-  const lowerModel = model.toLowerCase();
-  const perThousand =
-    lowerModel.includes('embedding')
-      ? 0.0001
-      : lowerModel.includes('gpt-4.1')
-      ? 0.01
-      : lowerModel.includes('gpt-4o')
-      ? 0.008
-      : 0.005;
-
-  return Number(((totalTokens / 1000) * perThousand).toFixed(6));
-}
