@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { firstNameFromMetadata, personalInitial, iconUrl } from "@/lib/identity/personalBrand";
 import { supabase } from "@/lib/supabase/client";
 import { getAuthHeaders } from "@/lib/auth/clientSession";
 import { isBudgetOwner } from "@/lib/budget/access";
@@ -64,6 +65,22 @@ export default function SettingsPage() {
   const { t, language, setLanguage } = useI18n();
   const user = useAuthStore((s) => s.user);
   const router = useRouter();
+
+  const firstName = firstNameFromMetadata(user?.user_metadata);
+  const [firstNameDraft, setFirstNameDraft] = useState(firstName);
+  const [nameStatus, setNameStatus] = useState("");
+  const [nameSaving, setNameSaving] = useState(false);
+  useEffect(() => { setFirstNameDraft(firstName); setNameStatus(""); }, [user?.id, firstName]);
+  async function saveFirstName() {
+    const value = firstNameDraft.trim();
+    if (!value || nameSaving) return;
+    setNameSaving(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ data: { first_name: value } });
+      setNameStatus(error ? "Impossible d’enregistrer le prénom." : "Prénom enregistré.");
+    } catch { setNameStatus("Impossible d’enregistrer le prénom."); }
+    finally { setNameSaving(false); }
+  }
 
   const [profile, setProfile] = useState<Profile | null>(null);
   const [previewAvatar, setPreviewAvatar] = useState<string | null>(null);
@@ -860,6 +877,17 @@ export default function SettingsPage() {
                   {uploadStatus === 'error' && <p className="text-xs text-rose-400">Erreur upload</p>}
                   {uploadStatus === 'loading' && <p className="text-xs text-slate-400">Upload...</p>}
                 </div>
+              </div>
+
+              <div className="space-y-2 mb-5">
+                <label htmlFor="profile-first-name" className="text-xs font-medium uppercase tracking-wide text-slate-400">Prénom</label>
+                <div className="flex items-center gap-2">
+                  <img src={iconUrl(personalInitial(firstNameDraft))} alt="Aperçu de l’icône personnalisée" width={52} height={52} className="rounded-xl shrink-0" />
+                  <input id="profile-first-name" autoComplete="given-name" maxLength={60} value={firstNameDraft} onChange={e => setFirstNameDraft(e.target.value)} className="min-w-0 min-h-11 flex-1 rounded-xl border border-white/10 bg-slate-950 px-3 text-sm text-white" placeholder="Ton prénom" />
+                  <button type="button" disabled={!firstNameDraft.trim() || nameSaving || firstNameDraft.trim() === firstName} onClick={saveFirstName} className="min-h-11 rounded-xl bg-cyan-400 px-3 text-sm font-semibold text-slate-950 disabled:opacity-40">{t('common.save')}</button>
+                </div>
+                {nameStatus && <p role="status" className="text-xs text-slate-300">{nameStatus}</p>}
+                <p className="text-xs text-slate-400">L’accueil s’adapte à ton prénom. Pour l’icône iPhone, ajoute H+ à l’écran d’accueil depuis Safari après connexion. Une icône déjà installée peut nécessiter une nouvelle installation.</p>
               </div>
 
               <div className="space-y-1.5 mb-5">

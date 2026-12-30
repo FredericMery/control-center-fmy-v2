@@ -8,6 +8,7 @@ import { supabase } from "@/lib/supabase/client";
 import { getAuthHeaders } from "@/lib/auth/clientSession";
 import { useI18n } from "@/components/providers/LanguageProvider";
 import styles from "./dashboard-home.module.css";
+import { firstNameFromMetadata, personalInitial } from "@/lib/identity/personalBrand";
 
 export default function DashboardLayout({
   children,
@@ -71,7 +72,7 @@ export default function DashboardLayout({
           
           <Link href="/dashboard" className={pathname === "/dashboard" ? styles.brand : "flex items-center gap-3 transition hover:opacity-90"}>
             <div className={pathname === "/dashboard" ? styles.brandMark : "flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-200/20 bg-cyan-400/15 font-bold text-cyan-200 shadow-lg shadow-cyan-950/40"}>
-              CC
+              {pathname === "/dashboard" ? `${personalInitial(firstNameFromMetadata(user?.user_metadata))}+` : "CC"}
             </div>
             <div>
               <span className="text-base font-semibold tracking-tight text-white">Control Center</span>

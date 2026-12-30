@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import styles from "./dashboard-home.module.css";
+import { firstNameFromMetadata, personalInitial, glyphPath, moduleSlots } from "@/lib/identity/personalBrand";
 import { useTaskStore } from "@/store/taskStore";
 import { useNotificationStore } from "@/store/notificationStore";
 import { MODULE_LABELS } from "@/lib/notifications/presentation";
@@ -86,6 +87,9 @@ type SetupCompanyDraft = {
 export default function DashboardPage() {
   const { t, language } = useI18n();
   const user = useAuthStore((state) => state.user);
+  const firstName = firstNameFromMetadata(user?.user_metadata);
+  const initial = personalInitial(firstName);
+  const slots = moduleSlots(initial);
   const { tasks, fetchTasks } = useTaskStore();
   const notificationAccount = useNotificationStore(state => state.accountId);
   const notificationReady = useNotificationStore(state => state.ready);
@@ -133,6 +137,12 @@ export default function DashboardPage() {
   const [assistantSummaryModalOpen, setAssistantSummaryModalOpen] = useState(false);
   const [assistantSummaryPreview, setAssistantSummaryPreview] = useState<string | null>(null);
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
+  useEffect(() => {
+    if (!quickCreateOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setQuickCreateOpen(false); };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [quickCreateOpen]);
 
   // — Propositions IA
   const [proposals, setProposals] = useState<AiProposal[]>([]);
@@ -1546,9 +1556,55 @@ export default function DashboardPage() {
   return (
     <div className={styles.home}>
       <div className={styles.content}>
-        <section aria-label="Ajout rapide" className={styles.quickSection}>
-          <p className={styles.sectionLabel}>Ajout rapide</p>
-          <div className={styles.radial}>
+        <div className={styles.greeting}>
+          <h1>{language === "en" ? "Hello" : language === "es" ? "¡Hola" : "Bonjour"}{firstName ? ` ${firstName}` : ""} !</h1>
+          {!firstName && <Link href="/dashboard/settings" className={styles.nameLink}>Personnaliser mon accueil</Link>}
+        </div>
+        <section aria-label="Fonctionnalités" className={styles.identityBoard} data-initial={initial}>
+          <svg className={styles.identityGlyph} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="home-identity-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#59e8ff" />
+                <stop offset="52%" stopColor="#459aff" />
+                <stop offset="100%" stopColor="#ad7aff" />
+              </linearGradient>
+            </defs>
+            <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+              <path d={glyphPath(initial)} stroke="url(#home-identity-gradient)" strokeWidth="19" opacity=".8" />
+              <path d={glyphPath(initial)} stroke="#0c2450" strokeWidth="16" />
+              <path d={glyphPath(initial)} stroke="url(#home-identity-gradient)" strokeWidth="13" opacity=".26" />
+            </g>
+          </svg>
+          {cards.map((module, index) => {
+            const count = countsAvailable ? moduleNotifications[module.id] : 0;
+            const label = MODULE_LABELS[module.id];
+            return (
+              <div key={module.id} className={styles.moduleTile}
+                style={{ "--module-accent": DASHBOARD_MODULE_THEMES[module.id].accent, gridColumn: ((slots[index] - 1) % 3) + 1, gridRow: Math.ceil(slots[index] / 3) } as CSSProperties}>
+                <Link href={module.link} className={styles.module}>
+                  <HomeIcon name={module.id} />
+                  <span>{label}</span>
+                </Link>
+                {count > 0 && (
+                  <Link href={`/dashboard/notifications?module=${module.id}`}
+                    className={styles.moduleBadgeLink}
+                    aria-label={`${label} : ${count} notification${count > 1 ? "s" : ""} non lue${count > 1 ? "s" : ""}`}>
+                    <span className={styles.moduleBadge}>{count > 99 ? "99+" : count}</span>
+                  </Link>
+                )}
+              </div>
+            );
+          })}
+
+          <button type="button" className={styles.identityAdd} onClick={() => setQuickCreateOpen(true)} aria-label="Ajout rapide" aria-expanded={quickCreateOpen}>
+            <span aria-hidden="true">+</span><span>Ajouter</span>
+          </button>
+        </section>
+        {quickCreateOpen && (
+          <div className={styles.quickOverlay} onClick={() => setQuickCreateOpen(false)}>
+            <section aria-label="Ajout rapide" role="dialog" aria-modal="true" className={styles.quickDialog} onClick={event => event.stopPropagation()}>
+              <p className={styles.sectionLabel}>Ajout rapide</p>
+              <div className={styles.radial}>
             {quickCreateOptions.map((option, index) => {
               const angle = (-90 + index * (360 / quickCreateOptions.length)) * (Math.PI / 180);
               const x = Math.cos(angle).toFixed(6);
@@ -1572,39 +1628,13 @@ export default function DashboardPage() {
                 </Link>
               );
             })}
-            <button
-              type="button"
-              onClick={() => setQuickCreateOpen((prev) => !prev)}
-              className={styles.quickButton}
-              aria-label="Ajout rapide"
-              aria-expanded={quickCreateOpen}
-            >
-              <span aria-hidden="true">+</span>
-            </button>
-          </div>
-        </section>
 
-        <section aria-label="Fonctionnalités" className={styles.modules}>
-          {cards.map((module) => {
-            const count = countsAvailable ? moduleNotifications[module.id] : 0;
-            const label = MODULE_LABELS[module.id];
-            return (
-              <div key={module.id} className={styles.moduleTile}
-                style={{ "--module-accent": DASHBOARD_MODULE_THEMES[module.id].accent } as CSSProperties}>
-                <Link href={module.link} className={styles.module}>
-                  <HomeIcon name={module.id} />
-                  <span>{label}</span>
-                </Link>
-                {count > 0 && (
-                  <Link href={`/dashboard/notifications?module=${module.id}`}
-                    className={styles.moduleBadgeLink}
-                    aria-label={`${label} : ${count} notification${count > 1 ? "s" : ""} non lue${count > 1 ? "s" : ""}`}>
-                    <span className={styles.moduleBadge}>{count > 99 ? "99+" : count}</span>
-                  </Link>
-                )}
+                <button type="button" className={styles.quickButton} onClick={() => setQuickCreateOpen(false)} aria-label="Fermer l’ajout rapide"><span aria-hidden="true">×</span></button>
               </div>
-            );
-          })}
+            </section>
+          </div>
+        )}
+        <section aria-label="Notifications et configuration" className={styles.identityStatus}>
           {isNewcomer && (
             <button
               type="button"

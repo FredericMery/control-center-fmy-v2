@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useAuthStore } from "@/store/authStore";
+import PersonalBrandProvider from "./PersonalBrandProvider";
 import AppBadgeProvider from "./AppBadgeProvider";
 import { getReadyServiceWorker } from "@/lib/notifications/serviceWorker";
 
@@ -18,5 +19,5 @@ export default function AuthProvider({
     void getReadyServiceWorker().catch(() => undefined);
   }, []);
 
-  return <><AppBadgeProvider />{children}</>;
+  return <><AppBadgeProvider /><PersonalBrandProvider />{children}</>;
 }

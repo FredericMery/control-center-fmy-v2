@@ -14,6 +14,7 @@ export default function AuthPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [username, setUsername] = useState("");
+  const [firstName, setFirstName] = useState("");
   const [isLogin, setIsLogin] = useState(true);
   const [loading, setLoading] = useState(false);
   const [resetMode, setResetMode] = useState(false);
@@ -56,6 +57,7 @@ export default function AuthPage() {
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
+        options: { data: { first_name: firstName.trim() } },
       });
 
       if (error) {
@@ -104,6 +106,12 @@ export default function AuthPage() {
           />
         </div>
 
+        {!isLogin && !resetMode && (
+          <div className={styles.field}>
+            <label htmlFor="auth-first-name" className={styles.label}>Prénom</label>
+            <input id="auth-first-name" autoComplete="given-name" maxLength={60} required value={firstName} onChange={(e) => setFirstName(e.target.value)} className={styles.input} placeholder="Prénom" />
+          </div>
+        )}
         {!isLogin && !resetMode && (
           <div className={styles.field}>
             <label htmlFor="auth-username" className={styles.label}>Pseudo</label>
