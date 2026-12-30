@@ -1,5 +1,6 @@
 import { IPHONE_PUBLIC_ORIGIN } from './iphoneOnboarding';
 export const MULTI_SHORTCUT_NAME='H+ Multi-agendas';
+export const MULTI_SHORTCUT_ICLOUD='https://www.icloud.com/shortcuts/7b5eb72eefe241c69e8f335ecb83fe7f';
 export const MULTI_SHORTCUT_FILE=MULTI_SHORTCUT_NAME+'.shortcut';
 export const MULTI_SHORTCUT_DOWNLOAD='/shortcuts/HPlus-Multi-Agendas.shortcut?v=txt-final';
 export function hasSignedShortcutHeader(bytes:ArrayBuffer){

@@ -171,9 +171,11 @@ test('shortcut download uses the final public signed asset with a stable install
  assert.equal(onboarding.hasSignedShortcutHeader(new TextEncoder().encode('AEA1').buffer),false);
 });
 
-test('iPhone setup preserves the native download gesture and offers a separate-window fallback',()=>{
+test('iPhone setup opens the external Apple installation page without the file viewer, preserving its signed-file fallback',()=>{
+ const onboarding=load('lib/calendar/workspace/iphoneMultiOnboarding.ts');
+ assert.equal(onboarding.MULTI_SHORTCUT_ICLOUD,'https://www.icloud.com/shortcuts/7b5eb72eefe241c69e8f335ecb83fe7f');
  const setup=fs.readFileSync(path.resolve(__dirname,'../../components/agenda/IPhoneMultiSetup.tsx'),'utf8');
- assert.match(setup,/const download=<a[^>]+href=\{MULTI_SHORTCUT_DOWNLOAD\} download=\{MULTI_SHORTCUT_FILE\}>/);
+ assert.match(setup,/const download=<a[^>]+href=\{MULTI_SHORTCUT_ICLOUD\} target="_blank" rel="noopener noreferrer">/);
  assert.match(setup,/href=\{MULTI_SHORTCUT_DOWNLOAD\} download=\{MULTI_SHORTCUT_FILE\} target="_blank" rel="noopener noreferrer"/);
  assert.doesNotMatch(setup,/navigator\.share\(|navigator\.canShare\(/);
 });

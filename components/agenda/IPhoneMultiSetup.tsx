@@ -2,7 +2,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {workspaceRequest} from './workspaceClient';
 import {shortcutRun} from '@/lib/calendar/workspace/iphoneOnboarding';
-import {MULTI_SHORTCUT_NAME,MULTI_SHORTCUT_FILE,MULTI_SHORTCUT_DOWNLOAD} from '@/lib/calendar/workspace/iphoneMultiOnboarding';
+import {MULTI_SHORTCUT_NAME,MULTI_SHORTCUT_ICLOUD,MULTI_SHORTCUT_FILE,MULTI_SHORTCUT_DOWNLOAD} from '@/lib/calendar/workspace/iphoneMultiOnboarding';
 import ui from './IPhoneSyncSetup.module.css';
 import styles from './Workspace.module.css';
 
@@ -35,9 +35,9 @@ export default function IPhoneMultiSetup({onRefresh}:{onRefresh:()=>void}){
     const s:Status=await workspaceRequest(API,'PATCH',{selected:status.selected,revision:status.revision,...next});
     setStatus(s);setRevision(s.revision);setNotice(next.showTitles===true?'Autorisation enregistrée. Synchronise pour recevoir les titres.':next.showTitles===false?'Autorisation retirée. Les titres stockés ont été supprimés.':next.maskTitles?'Noms masqués.':'Noms affichés.');onRefresh();
   });
-  const download=<a className={ui.secondary} href={MULTI_SHORTCUT_DOWNLOAD} download={MULTI_SHORTCUT_FILE}>↓ {status?.connected?'Retélécharger le raccourci':'Télécharger le raccourci'}</a>;
+  const download=<a className={ui.secondary} href={MULTI_SHORTCUT_ICLOUD} target="_blank" rel="noopener noreferrer">{status?.connected?'Réinstaller le raccourci':'Installer le raccourci'} ↗</a>;
   const refresh=<button className={ui.secondary} disabled={busy} onClick={()=>void perform(async()=>{await load();onRefresh();})}>↻ Actualiser</button>;
-  const instructions=<details className={ui.details}><summary>Besoin d’aide ?</summary><p>Ajoute le raccourci dans Raccourcis, puis reviens dans H+ via le sélecteur d’apps. Si le téléchargement reste ouvert dans H+, utilise la fenêtre séparée ci-dessous. Si iOS enregistre le fichier dans Fichiers, ouvre-le pour l’ajouter. Le raccourci doit s’appeler exactement « H+ Multi-agendas ». Si son nom est différent, fais un appui long puis Renommer. Si iOS le propose, remplace l’ancienne version sans la supprimer au préalable.</p><p><a href={MULTI_SHORTCUT_DOWNLOAD} download={MULTI_SHORTCUT_FILE} target="_blank" rel="noopener noreferrer">Télécharger dans une fenêtre séparée ↗</a></p><p>Si aucun agenda ne s’affiche, crée un rendez-vous test dans les 30 prochains jours. Les agendas homonymes ne sont pas distingués.</p></details>;
+  const instructions=<details className={ui.details}><summary>Besoin d’aide ?</summary><p>Sur la page iCloud, ajoute le raccourci dans Raccourcis. Reviens ensuite dans H+ (ferme la page iCloud si elle est encore ouverte, ou utilise le sélecteur d’apps) et poursuis la connexion. Le raccourci doit s’appeler exactement « H+ Multi-agendas ». Si son nom est différent, fais un appui long puis Renommer. Si iOS le propose, remplace l’ancienne version sans la supprimer au préalable.</p><p><a href={MULTI_SHORTCUT_DOWNLOAD} download={MULTI_SHORTCUT_FILE} target="_blank" rel="noopener noreferrer">Télécharger le fichier signé si le lien iCloud ne fonctionne pas ↗</a></p><p>Si aucun agenda ne s’affiche, crée un rendez-vous test dans les 30 prochains jours. Les agendas homonymes ne sont pas distingués.</p></details>;
   return <section className={ui.panel} aria-label="Mes agendas iPhone">
     <div className={ui.heading}><span className={ui.calendarIcon} aria-hidden="true">▦</span><div><h2>Mes agendas iPhone</h2><p className={ui.statusLine}><span className={ui.statusDot} data-ready={!!status?.connected}/>{status?.connected?(status.pairPending?'Connecté · Réassociation en attente':'Connecté'):status?.pairPending?'Association en attente':status?'Non connecté':'Vérification…'}</p></div></div>
     {error&&<div role="alert" className={styles.error}>{error}</div>}{notice&&<div role="status" className={ui.info}>{notice}</div>}
