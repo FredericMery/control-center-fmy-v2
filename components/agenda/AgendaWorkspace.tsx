@@ -88,11 +88,6 @@ export default function AgendaWorkspace(){
   // Keep the original server warnings for availability/conflict checks.
   const syncWarningsFor=(view:WorkspaceData|null)=>warningsFor(view).filter(w=>!view?.iphoneCoverageWarnings?.includes(w));
   const covered=(view:WorkspaceData|null,d:string,selected:readonly string[]|null)=>!!view&&iphoneDayCovered(d,zone,view.iphoneCoverage,selected);
-  const todayItems=eventsFor(todayData,today,configuredSelection), todayTimed=todayItems.filter(e=>!isExtendedEvent(e,zone)), todayExtended=todayItems.length-todayTimed.length;
-  const nextToday=todayTimed.find(e=>Date.parse(e.end)>Date.now());
-  const todayCovered=covered(todayData,today,configuredSelection);
-  const todayStats=todayData&&hours&&todayCovered?displayedOccupation(today,zone,hours,todayData.events,configuredSelection):null;
-  const todayPartial=!!current.error||!todayCovered||syncWarningsFor(todayData).length>0;
   const monthWarnings=syncWarningsFor(data);
   const monthPartial=!!month.error||monthWarnings.length>0;
   const monthUncovered=!!data&&days.some(d=>!covered(data,d,activeSelection));
@@ -117,8 +112,8 @@ export default function AgendaWorkspace(){
   };
   const editorData=exactData||todayData||data;
   const plan=(s:Seed)=>{setVoice(false);setEditor({seed:s});};
-  const percent=(stats:typeof todayStats)=>stats&&stats.workingMinutes>0?Math.round(stats.bookedMinutes/stats.workingMinutes*100):null;
-  const renderOccupation=(stats:typeof todayStats,partial:boolean,heading:string,isCovered=true)=>{
+  const percent=(stats:typeof detailStats)=>stats&&stats.workingMinutes>0?Math.round(stats.bookedMinutes/stats.workingMinutes*100):null;
+  const renderOccupation=(stats:typeof detailStats,partial:boolean,heading:string,isCovered=true)=>{
     const p=percent(stats);
     return <div className={ux.occupancy} style={{'--load-accent':occupationAccent(p)} as CSSProperties}><div className={ux.occupationHeader}><span>{heading}{partial&&stats&&<small> · estimé</small>}</span><strong>{p===null?'—':p+'%'}</strong></div><div className={ux.progressTrack} role="img" aria-label={p===null?'Occupation indisponible':p+' %'+(partial?' estimé':'')}><span style={{width:(p??0)+'%'}}/></div><div className={ux.occupationDetails}><span>{stats?duration(stats.bookedMinutes)+' réservées':(isCovered?'Horaires indisponibles':'Période non synchronisée')}</span><span>{stats?(stats.workingMinutes===0?'Jour non travaillé':partial?duration(stats.workingMinutes)+' de travail':duration(stats.unbookedMinutes)+' non réservées'):' '}</span></div></div>;
   };
@@ -126,17 +121,11 @@ export default function AgendaWorkspace(){
 
   return <main className={styles.shell+' '+ux.shell}>
     <header className={ux.header}><div><p className={ux.kicker}>{label(today)}</p><h1>Agenda</h1></div><div className={ux.headerActions}><Link className={ux.roundButton} href="/dashboard/agenda/connecteurs" aria-label="Paramétrer mes calendriers">⚙</Link><button className={ux.add} onClick={()=>openNew(today)} disabled={!editorData}>＋ <span>RDV</span></button></div></header>
-    <section className={ux.todayPanel} aria-label="Résumé d’aujourd’hui">
+    <section className={ux.todayPanel} aria-label="Mon assistant agenda">
       <div className={ux.todayHead}><div className={ux.todayIdentity}><span className={ux.miniOrb} aria-hidden="true">✦</span><div><h2>Mon assistant</h2><p>Aujourd’hui · agendas paramétrés</p></div></div><button type="button" className={ux.voiceButton} disabled={!uid||asking} onClick={()=>setVoice('realtime')}>Parler ↗</button></div>
-      {todayData?<><div className={ux.todayCount}><strong>{todayTimed.length}</strong><span> rendez-vous horaires{todayExtended>0?' · '+todayExtended+' événement'+(todayExtended>1?'s':'')+' longue durée':''}</span></div>
-      {nextToday&&<div className={ux.nextEvent} style={{'--next-accent':calendarColor(nextToday.calendarKey,nextToday.provider)} as CSSProperties}><span style={{background:calendarColor(nextToday.calendarKey,nextToday.provider)}}/><div><small>{Date.parse(nextToday.start)<=Date.now()?'En cours':'Prochain rendez-vous'} · {clock(nextToday.start,zone)}</small><strong>{nextToday.title}</strong></div></div>}
-      {!nextToday&&<p className={ux.todayStatus}>{todayPartial?'Aucun autre rendez-vous connu aujourd’hui.':'Aucun autre rendez-vous horaire aujourd’hui.'}</p>}
-      {renderOccupation(todayStats,todayPartial,'Occupation du jour',todayCovered)}
-      {todayPartial&&<p className={ux.estimateNote}>Résumé basé sur les données reçues. La disponibilité réelle reste à confirmer.</p>}</>:<p className={ux.todayStatus}>{current.error||'Chargement de ta journée…'}</p>}
       <form className={ux.askRow} onSubmit={(e:FormEvent)=>{e.preventDefault();void ask();}}><input aria-label="Question à l’assistant" placeholder="Suis-je libre demain à 14 h ?" value={prompt} onChange={e=>setPrompt(e.target.value)} maxLength={1000}/><button type="submit" disabled={!uid||asking||!prompt.trim()} aria-label="Envoyer">{asking?'…':'→'}</button></form>
       {askError&&<div role="alert" className={styles.error}>{askError}</div>}
       {answer&&<div className={ux.answer}><p>{answer.answer}</p>{answer.mode==='simple'&&<small>Interprétation locale (IA indisponible).</small>}{answer.warnings.map((w,i)=><small key={i}>{w}</small>)}{answer.slots.map(s=><button type="button" className={ux.slot} key={s.start} disabled={!editorData} onClick={()=>plan(s)}>{dateLabel(s.start,zone)} · {clock(s.start,zone)}–{clock(s.end,zone)} <span>Planifier ↗</span></button>)}{answer.events.map(e=>renderEvent(e,localDay(e.start,zone)))}</div>}
-      <button className={ux.todayLink} onClick={()=>{setDay(today);setDetailDay(today);}}>Voir ma journée <span>›</span></button>
     </section>
     <section className={ux.calendarPanel} aria-label="Calendrier">
       <div className={ux.calendarTop}><details className={ux.filter}><summary><span className={ux.filterIcon} aria-hidden="true">☷</span>{allSelected?'Tous les calendriers':selectedCount+' calendrier'+(selectedCount!==1?'s':'')}<span aria-hidden="true">⌄</span></summary><div className={ux.filterOptions}><button className={ux.filterAll} aria-pressed={allSelected} onClick={()=>setSelection(null)}>Tous les calendriers <span>{allSelected?'✓':''}</span></button><button className={ux.filterAll} aria-pressed={selection===undefined} onClick={()=>setSelection(undefined)}>Sélection des paramètres <span>{selection===undefined?'✓':''}</span></button>{calendars.map(c=><label key={c.key}><span className={ux.filterColor} style={{background:calendarColor(c.key,c.provider)}}/><span>{c.label}</span><input type="checkbox" checked={activeSelection.includes(c.key)} onChange={()=>toggleCalendar(c.key)}/></label>)}</div></details><div className={ux.viewToggle}>{([['month','Mois'],['week','Sem.']] as const).map(([m,t])=><button key={m} aria-label={m==='month'?'Mois':'Semaine'} aria-pressed={mode===m} onClick={()=>setMode(m)}>{t}</button>)}</div></div>

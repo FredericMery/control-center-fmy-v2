@@ -12,7 +12,7 @@ export type WorkspacePreferences = { defaultCalendar: string; hidden: string[]; 
 export type IphoneCoverage = {key:string;from:string|null;to:string|null};
 export type WorkspaceData = {
   calendars: CalendarChoice[]; events: WorkspaceEvent[]; warnings: string[]; occupationWarnings?: string[]; iphoneCoverage?: IphoneCoverage[]; iphoneCoverageWarnings?: string[]; iphoneSyncSeverity?: 'ok'|'stale'|'warning'|'error';
-  preferences: WorkspacePreferences; timezone: string; checkedAt: string; accounts?: string[]; iphoneSync?: {lastSync:string|null;hourlyObserved:boolean;syncMinutes?:30|60;cadenceObserved?:boolean};
+  preferences: WorkspacePreferences; preferencesConfigured?:boolean; timezone: string; checkedAt: string; accounts?: string[]; iphoneSync?: {lastSync:string|null;hourlyObserved:boolean;syncMinutes?:30|60;cadenceObserved?:boolean};
 };
 export type EventDraft = { title: string; start: string; end: string; location?: string; description?: string; calendarKey: string; type?: 'pro'|'perso'; requestId?: string };
 export const INTERNAL = 'hplus';

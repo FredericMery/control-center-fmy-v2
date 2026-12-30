@@ -53,3 +53,13 @@
 .innerGroup>.content{padding:10px;gap:12px}
 @media(min-width:650px){.summary,.linkRow{padding:16px 18px}.content{padding:18px}.calendar{grid-template-columns:minmax(0,1fr) 100px 120px}.innerGroup>.content{padding:14px}}
 @media(max-width:350px){.calendar{grid-template-columns:minmax(0,1fr) 57px 76px}.syncActions{grid-template-columns:1fr}}
+.setupProgress{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:8px 4px;border:1px solid #a8d9d021;background:#141f2b70;border-radius:12px}
+.setupStep{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:44px;background:transparent;border:0;color:#a9bbc6;font-size:10px;line-height:1.2;padding:2px;cursor:pointer;text-align:center}
+.setupBox{display:grid;place-items:center;width:20px;height:20px;border:1px solid #f09fa38a;border-radius:5px;color:#ed9199;font-size:14px;line-height:1;font-weight:700}
+.setupBox i{width:5px;height:5px;background:#ed9199;border-radius:50%}
+.setupStep[data-done=true]{color:#a7dcca}
+.setupStep[data-done=true] .setupBox{border-color:#7fd3aa;background:#7fd3aa20;color:#8ce4b5}
+.setupStep:focus-visible{outline:2px solid #a8d9d0;border-radius:6px}
+.setupOk,.setupPending{font-size:12px;text-align:right;margin:0 2px;color:#93dcba;font-weight:600}
+.setupPending{color:#a6bbc5;font-weight:400}
+.group[id],.innerGroup[id]{scroll-margin-top:90px}

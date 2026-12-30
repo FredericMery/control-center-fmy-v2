@@ -83,7 +83,7 @@ export async function workspace(userId:string,range?:{start:string;end:string}):
     preferences.ignoredForAvailability=calendars.filter(c=>c.key!==preferences.defaultCalendar&&informationalCalendar(c.label)).map(c=>c.key);
   }
   events.sort((a,b)=>a.start.localeCompare(b.start)||a.id.localeCompare(b.id));
-  return {calendars,events,warnings,occupationWarnings:[...new Set([...warnings,...additionalOccupationWarnings])],preferences,timezone:prefs.timezone,iphoneSync,iphoneCoverage,iphoneCoverageWarnings,iphoneSyncSeverity,accounts:[...new Set([...external.map(s=>isICloudSource(s)?'icloud':s.provider),...bridges.map(()=> 'iphone'),...multi.map(()=> 'iphone')])],checkedAt:new Date().toISOString()};
+  return {calendars,events,warnings,occupationWarnings:[...new Set([...warnings,...additionalOccupationWarnings])],preferences,preferencesConfigured:!!prefs.metadata?.agenda_workspace,timezone:prefs.timezone,iphoneSync,iphoneCoverage,iphoneCoverageWarnings,iphoneSyncSeverity,accounts:[...new Set([...external.map(s=>isICloudSource(s)?'icloud':s.provider),...bridges.map(()=> 'iphone'),...multi.map(()=> 'iphone')])],checkedAt:new Date().toISOString()};
 }
 export async function saveWorkspacePreferences(userId:string,value:unknown){
   const next=normalizePrefs(value);const view=await workspace(userId);
