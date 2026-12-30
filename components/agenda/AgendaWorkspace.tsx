@@ -6,6 +6,7 @@ import {addDay,clock,dateLabel,localDay,overlaps,rangeForDay,wallTime,type Worki
 import {agendaFilterKeys,displayedOccupation,eventsForSelection,isExtendedEvent,occupationAccent} from '@/lib/calendar/workspace/occupation';
 import EventEditor,{type Seed} from './EventEditor';
 import AgendaVoice,{type AgendaAnswer} from './AgendaVoice';
+import AgendaRealtimeVoice from './AgendaRealtimeVoice';
 import {readWorkspace,workspaceRequest} from './workspaceClient';
 import styles from './Workspace.module.css';
 import ux from './AgendaExperience.module.css';
@@ -44,7 +45,7 @@ export default function AgendaWorkspace(){
   const [refresh,setRefresh]=useState(0),[detailDay,setDetailDay]=useState<string|null>(null),[selection,setSelection]=useState<string[]|null|undefined>(undefined);
   const [hoursResult,setHoursResult]=useState<{uid:string;hours:WorkingHours|null}|null>(null);
   const [editor,setEditor]=useState<{event?:WorkspaceEvent;seed?:Seed}|null>(null);
-  const [prompt,setPrompt]=useState(''),[answer,setAnswer]=useState<AgendaAnswer|null>(null),[asking,setAsking]=useState(false),[askError,setAskError]=useState(''),[voice,setVoice]=useState(false);
+  const [prompt,setPrompt]=useState(''),[answer,setAnswer]=useState<AgendaAnswer|null>(null),[asking,setAsking]=useState(false),[askError,setAskError]=useState(''),[voice,setVoice]=useState<false|'realtime'|'fallback'>(false);
   const askSeq=useRef(0),requesting=useRef(false);
   const today=localDay(new Date(),zone);
   const first=mode==='month'?startWeek(day.slice(0,7)+'-01'):startWeek(day);
@@ -107,7 +108,7 @@ export default function AgendaWorkspace(){
   return <main className={styles.shell+' '+ux.shell}>
     <header className={ux.header}><div><p className={ux.kicker}>{label(today)}</p><h1>Agenda</h1></div><div className={ux.headerActions}><Link className={ux.roundButton} href="/dashboard/agenda/connecteurs" aria-label="Paramétrer mes calendriers">⚙</Link><button className={ux.add} onClick={()=>openNew(today)} disabled={!editorData}>＋ <span>RDV</span></button></div></header>
     <section className={ux.todayPanel} aria-label="Résumé d’aujourd’hui">
-      <div className={ux.todayHead}><div className={ux.todayIdentity}><span className={ux.miniOrb} aria-hidden="true">✦</span><div><h2>Mon assistant</h2><p>Aujourd’hui · agendas paramétrés</p></div></div><button type="button" className={ux.voiceButton} disabled={!uid||asking} onClick={()=>setVoice(true)}>Parler ↗</button></div>
+      <div className={ux.todayHead}><div className={ux.todayIdentity}><span className={ux.miniOrb} aria-hidden="true">✦</span><div><h2>Mon assistant</h2><p>Aujourd’hui · agendas paramétrés</p></div></div><button type="button" className={ux.voiceButton} disabled={!uid||asking} onClick={()=>setVoice('realtime')}>Parler ↗</button></div>
       {todayData?<><div className={ux.todayCount}><strong>{todayTimed.length}</strong><span> rendez-vous horaires{todayExtended>0?' · '+todayExtended+' événement'+(todayExtended>1?'s':'')+' longue durée':''}</span></div>
       {nextToday&&<div className={ux.nextEvent} style={{'--next-accent':calendarColor(nextToday.calendarKey,nextToday.provider)} as CSSProperties}><span style={{background:calendarColor(nextToday.calendarKey,nextToday.provider)}}/><div><small>{Date.parse(nextToday.start)<=Date.now()?'En cours':'Prochain rendez-vous'} · {clock(nextToday.start,zone)}</small><strong>{nextToday.title}</strong></div></div>}
       {!nextToday&&<p className={ux.todayStatus}>{todayPartial?'Aucun autre rendez-vous connu aujourd’hui.':'Aucun autre rendez-vous horaire aujourd’hui.'}</p>}
@@ -145,7 +146,9 @@ export default function AgendaWorkspace(){
       <div className={ux.timeline}>{detailItems.filter(e=>!isExtendedEvent(e,zone)).map(e=>renderEvent(e,detailDay))}</div>
       {!detailItems.length&&detailView&&<div className={ux.empty}>{detailPartial?'Aucun événement connu dans les agendas affichés.':'Aucun rendez-vous dans les agendas affichés.'}</div>}
     </DayDialog>}
-    {voice&&<AgendaVoice ask={askAgenda} onClose={()=>setVoice(false)} onPlan={s=>{if(editorData)plan(s);}} canPlan={!!editorData} zone={zone}/>}
+    {voice==='realtime'&&<AgendaRealtimeVoice ask={askAgenda} onClose={()=>setVoice(false)} onFallback={()=>setVoice('fallback')} onPlan={s=>{if(editorData)plan(s);}} canPlan={!!editorData} zone={zone}/>}
+    {voice==='fallback'&&<AgendaVoice ask={askAgenda} onClose={()=>setVoice(false)} onPlan={s=>{if(editorData)plan(s);}} canPlan={!!editorData} zone={zone}/>}
     {editor&&editorData&&<div role="dialog" aria-modal="true" aria-label="Rendez-vous" className={styles.overlay}><div className={styles.sheet}><EventEditor key={editor.event?.id||editor.seed?.start||'new'} event={editor.event} seed={editor.seed} calendars={calendars} defaultCalendar={editorData.preferences.defaultCalendar} zone={zone} onClose={()=>setEditor(null)} onSaved={()=>{setEditor(null);setAnswer(null);reload();}}/></div></div>}
   </main>;
 }
+
