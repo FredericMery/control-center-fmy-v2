@@ -241,5 +241,5 @@
 .monthDay[data-holiday=true]{background-image:linear-gradient(#509fff40,#509fff40)}
 .holidayLegend{display:flex;align-items:center;gap:7px;color:#b8cfc6;font-size:12px;margin:6px 0 10px}.holidayLegend i{width:12px;height:12px;border-radius:4px;background:linear-gradient(#509fff40,#509fff40),#152733;border:1px solid #9bbbd522;flex:none}
 .monthDate{display:flex;align-items:center;justify-content:center;gap:2px;max-width:100%;white-space:nowrap}
-.holidayPalm{font-size:11px;line-height:1;flex:none}
+.holidayIcon{font-size:11px;line-height:1;flex:none}
 .monthDay[data-today=true][data-holiday=true] .monthNumber{min-width:20px}
