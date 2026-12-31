@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import styles from "./dashboard-home.module.css";
-import { firstNameFromMetadata, personalInitial, glyphPath } from "@/lib/identity/personalBrand";
-import { homeLetterLayout, HOME_MODULE_ORDER, TILE_PATHS, type HomeTile } from "@/lib/identity/homeLayout";
+import { firstNameFromMetadata, personalInitial } from "@/lib/identity/personalBrand";
+import { homeLetterLayout, HOME_MODULE_ORDER, HOME_BOARD_WIDTH, HOME_BOARD_HEIGHT, HOME_STROKE_WIDTH, TILE_PATHS, type HomeTile } from "@/lib/identity/homeLayout";
 import { useTaskStore } from "@/store/taskStore";
 import { useNotificationStore } from "@/store/notificationStore";
 import { MODULE_LABELS } from "@/lib/notifications/presentation";
@@ -1572,7 +1572,7 @@ export default function DashboardPage() {
           {!firstName && <Link href="/dashboard/settings" className={styles.nameLink}>Personnaliser mon accueil</Link>}
         </div>
         <section aria-label="Fonctionnalités" className={styles.identityBoard} data-initial={initial}>
-          <svg className={styles.identityGlyph} viewBox="0 0 360 340" aria-hidden="true">
+          <svg className={styles.identityGlyph} viewBox={`0 0 ${HOME_BOARD_WIDTH} ${HOME_BOARD_HEIGHT}`} aria-hidden="true">
             <defs>
               <linearGradient id="home-identity-gradient" x1="0%" y1="0%" x2="95%" y2="100%">
                 <stop offset="0%" stopColor="#c1deef" />
@@ -1582,9 +1582,9 @@ export default function DashboardPage() {
                 <stop offset="100%" stopColor="#c3b2d8" />
               </linearGradient>
               <linearGradient id="home-identity-fill" x1="10%" y1="0%" x2="90%" y2="100%">
-                <stop offset="0%" stopColor="#1c2a3c" />
-                <stop offset="55%" stopColor="#151f2e" />
-                <stop offset="100%" stopColor="#1b2435" />
+                <stop offset="0%" stopColor="#283a50" />
+                <stop offset="55%" stopColor="#192637" />
+                <stop offset="100%" stopColor="#152133" />
               </linearGradient>
             </defs>
             {letterLayout.outline ? (
@@ -1592,9 +1592,9 @@ export default function DashboardPage() {
                 <path d={letterLayout.outline} fill="url(#home-identity-fill)" stroke="url(#home-identity-gradient)" strokeWidth="2" />
               </g>
             ) : (
-              <g transform="translate(24.83 23.45) scale(3.1034 2.931)" fill="none" strokeLinecap="round" strokeLinejoin="round">
-                <path d={glyphPath(initial)} stroke="url(#home-identity-gradient)" strokeWidth="26.4" />
-                <path d={glyphPath(initial)} stroke="url(#home-identity-fill)" strokeWidth="25.1" />
+              <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+                <path d={letterLayout.strokePath} stroke="url(#home-identity-gradient)" strokeWidth={HOME_STROKE_WIDTH} />
+                <path d={letterLayout.strokePath} stroke="url(#home-identity-fill)" strokeWidth={HOME_STROKE_WIDTH - 4} />
               </g>
             )}
           </svg>
@@ -1603,7 +1603,7 @@ export default function DashboardPage() {
             const label = MODULE_LABELS[module.id];
             const tile = letterLayout.tiles[index];
             return (
-              <div key={module.id} className={styles.markTile} data-compact={tile.h < 50 ? "true" : undefined} data-narrow={tile.w < 70 ? "true" : undefined}
+              <div key={module.id} className={styles.markTile}
                 style={{ ...homeTileStyle(tile), "--module-accent": DASHBOARD_MODULE_THEMES[module.id].accent } as CSSProperties}>
                 <HomeTileSurface shape={tile.shape} id={module.id} />
                 <Link href={module.link} className={styles.markTileLink} aria-label={label}>
@@ -2431,7 +2431,7 @@ export default function DashboardPage() {
 }
 
 function homeTileStyle(tile: HomeTile): CSSProperties {
-  return { left: (tile.x/360*100)+"%", top: (tile.y/340*100)+"%", width: (tile.w/360*100)+"%", height: (tile.h/340*100)+"%" };
+  return { left: (tile.x/HOME_BOARD_WIDTH*100)+"%", top: (tile.y/HOME_BOARD_HEIGHT*100)+"%", width: (tile.w/HOME_BOARD_WIDTH*100)+"%", height: (tile.h/HOME_BOARD_HEIGHT*100)+"%" };
 }
 
 function homeSearchMatches(label: string, query: string): boolean {
@@ -2442,7 +2442,13 @@ function homeSearchMatches(label: string, query: string): boolean {
 function HomeTileSurface({shape,id}: {shape:HomeTile["shape"];id:string}) {
   const primary = id === "add";
   return <svg className={styles.markTileSurface} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-    <path d={TILE_PATHS[shape]} className={primary ? styles.addSurface : styles.moduleSurface} vectorEffect="non-scaling-stroke" />
+    <defs>
+      <linearGradient id={`tile-fill-${id}`} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={primary ? "#e4edf9" : "var(--tile-top)"} />
+        <stop offset="100%" stopColor={primary ? "#b9cce3" : "var(--tile-bottom)"} />
+      </linearGradient>
+    </defs>
+    <path d={TILE_PATHS[shape]} fill={`url(#tile-fill-${id})`} className={primary ? styles.addSurface : styles.moduleSurface} vectorEffect="non-scaling-stroke" />
   </svg>;
 }
 

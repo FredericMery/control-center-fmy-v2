@@ -482,19 +482,20 @@
 .identityBoard {
   position:relative;isolation:isolate;
   --home-icon-size:clamp(16px,5.4vw,23px);
-  width:min(100%,430px,calc(55dvh * 1.0588));aspect-ratio:360/340;
+  width:min(100%,430px,calc(60dvh * .857142857));aspect-ratio:360/420;
   flex:none;margin:auto;overflow:visible;
 }
-.identityGlyph { position:absolute;inset:0;width:100%;height:100%;z-index:-1;overflow:visible;pointer-events:none;filter:drop-shadow(0 0 3px #8ac9ff46) drop-shadow(0 0 10px #6b9bdb2c) drop-shadow(0 10px 24px #02071144); }
+.identityBoard::before { content:"";position:absolute;inset:-5%;z-index:-2;pointer-events:none;background:radial-gradient(ellipse at 48% 48%,#3779c348 0%,#2364b52a 38%,transparent 73%);filter:blur(15px); }
+.identityGlyph { position:absolute;inset:0;width:100%;height:100%;z-index:-1;overflow:visible;pointer-events:none;filter:drop-shadow(0 0 4px #8ac9ff55) drop-shadow(0 0 14px #327cdc45) drop-shadow(0 8px 18px #02071166); }
 .markTile,.markAdd { position:absolute;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0; }
-.markTileSurface { position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;filter:drop-shadow(0 0 2px color-mix(in srgb,var(--module-accent) 15%,transparent)); }
+.markTile { --tile-top:color-mix(in srgb,var(--module-accent) 9%,#2b3a4d);--tile-bottom:color-mix(in srgb,var(--module-accent) 6%,#182433); }
+.markTileSurface { position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;filter:drop-shadow(0 3px 3px #03091680) drop-shadow(0 0 3px color-mix(in srgb,var(--module-accent) 18%,transparent)); }
 .moduleSurface {
-  fill:color-mix(in srgb,var(--module-accent) 7%,#1a2636);
   stroke:color-mix(in srgb,var(--module-accent) 35%,#243144);
   stroke-width:1;
-  transition:fill .16s,stroke .16s;
+  transition:filter .16s,stroke .16s;
 }
-.markTile:hover .moduleSurface { fill:color-mix(in srgb,var(--module-accent) 13%,#1a2636);stroke:color-mix(in srgb,var(--module-accent) 45%,#243144); }
+.markTile:hover .moduleSurface { filter:brightness(1.13);stroke:color-mix(in srgb,var(--module-accent) 45%,#243144); }
 .markTileLink {
   position:relative;z-index:1;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
   min-width:0;color:#e6edf6;font-size:clamp(9px,2.9vw,12px);font-weight:530;letter-spacing:-.015em;
@@ -503,23 +504,20 @@
 .markTileLink svg,.markAddPlus svg { width:var(--home-icon-size);height:var(--home-icon-size);flex:none;stroke-width:1.65; }
 .markTileLink svg { color:var(--module-accent);filter:drop-shadow(0 0 2px color-mix(in srgb,var(--module-accent) 24%,transparent)); }
 .markTileLink span { max-width:100%;overflow-wrap:anywhere; }
-.markTile[data-compact="true"] .markTileLink { flex-direction:row;gap:7px; }
-.markTile[data-narrow="true"] .markTileLink { font-size:clamp(8px,2.35vw,10px);gap:4px; }
 .markTile:active { opacity:.82; }
 .markTile .moduleBadgeLink { top:-5px;right:-3px; }
 .markAdd {
-  --module-accent:#d4e4f6;flex-direction:column;gap:4px;color:#182a3d;
+  --module-accent:#d4e4f6;flex-direction:column;gap:6px;color:#182a3d;
   background:transparent;border:0;border-radius:12px;font-weight:650;
   transition:transform .16s;
 }
-.addSurface { fill:#c8d8ec;stroke:#e1e9f4;stroke-width:1;transition:fill .16s; }
-.markAdd .markTileSurface { filter:drop-shadow(0 0 4px #b1d6ff40); }
-.markAdd:hover .addSurface { fill:#e1e9f5; }
+.addSurface {stroke:#e1e9f4;stroke-width:1;transition:fill .16s; }
+.markAdd .markTileSurface { filter:drop-shadow(0 3px 4px #03091670) drop-shadow(0 0 4px #b1d6ff40); }
+.markAdd:hover .addSurface { filter:brightness(1.05); }
 .markAdd:active { transform:scale(.97); }
 .markAddPlus,.markAddLabel { position:relative;z-index:1; }
 .markAddPlus { display:grid;place-items:center; }
-.markAddLabel { font-size:clamp(9px,2.85vw,12px);line-height:1.1;font-weight:620; }
-.identityBoard[data-initial="A"] .markAddPlus { margin-top:16%; }
+.markAddLabel { font-size:clamp(9px,2.9vw,12px);line-height:1.15;font-weight:620; }
 .searchTrigger {
   display:flex;align-items:center;gap:11px;min-height:46px;margin:0 auto;padding:8px 14px;
   width:100%;max-width:430px;border:1px solid #ffffff16;border-radius:14px;background:#151e2b;color:#acbbcd;text-align:left;font-size:13px;font-weight:450;
@@ -555,7 +553,7 @@
 .toolsGrid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px; }
 .toolsGrid .module { justify-content:flex-start;padding:11px;min-height:48px;background:#1a2533;border:1px solid #ffffff10;border-radius:12px;font-weight:500; }
 .markTileLink:focus-visible,.markAdd:focus-visible,.searchTrigger:focus-visible,.homeNavItem:focus-visible,.homeSettings:focus-visible { outline:2px solid #b6d2f3;outline-offset:3px; }
-@media (max-width:350px) { .home{padding-inline:13px;} .headerInner{padding-inline:13px;} .markTileLink{font-size:9px;} .homeNavItem{font-size:9px;} }
-@media (max-height:740px) { .content{gap:9px;} .home{padding-bottom:max(8px,env(safe-area-inset-bottom));} .greeting{padding-top:3px;} .identityBoard{width:min(100%,430px,calc(49dvh * 1.0588));} .homeNavItem{min-height:43px;} }
-@media (max-height:600px) { .greeting h1{font-size:21px;} .greeting p{font-size:13px;} .identityBoard{width:min(100%,430px,calc(43dvh * 1.0588));--home-icon-size:15px;} .markTileLink{font-size:8px;gap:2px;} }
+@media (max-width:350px) { .home{padding-inline:13px;} .headerInner{padding-inline:13px;} .markTileLink,.markAddLabel{font-size:9px;} .homeNavItem{font-size:9px;} }
+@media (max-height:740px) { .content{gap:9px;} .home{padding-bottom:max(8px,env(safe-area-inset-bottom));} .greeting{padding-top:3px;} .identityBoard{width:min(100%,430px,calc(53dvh * .857142857));} .homeNavItem{min-height:43px;} }
+@media (max-height:600px) { .greeting h1{font-size:21px;} .greeting p{font-size:13px;} .identityBoard{width:min(100%,430px,calc(46dvh * .857142857));--home-icon-size:15px;} .markTileLink,.markAddLabel{font-size:8px;} .markTileLink,.markAdd{gap:2px;} }
 @media(prefers-reduced-motion:reduce) { .moduleSurface,.markAdd,.addSurface { transition:none; } }
