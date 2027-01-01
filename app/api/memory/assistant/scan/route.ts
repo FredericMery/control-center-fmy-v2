@@ -1,3 +1,5 @@
+import { canUseMemoryAi } from '@/lib/memory/access';
+import { smartScan, validImages } from '@/lib/memory/smartScan';
 import { NextRequest, NextResponse } from 'next/server';
 import { getUserIdFromRequest } from '@/lib/auth/serverAuth';
 import { callGoogleVision, requireValidationCode } from '@/lib/ai/client';
@@ -73,12 +75,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: translateServerMessage(language, 'auth.unauthenticated') }, { status: 401 });
     }
 
+    if (!await canUseMemoryAi(userId)) return NextResponse.json({error:'Accès au module Mémoire IA requis.'},{status:403});
     const body = await request.json();
     const validationCode = body?.validationCode as string | undefined;
     const imageBase64 = body?.imageBase64 as string | undefined;
     const selectedTemplateId = String(body?.selectedTemplateId || '').trim().toLowerCase();
 
     requireValidationCode(validationCode);
+    if (body?.smart === true) {
+      if (!validImages(body.images)) return NextResponse.json({error:'Photo invalide ou trop volumineuse.'},{status:400});
+      return NextResponse.json(await smartScan(userId, body.images, String(body.categoryId || ''), language));
+    }
+
 
     if (!imageBase64) {
       return NextResponse.json({ error: translateServerMessage(language, 'memory.imageRequired') }, { status: 400 });

@@ -1,3 +1,4 @@
+import { getUserIdFromRequest } from '@/lib/auth/serverAuth';
 import { NextRequest, NextResponse } from 'next/server';
 
 type ScanField = {
@@ -128,6 +129,7 @@ const SCAN_AUTH_CODE = '050100';
 
 export async function POST(request: NextRequest) {
   try {
+    if (!await getUserIdFromRequest(request)) return NextResponse.json({error:'Non authentifie'},{status:401});
     const body = await request.json();
     const authCode = body?.authCode as string | undefined;
 
@@ -214,3 +216,4 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+

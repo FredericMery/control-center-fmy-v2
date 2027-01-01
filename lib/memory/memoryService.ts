@@ -21,7 +21,7 @@ export async function createMemory(input: CreateMemoryInput) {
     summary: input.content,
     structuredData: input.structuredData,
   });
-  const embedding = await generateEmbedding(input.userId, embeddingInput);
+  const embedding = await generateEmbedding(input.userId, embeddingInput).catch(() => null);
 
   const { data, error } = await supabase
     .from('memories')
@@ -190,3 +190,4 @@ export async function searchMemoriesByQuery(args: {
 
   return (data || []) as Array<MemoryRow & { similarity: number }>;
 }
+

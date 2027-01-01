@@ -16,6 +16,8 @@ const supabase = createClient(
  */
 export async function GET(request: NextRequest) {
   try {
+    const userId = await getUserIdFromRequest(request);
+    if (!userId) return NextResponse.json({error:'Non authentifie'},{status:401});
     const searchParams = request.nextUrl.searchParams;
     const sectionId = searchParams.get('sectionId');
     const query = searchParams.get('query');
@@ -32,6 +34,7 @@ export async function GET(request: NextRequest) {
       .from('memory_sections')
       .select('id, template_id, section_name')
       .eq('id', sectionId)
+      .eq('user_id', userId)
       .single();
 
     if (!section) {
@@ -124,3 +127,4 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: message }, { status });
   }
 }
+

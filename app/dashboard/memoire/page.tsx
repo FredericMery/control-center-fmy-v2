@@ -79,41 +79,17 @@ export default function MemorePage() {
           </p>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Link
-            href="/dashboard/memoire/quick-add"
-            className="rounded-xl border border-cyan-300/60 bg-cyan-500/15 p-6 hover:bg-cyan-500/25 transition sm:col-span-2"
-          >
-            <p className="text-xs uppercase tracking-[0.2em] text-cyan-100">{t('memory.quickAdd.tag')}</p>
-            <h2 className="mt-2 text-2xl font-semibold">{t('memory.quickAdd.title')}</h2>
-            <p className="mt-2 text-sm text-slate-200">
-              {t('memory.quickAdd.description')}
-            </p>
-          </Link>
-
-          <Link
-            href="/dashboard/memoire/scan"
-            className="rounded-xl border border-emerald-300/60 bg-emerald-500/15 p-6 hover:bg-emerald-500/25 transition"
-          >
-            <p className="text-xs uppercase tracking-[0.2em] text-emerald-200">{t('memory.assistantCardTag')}</p>
-            <h2 className="mt-2 text-2xl font-semibold">{t('memory.assistantScan')}</h2>
-            <p className="mt-2 text-sm text-slate-200">
-              {t('memory.assistantScanDescription')}
-            </p>
-          </Link>
-
-          <Link
-            href="/dashboard/memoire/list"
-            className="rounded-xl border border-slate-500/60 bg-slate-700/20 p-6 hover:bg-slate-700/35 transition"
-          >
-            <p className="text-xs uppercase tracking-[0.2em] text-slate-300">{t('memory.knowledgeTag')}</p>
-            <h2 className="mt-2 text-2xl font-semibold">{t('memory.viewMemories')}</h2>
-            <p className="mt-2 text-sm text-slate-200">
-              {t('memory.viewMemoriesDescription')}
-            </p>
-          </Link>
+        <div className="grid grid-cols-2 gap-3">
+          {[
+            {href:'scan',icon:'◎',title:'Scan intelligent',description:'Photographier',style:'border-cyan-300/40 bg-cyan-500/10 text-cyan-200'},
+            {href:'assistant',icon:'✦',title:'Mon assistant',description:'Parler de mes mémoires',style:'border-violet-300/40 bg-violet-500/10 text-violet-200'},
+            {href:'list',icon:'▤',title:t('memory.viewMemories'),description:'Consulter et retrouver',style:'border-emerald-300/40 bg-emerald-500/10 text-emerald-200'},
+            {href:'quick-add',icon:'＋',title:t('memory.quickAdd.title'),description:'Créer une mémoire',style:'border-amber-300/40 bg-amber-500/10 text-amber-200'},
+          ].map(card=><Link key={card.href} href={'/dashboard/memoire/'+card.href} className={'flex min-h-36 flex-col items-center justify-center gap-2 rounded-2xl border p-3 text-center transition hover:brightness-125 '+card.style}><span aria-hidden className="text-3xl">{card.icon}</span><h2 className="text-base font-semibold text-white">{card.title}</h2><p className="text-xs text-slate-300">{card.description}</p></Link>)}
         </div>
+        <Link href="/dashboard/memoire/brain" className="mt-5 block text-center text-sm text-slate-400 underline">Recherche et relations avancées</Link>
       </div>
     </div>
   );
 }
+
