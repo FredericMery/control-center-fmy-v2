@@ -56,7 +56,7 @@ test('Classic view fits the stage and retains historical actions',()=>{
 test('The module centers and depth swaps are SVG coordinates, not HTML percentages',()=>{
   const page=fs.readFileSync('app/dashboard/page.tsx','utf8');
   const css=fs.readFileSync('app/dashboard/dashboard-home.module.css','utf8');
-  const scene=page.slice(page.indexOf('role="group" aria-label="Modules et ajout rapide"'),page.indexOf('<HomeSceneAdd tile='));
+  const scene=page.slice(page.indexOf('const sceneModules ='),page.indexOf('const sceneTiles ='));
   assert.match(scene,/<HomeSceneTile key=\{module.id\}/);
   assert.match(scene,/<HomeSceneTile key=\{tool.id\}/);
   assert.match(page,/transform=\{\x60translate\(\$\{x\} \$\{y\}\) scale\(\$\{scale\}\)\x60\}/);
@@ -67,4 +67,16 @@ test('The module centers and depth swaps are SVG coordinates, not HTML percentag
   assert.equal(a.x,47.8);
   assert.equal(a.y,102);
   assert.equal(a.scale,.8);
+});
+
+test('Both swipe directions paint every rear card behind the foreground silhouette',()=>{
+  const primary={glyph:'F',tiles:['F-pro','F-reunions']};
+  const surname={glyph:'M',tiles:['M-assistant','M-vocal']};
+  const order=(front)=>Array.from(display.homeScenePaintOrder(primary,surname,front,'orbit'));
+  assert.deepEqual(order(false),['M','M-assistant','M-vocal','F','orbit','F-pro','F-reunions']);
+  assert.deepEqual(order(true),['F','F-pro','F-reunions','M','orbit','M-assistant','M-vocal']);
+  assert.deepEqual(Array.from(display.homeScenePaintOrder(primary,null,false,'orbit')),['F','orbit','F-pro','F-reunions']);
+  const page=fs.readFileSync('app/dashboard/page.tsx','utf8');
+  assert.match(page,/const sceneLayers = homeScenePaintOrder\(primaryScene,surnameScene,surnameInFront,/);
+  assert.match(page,/\{sceneLayers\}\s*<HomeSceneAdd/);
 });

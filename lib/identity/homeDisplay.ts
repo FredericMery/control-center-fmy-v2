@@ -48,3 +48,12 @@ export function homeScenePlacement(tile:{x:number;y:number;w:number;h:number},pl
   const x=tile.x+tile.w/2,y=tile.y+tile.h/2;
   return {x:plane?x*plane.scale+plane.x:x,y:plane?y*plane.scale+plane.y:y,scale:plane?.tileScale??initialScale};
 }
+
+/** In SVG, later elements paint over earlier ones. Each letter and its cards
+ * must form one depth plane, while keyed elements retain their swipe animation.
+ * Keep the orbit above the silhouettes and below the foreground cards. */
+export function homeScenePaintOrder<T>(primary:{glyph:T;tiles:T[]},surname:{glyph:T;tiles:T[]}|null,surnameInFront:boolean,orbit:T):T[] {
+  if (!surname) return [primary.glyph,orbit,...primary.tiles];
+  const [back,front] = surnameInFront ? [primary,surname] : [surname,primary];
+  return [back.glyph,...back.tiles,front.glyph,orbit,...front.tiles];
+}

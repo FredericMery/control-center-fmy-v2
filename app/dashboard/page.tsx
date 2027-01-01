@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import Link from "next/link";
 import styles from "./dashboard-home.module.css";
 import { useHomeDisplay } from "./home-display";
-import { fitHomeMonogram, homeScenePlacement } from "@/lib/identity/homeDisplay";
+import { fitHomeMonogram, homeScenePlacement, homeScenePaintOrder } from "@/lib/identity/homeDisplay";
 import { firstNameFromMetadata, personalInitial } from "@/lib/identity/personalBrand";
 import { homeCanonicalMonogram, isHomeLetterSwipe, roundedHomeStroke, surnameFromMetadata, HOME_MODULE_ORDER, HOME_BOARD_WIDTH, HOME_BOARD_HEIGHT, HOME_STROKE_WIDTH, HOME_ADD_DIAMETER, TILE_PATHS, type HomeTile, type HomePlane, type HomeLetterLayout } from "@/lib/identity/homeLayout";
 import { useTaskStore } from "@/store/taskStore";
@@ -1601,6 +1601,32 @@ export default function DashboardPage() {
 
   const surnameGlyph = letterLayout.secondary && homeLetterGlyph(letterLayout.secondary,"surname",activeDepth?.surname,letterLayout.secondary.initial);
   const primaryGlyph = homeLetterGlyph(letterLayout,"primary",activeDepth?.primary);
+  const sceneModules = [...cards].sort((a,b) => HOME_MODULE_ORDER.indexOf(a.id)-HOME_MODULE_ORDER.indexOf(b.id)).slice(0,homeTiles.length).map((module, index) => {
+    const count = countsAvailable ? moduleNotifications[module.id] : 0;
+    const label = MODULE_LABELS[module.id];
+    const tile = homeTiles[index];
+    const primary = index<letterLayout.tiles.length;
+    return {letter:primary?"primary" as const:"surname" as const,node:<HomeSceneTile key={module.id} id={module.id} label={label} tile={tile}
+      letter={primary?"primary":"surname"} plane={primary?activeDepth?.primary:activeDepth?.surname}
+      initialScale={letterLayout.secondary?(primary?1.05:.96):1}
+      accent={DASHBOARD_MODULE_THEMES[module.id].accent} href={module.link} count={count}/>};
+  });
+  const sceneTools = letterLayout.secondary ? [
+    {id:"assistant",label:"Assistant",accent:"#A7BDEB",action:openAssistantModal},
+    {id:"vocal",label:"Vocal",accent:"#A8D9D0",action:openAssistantWithVoice},
+    {id:"guide",label:"Guide",accent:"#B6D1A5",action:openGuide},
+    {id:"propositions",label:"Propositions",accent:"#DDB4E4",action:() => setPropositionsOpen(true)},
+  ].slice(0,Math.max(0,homeTiles.length-cards.length)).map((tool,index)=>{
+    const tile=homeTiles[cards.length+index];
+    const primary = cards.length+index<letterLayout.tiles.length;
+    return {letter:primary?"primary" as const:"surname" as const,node:<HomeSceneTile key={tool.id} id={tool.id} label={tool.label} tile={tile}
+      letter={primary?"primary":"surname"} plane={primary?activeDepth?.primary:activeDepth?.surname}
+      initialScale={primary?1.05:.96} accent={tool.accent} onAction={()=>void tool.action()}/>};
+  }) : [];
+  const sceneTiles = [...sceneModules,...sceneTools];
+  const primaryScene = {glyph:primaryGlyph,tiles:sceneTiles.filter(tile=>tile.letter==="primary").map(tile=>tile.node)};
+  const surnameScene = surnameGlyph ? {glyph:surnameGlyph,tiles:sceneTiles.filter(tile=>tile.letter==="surname").map(tile=>tile.node)} : null;
+  const sceneLayers = homeScenePaintOrder(primaryScene,surnameScene,surnameInFront,<ellipse key="home-orbit" cx="180" cy="210" rx="157" ry="49" transform="rotate(-23 180 210)" fill="none" stroke="url(#home-identity-gradient)" strokeWidth="1.5" opacity=".48" pointerEvents="none" />);
 
   return (
     <div className={`${styles.home} ${homeDisplayMode === "classic" ? styles.classicHome : ""}`}>
@@ -1790,30 +1816,7 @@ export default function DashboardPage() {
                 <stop stopColor="#effdff" stopOpacity=".4"/><stop offset="100%" stopColor="#effdff" stopOpacity="0"/>
               </radialGradient>
             </defs>
-            {surnameInFront ? [primaryGlyph, surnameGlyph] : [surnameGlyph, primaryGlyph]}
-            <ellipse cx="180" cy="210" rx="157" ry="49" transform="rotate(-23 180 210)" fill="none" stroke="url(#home-identity-gradient)" strokeWidth="1.5" opacity=".48" />
-          {[...cards].sort((a,b) => HOME_MODULE_ORDER.indexOf(a.id)-HOME_MODULE_ORDER.indexOf(b.id)).slice(0,homeTiles.length).map((module, index) => {
-            const count = countsAvailable ? moduleNotifications[module.id] : 0;
-            const label = MODULE_LABELS[module.id];
-            const tile = homeTiles[index];
-            const primary = index<letterLayout.tiles.length;
-            return <HomeSceneTile key={module.id} id={module.id} label={label} tile={tile}
-              letter={primary?"primary":"surname"} plane={primary?activeDepth?.primary:activeDepth?.surname}
-              initialScale={letterLayout.secondary?(primary?1.05:.96):1}
-              accent={DASHBOARD_MODULE_THEMES[module.id].accent} href={module.link} count={count}/>;
-          })}
-          {letterLayout.secondary && [
-            {id:"assistant",label:"Assistant",accent:"#A7BDEB",action:openAssistantModal},
-            {id:"vocal",label:"Vocal",accent:"#A8D9D0",action:openAssistantWithVoice},
-            {id:"guide",label:"Guide",accent:"#B6D1A5",action:openGuide},
-            {id:"propositions",label:"Propositions",accent:"#DDB4E4",action:() => setPropositionsOpen(true)},
-          ].slice(0,Math.max(0,homeTiles.length-cards.length)).map((tool,index)=>{
-            const tile=homeTiles[cards.length+index];
-            const primary = cards.length+index<letterLayout.tiles.length;
-            return <HomeSceneTile key={tool.id} id={tool.id} label={tool.label} tile={tile}
-              letter={primary?"primary":"surname"} plane={primary?activeDepth?.primary:activeDepth?.surname}
-              initialScale={primary?1.05:.96} accent={tool.accent} onAction={()=>void tool.action()}/>;
-          })}
+            {sceneLayers}
           <HomeSceneAdd tile={letterLayout.add} target={activeDepth?.add} open={quickCreateOpen} onAction={()=>setQuickCreateOpen(true)}/>
           </svg>
         </section>
