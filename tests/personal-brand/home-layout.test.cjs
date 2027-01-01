@@ -122,6 +122,25 @@ test('monogrammes : mêmes dimensions, aucune collision et initiale secondaire c
    const half=layouts.HOME_SECONDARY_STROKE/2;
    for(const [x,y] of coords)assert.ok(x-half>=0&&y-half>=0&&x+half<=(layout.boardWidth||layouts.HOME_BOARD_WIDTH)&&y+half<=layouts.HOME_BOARD_HEIGHT,a+b);
 
+   const canonical=layouts.homeCanonicalMonogram(a,b,layout);
+   assert.ok(canonical.firstFront&&canonical.surnameFront,a+b+' canonical poses');
+   const originalA=layouts.homeLetterLayout(a),originalB=layouts.homeLetterLayout(b);
+   assert.equal(canonical.outline,originalA.outline,a+b+' primary outline');
+   assert.equal(canonical.strokePath,originalA.strokePath,a+b+' primary stroke');
+   assert.equal(canonical.secondary.outline,originalB.outline,a+b+' surname outline');
+   assert.equal(canonical.secondary.strokePath,originalB.strokePath,a+b+' surname stroke');
+   assert.equal(canonical.tiles.length,layout.tiles.length,a+b+' primary count');
+   assert.equal(canonical.secondary.tiles.length,layout.secondary.tiles.length,a+b+' surname count');
+   for(const [pose,front] of [[canonical.firstFront,"primary"],[canonical.surnameFront,"surname"]]){
+     assert.ok(pose[front].scale>pose[front==="primary"?"surname":"primary"].scale,a+b+' canonical hierarchy');
+     const moved=[...canonical.tiles.map(t=>layouts.homePlaneTile(pose.primary,t)),...canonical.secondary.tiles.map(t=>layouts.homePlaneTile(pose.surname,t))];
+     for(const t of moved){
+       assert.ok(t.x>=0&&t.y>=0&&t.x+t.w<=canonical.boardWidth&&t.y+t.h<=layouts.HOME_BOARD_HEIGHT,a+b+' canonical bounds');
+       const [cx,cy]=pose.add,x=Math.max(t.x,Math.min(cx,t.x+t.w)),y=Math.max(t.y,Math.min(cy,t.y+t.h));
+       assert.ok(Math.hypot(x-cx,y-cy)>=layouts.HOME_ADD_DIAMETER/2,a+b+' canonical add');
+     }
+     for(let i=0;i<moved.length;i++)for(let j=i+1;j<moved.length;j++)assert.ok(!overlap(moved[i],moved[j]),a+b+' canonical collision');
+   }
    const swapped=layouts.homeDepthSwap(layout);
    assert.ok(swapped,a+b+' swap');
    assert.ok(swapped.primary.scale<1&&swapped.surname.scale>1,a+b+' hierarchy');
@@ -196,9 +215,10 @@ test('les contours peuvent se chevaucher sans modifier la taille des modules ni 
  const xs=[...l.secondary.strokePath.matchAll(/[ML](-?\d+(?:\.\d+)?) /g)].map(m=>+m[1]);
  assert.ok(xs.some(x=>Math.abs(x-64)<layouts.HOME_STROKE_WIDTH/2+layouts.HOME_SECONDARY_STROKE/2));
  const page=fs.readFileSync('app/dashboard/page.tsx','utf8');
- assert.ok(page.indexOf('data-secondary-initial')<page.indexOf('letterLayout.outline ?'));
- assert.match(page,/roundedHomeStroke\(letterLayout.secondary.strokePath,surnameCornerRadius\(letterLayout.secondary.initial\)\)/);
- assert.match(page,/roundedHomeStroke\(letterLayout.strokePath\)/);
+ assert.match(page,/homeLetterGlyph\(letterLayout.secondary,"surname",activeDepth\?\.surname/);
+ assert.match(page,/homeLetterGlyph\(letterLayout,"primary",activeDepth\?\.primary/);
+ assert.match(page,/roundedHomeStroke\(letter.strokePath\)/);
+ assert.doesNotMatch(page,/HOME_SECONDARY_STROKE/);
 });
 
 test('A/B : les deux lobes caractéristiques du B sont visibles à droite du A',()=>{
@@ -254,9 +274,9 @@ test('échange de profondeur : balayage horizontal intentionnel et outils attach
  assert.match(page,/data-letter=\{cards.length\+index<letterLayout.tiles.length \? "primary" : "surname"\}/);
  assert.match(page,/onPointerUpCapture/);
  assert.match(page,/suppressHomeClickUntil/);
- assert.match(page,/const activeDepth = surnameInFront \? depthSwap : undefined/);
- assert.match(page,/homeGlyphMotionStyle\(activeDepth\?\.surname\)/);
- assert.match(page,/homeGlyphMotionStyle\(activeDepth\?\.primary\)/);
+ assert.match(page,/const activeDepth = surnameInFront \? depthSwap : letterLayout.firstFront/);
+ assert.match(page,/homeLetterGlyph\(letterLayout.secondary,"surname",activeDepth\?\.surname/);
+ assert.match(page,/homeLetterGlyph\(letterLayout,"primary",activeDepth\?\.primary/);
  assert.match(page,/homeTileMotionStyle\(tile,index<letterLayout.tiles.length/);
  assert.match(page,/homeAddMotionStyle\(letterLayout.add,activeDepth\?\.add\)/);
  assert.match(css,/transform-box:view-box;transform-origin:0 0/);

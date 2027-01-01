@@ -398,3 +398,123 @@ export function homeDepthSwap(layout:HomeMonogramLayout):HomeDepthSwap | undefin
   }
   return result;
 }
+
+/** One alphabet, one silhouette per initial. Both depth states use exactly
+ * the same canonical geometry (including outline, stroke and corner radii).
+ * A plane changes by uniform scaling and translation, never by redrawing. */
+export type HomeCanonicalMonogram = Omit<HomeLetterLayout,"tiles"> & {
+  tiles:HomeTile[];
+  secondary?:HomeLetterLayout & {initial:string};
+  boardWidth:number;
+  firstFront?:HomeDepthSwap;
+  surnameFront?:HomeDepthSwap;
+};
+const canonicalBounds=(l:HomeLetterLayout):HomeBounds=>
+  l.outline?{x:10,y:10,w:340,h:400}:glyphBounds(l.strokePath!,HOME_STROKE_WIDTH/2);
+
+function canonicalToolSlots(layout:HomeLetterLayout,count:number):HomeTile[]{
+  // Select well-separated slots along the actual foreground alphabet's
+  // strokes. Keeping the number of slots preserves the existing tools.
+  const available=[...layout.tiles,layout.add],chosen:HomeTile[]=[];
+  if(!count)return chosen;
+  const bounds=canonicalBounds(layout);
+  while(chosen.length<count&&available.length){
+    let bestIndex=0,best=-Infinity;
+    for(let i=0;i<available.length;i++){
+      const p=center(available[i]);
+      const value=chosen.length?Math.min(...chosen.map(t=>{
+        const q=center(t);return Math.hypot(p[0]-q[0],p[1]-q[1]);
+      })) : Math.hypot(p[0]-(bounds.x+bounds.w/2),p[1]-(bounds.y+bounds.h/2));
+      if(value>best){best=value;bestIndex=i;}
+    }
+    chosen.push(available.splice(bestIndex,1)[0]);
+  }
+  return chosen.sort((a,b)=>a.y-b.y||a.x-b.x);
+}
+
+type CanonicalCandidate={plane:HomePlane;box:HomeBounds;tiles:HomeTile[];fx:number;fy:number};
+function canonicalPose(front:HomeLetterLayout,back:HomeLetterLayout,frontInitial:string,width:number,preferFirst:boolean){
+  const height=HOME_BOARD_HEIGHT,margin=7;
+  const fBounds=canonicalBounds(front),bBounds=canonicalBounds(back);
+  const position=(bounds:HomeBounds,tiles:HomeTile[],scale:number,x:number,y:number,fx:number,fy:number,foreground:boolean):CanonicalCandidate=>{
+    const plane={scale,x:x-bounds.x*scale,y:y-bounds.y*scale,tileScale:foreground?Math.min(1.05,scale*1.05):scale};
+    return {plane,box:{x,y,w:bounds.w*scale,h:bounds.h*scale},tiles:tiles.map(t=>homePlaneTile(plane,t)),fx,fy};
+  };
+  const make=(bounds:HomeBounds,tiles:HomeTile[],scales:number[],fractions:number[],foreground:boolean)=>{
+    return scales.flatMap(scale=>{
+      const w=bounds.w*scale,h=bounds.h*scale;
+      if(w>width-2*margin+.001||h>height-2*margin+.001)return [];
+      return fractions.flatMap(fx=>fractions.map(fy=>
+        position(bounds,tiles,scale,margin+(width-2*margin-w)*fx,margin+(height-2*margin-h)*fy,fx,fy,foreground)));
+    });
+  };
+  const maxFront=Math.min(1,(width-2*margin)/fBounds.w,(height-2*margin)/fBounds.h);
+  const fronts=make(fBounds,front.tiles,[1,.92,.84,.76,.68].map(f=>maxFront*f),[0,.5,1],true);
+  // Preserve the original hero's exact geometry/position whenever possible.
+  if(preferFirst)fronts.unshift(position(fBounds,front.tiles,1,fBounds.x,fBounds.y,0,0,true));
+  const backs=make(bBounds,back.tiles,[.59,.53,.47,.41,.35,.30],[0,.25,.5,.75,1],false);
+  const frontInside=primaryContainment(frontInitial,front);
+  // Sample the back's true shape, not its bounding rectangle.
+  const backSamples:Point[]=back.outline
+    ? [[12,55],[64,55],[140,55],[180,55],[250,55],[340,55],[65,135],[64,181],[150,181],[230,181],[315,181],[64,270],[64,350],[64,400]]
+    : (back.strokePath!.match(/M[^M]+/g)||[]).flatMap(path=>{
+      const ps=Array.from(path.matchAll(/[ML](-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g),m=>[+m[1],+m[2]] as Point);
+      return ps.flatMap((p,i)=>i===0?[p]:[p,[(p[0]+ps[i-1][0])/2,(p[1]+ps[i-1][1])/2] as Point]);
+    });
+  const points:Point[]=[];
+  for(let y=36;y<=height-36;y+=16)for(let x=36;x<=width-36;x+=16)points.push([x,y]);
+  const free=(p:Point,tiles:HomeTile[])=>p[0]>=34&&p[0]<=width-34&&p[1]>=34&&p[1]<=height-34&&tiles.every(t=>{
+    const x=Math.max(t.x,Math.min(p[0],t.x+t.w)),y=Math.max(t.y,Math.min(p[1],t.y+t.h));
+    return Math.hypot(x-p[0],y-p[1])>=HOME_ADD_DIAMETER/2+2;
+  });
+  let score=-Infinity,result:{front:HomePlane;back:HomePlane;add:Point}|undefined;
+  for(const f of fronts)for(const b of backs){
+    if(f.box.w<b.box.w*1.08||f.box.h<b.box.h*1.08||f.box.w*f.box.h<b.box.w*b.box.h*1.3)continue;
+    if(f.tiles.some(t=>b.tiles.some(u=>intersects(t,u))))continue;
+    const visible=backSamples.filter(p=>{
+      const q=homePlanePoint(b.plane,p);
+      return !frontInside([(q[0]-f.plane.x)/f.plane.scale,(q[1]-f.plane.y)/f.plane.scale]);
+    }).length/Math.max(1,backSamples.length);
+    if(visible<.32)continue;
+    const overlap=intersection(f.box,b.box)/(b.box.w*b.box.h);
+    const exact=preferFirst&&f.plane.scale===1&&f.plane.x===0&&f.plane.y===0;
+    const value=6.4*f.plane.scale+8.0*b.plane.scale+3.1*visible-1.0*Math.abs(overlap-.24)
+      +.22*(b.fx+b.fy)-.15*(f.fx+f.fy)+(exact?2.5:0);
+    if(value<=score)continue;
+    const all=[...f.tiles,...b.tiles];
+    const intended=homePlanePoint(f.plane,center(front.add));
+    if(exact&&!free(intended,all))continue;
+    let add:Point|undefined=free(intended,all)?intended:undefined;
+    if(!add){
+      let nearest=Infinity;
+      for(const p of points){
+        if(!free(p,all))continue;
+        const local:Point=[(p[0]-f.plane.x)/f.plane.scale,(p[1]-f.plane.y)/f.plane.scale];
+        const d=Math.hypot(p[0]-intended[0],p[1]-intended[1])+(frontInside(local)?0:100);
+        if(d<nearest){nearest=d;add=p;}
+      }
+    }
+    if(!add)continue;
+    score=value;result={front:f.plane,back:b.plane,add};
+  }
+  return result;
+}
+
+export function homeCanonicalMonogram(first:string,surname:string,legacy=homeMonogramLayout(first,surname)):HomeCanonicalMonogram {
+  const primary=homeLetterLayout(first);
+  if(!legacy.secondary)return {...primary,boardWidth:HOME_BOARD_WIDTH};
+  const secondInitial=personalInitial(surname),canonical=homeLetterLayout(secondInitial);
+  const secondary={...canonical,initial:secondInitial,tiles:canonicalToolSlots(canonical,legacy.secondary.tiles.length)};
+  const firstInitial=personalInitial(first);
+  // Use the existing canvas, extending it only if the two recognizable
+  // outlines cannot otherwise be laid out without overlapping tools.
+  for(const width of [...new Set([legacy.boardWidth||HOME_BOARD_WIDTH,420,480])]){
+    const a=canonicalPose(primary,secondary,firstInitial,width,true);
+    const b=canonicalPose(secondary,primary,secondInitial,width,false);
+    if(a&&b)return {...primary,secondary,boardWidth:width,
+      firstFront:{primary:a.front,surname:a.back,add:a.add},
+      surnameFront:{primary:b.back,surname:b.front,add:b.add}};
+  }
+  // The single-letter fallback is intentional if no safe layout exists.
+  return {...primary,boardWidth:HOME_BOARD_WIDTH};
+}

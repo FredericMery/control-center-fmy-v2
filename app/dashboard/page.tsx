@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import Link from "next/link";
 import styles from "./dashboard-home.module.css";
 import { firstNameFromMetadata, personalInitial } from "@/lib/identity/personalBrand";
-import { homeDepthSwap, homePlanePoint, isHomeLetterSwipe, surnameCornerRadius, roundedHomeStroke, homeMonogramLayout, surnameFromMetadata, HOME_SECONDARY_STROKE, HOME_MODULE_ORDER, HOME_BOARD_WIDTH, HOME_BOARD_HEIGHT, HOME_STROKE_WIDTH, HOME_ADD_DIAMETER, TILE_PATHS, type HomeTile, type HomePlane } from "@/lib/identity/homeLayout";
+import { homeCanonicalMonogram, homePlanePoint, isHomeLetterSwipe, roundedHomeStroke, surnameFromMetadata, HOME_MODULE_ORDER, HOME_BOARD_WIDTH, HOME_BOARD_HEIGHT, HOME_STROKE_WIDTH, HOME_ADD_DIAMETER, TILE_PATHS, type HomeTile, type HomePlane, type HomeLetterLayout } from "@/lib/identity/homeLayout";
 import { useTaskStore } from "@/store/taskStore";
 import { useNotificationStore } from "@/store/notificationStore";
 import { MODULE_LABELS } from "@/lib/notifications/presentation";
@@ -91,12 +91,12 @@ export default function DashboardPage() {
   const firstName = firstNameFromMetadata(user?.user_metadata);
   const initial = personalInitial(firstName);
   const surname = surnameFromMetadata(user?.user_metadata);
-  const letterLayout = useMemo(() => homeMonogramLayout(initial, surname), [initial, surname]);
+  const letterLayout = useMemo(() => homeCanonicalMonogram(initial, surname), [initial, surname]);
   const boardWidth = letterLayout.boardWidth || HOME_BOARD_WIDTH;
   const homeTiles = [...letterLayout.tiles, ...(letterLayout.secondary?.tiles || [])];
   const [surnameInFront, setSurnameInFront] = useState(false);
-  const depthSwap = useMemo(() => homeDepthSwap(letterLayout), [letterLayout]);
-  const activeDepth = surnameInFront ? depthSwap : undefined;
+  const depthSwap = letterLayout.surnameFront;
+  const activeDepth = surnameInFront ? depthSwap : letterLayout.firstFront;
   const homeSwipeStart = useRef<{ id: number; x: number; y: number } | null>(null);
   const suppressHomeClickUntil = useRef(0);
   const swapHomeLetters = () => {
@@ -1579,25 +1579,8 @@ export default function DashboardPage() {
 
   const openOnboardingShowcase = openGuide; // alias conservé pour la section newcomer
 
-  const surnameGlyph = letterLayout.secondary && (
-              <g key="surname" data-letter="surname" style={homeGlyphMotionStyle(activeDepth?.surname)} fill="none" strokeLinecap="round" strokeLinejoin="round" data-secondary-initial={letterLayout.secondary.initial}>
-                <path d={roundedHomeStroke(letterLayout.secondary.strokePath,surnameCornerRadius(letterLayout.secondary.initial))} stroke="url(#home-identity-gradient)" strokeWidth={HOME_SECONDARY_STROKE} />
-                <path d={roundedHomeStroke(letterLayout.secondary.strokePath,surnameCornerRadius(letterLayout.secondary.initial))} stroke="url(#home-identity-fill)" strokeWidth={HOME_SECONDARY_STROKE - 4} />
-                <path d={roundedHomeStroke(letterLayout.secondary.strokePath,surnameCornerRadius(letterLayout.secondary.initial))} stroke="url(#home-identity-bevel)" strokeWidth={HOME_SECONDARY_STROKE - 8} />
-              </g>
-            );
-  const primaryGlyph = letterLayout.outline ? (
-              <g key="primary" data-letter="primary" style={homeGlyphMotionStyle(activeDepth?.primary)} strokeLinejoin="round">
-                <path d={letterLayout.outline} fill="url(#home-identity-fill)" stroke="url(#home-identity-gradient)" strokeWidth="2" />
-                <path d={letterLayout.outline} fill="url(#home-identity-bevel)" stroke="url(#home-identity-gradient)" strokeWidth="6" strokeOpacity=".12" />
-              </g>
-            ) : (
-              <g key="primary" data-letter="primary" style={homeGlyphMotionStyle(activeDepth?.primary)} fill="none" strokeLinecap="round" strokeLinejoin="round">
-                <path d={roundedHomeStroke(letterLayout.strokePath)} stroke="url(#home-identity-gradient)" strokeWidth={HOME_STROKE_WIDTH} />
-                <path d={roundedHomeStroke(letterLayout.strokePath)} stroke="url(#home-identity-fill)" strokeWidth={HOME_STROKE_WIDTH - 4} />
-                <path d={roundedHomeStroke(letterLayout.strokePath)} stroke="url(#home-identity-bevel)" strokeWidth={HOME_STROKE_WIDTH - 8} />
-              </g>
-            );
+  const surnameGlyph = letterLayout.secondary && homeLetterGlyph(letterLayout.secondary,"surname",activeDepth?.surname,letterLayout.secondary.initial);
+  const primaryGlyph = homeLetterGlyph(letterLayout,"primary",activeDepth?.primary);
 
   return (
     <div className={styles.home}>
@@ -2507,6 +2490,23 @@ export default function DashboardPage() {
 
 function homeTileStyle(tile: HomeTile, boardWidth: number): CSSProperties {
   return { left: (tile.x/boardWidth*100)+"%", top: (tile.y/HOME_BOARD_HEIGHT*100)+"%", width: (tile.w/boardWidth*100)+"%", height: (tile.h/HOME_BOARD_HEIGHT*100)+"%" };
+}
+
+// Both planes have the same foreground alphabet: identical silhouette,
+ // rounded joins, stroke widths, bevel and gradient, at every scale.
+function homeLetterGlyph(letter:HomeLetterLayout,key:"primary"|"surname",plane?:HomePlane,secondaryInitial?:string) {
+  return (
+    <g key={key} data-letter={key} data-secondary-initial={secondaryInitial} style={homeGlyphMotionStyle(plane)} strokeLinejoin="round" strokeLinecap="round">
+      {letter.outline ? <>
+        <path d={letter.outline} fill="url(#home-identity-fill)" stroke="url(#home-identity-gradient)" strokeWidth="2" />
+        <path d={letter.outline} fill="url(#home-identity-bevel)" stroke="url(#home-identity-gradient)" strokeWidth="6" strokeOpacity=".12" />
+      </> : <>
+        <path d={roundedHomeStroke(letter.strokePath)} fill="none" stroke="url(#home-identity-gradient)" strokeWidth={HOME_STROKE_WIDTH} />
+        <path d={roundedHomeStroke(letter.strokePath)} fill="none" stroke="url(#home-identity-fill)" strokeWidth={HOME_STROKE_WIDTH - 4} />
+        <path d={roundedHomeStroke(letter.strokePath)} fill="none" stroke="url(#home-identity-bevel)" strokeWidth={HOME_STROKE_WIDTH - 8} />
+      </>}
+    </g>
+  );
 }
 
 function homeGlyphMotionStyle(plane?:HomePlane):CSSProperties {
