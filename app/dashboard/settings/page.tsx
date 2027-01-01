@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { firstNameFromMetadata, personalInitial, iconUrl } from "@/lib/identity/personalBrand";
+import { surnameFromMetadata } from "@/lib/identity/homeLayout";
 import { supabase } from "@/lib/supabase/client";
 import { getAuthHeaders } from "@/lib/auth/clientSession";
 import { isBudgetOwner } from "@/lib/budget/access";
@@ -80,6 +81,21 @@ export default function SettingsPage() {
       setNameStatus(error ? "Impossible d’enregistrer le prénom." : "Prénom enregistré.");
     } catch { setNameStatus("Impossible d’enregistrer le prénom."); }
     finally { setNameSaving(false); }
+  }
+
+  const surname = surnameFromMetadata(user?.user_metadata);
+  const [surnameDraft, setSurnameDraft] = useState(surname);
+  const [surnameSaving, setSurnameSaving] = useState(false);
+  const [surnameStatus, setSurnameStatus] = useState("");
+  useEffect(() => { setSurnameDraft(surname); setSurnameStatus(""); }, [user?.id, surname]);
+  async function saveSurname() {
+    if(surnameSaving) return;
+    setSurnameSaving(true);
+    try {
+      const {error} = await supabase.auth.updateUser({data:{last_name:surnameDraft.trim()}});
+      setSurnameStatus(error?"Impossible d’enregistrer le nom.":"Nom de famille enregistré.");
+    } catch { setSurnameStatus("Impossible d’enregistrer le nom."); }
+    finally { setSurnameSaving(false); }
   }
 
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -888,6 +904,16 @@ export default function SettingsPage() {
                 </div>
                 {nameStatus && <p role="status" className="text-xs text-slate-300">{nameStatus}</p>}
                 <p className="text-xs text-slate-400">L’accueil s’adapte à ton prénom. Pour l’icône iPhone, ajoute H+ à l’écran d’accueil depuis Safari après connexion. Une icône déjà installée peut nécessiter une nouvelle installation.</p>
+              </div>
+
+              <div className="space-y-2 mb-5">
+                <label htmlFor="profile-surname" className="text-xs font-medium uppercase tracking-wide text-slate-400">Nom de famille</label>
+                <div className="flex items-center gap-2">
+                  <input id="profile-surname" autoComplete="family-name" maxLength={60} value={surnameDraft} onChange={e=>setSurnameDraft(e.target.value)} className="min-w-0 min-h-11 flex-1 rounded-xl border border-white/10 bg-slate-950 px-3 text-sm text-white" placeholder="Ton nom de famille" />
+                  <button type="button" disabled={surnameSaving || surnameDraft.trim()===surname} onClick={saveSurname} className="min-h-11 rounded-xl bg-cyan-400 px-3 text-sm font-semibold text-slate-950 disabled:opacity-40">{t('common.save')}</button>
+                </div>
+                {surnameStatus && <p role="status" className="text-xs text-slate-300">{surnameStatus}</p>}
+                <p className="text-xs text-slate-400">Son initiale personnalise uniquement l’accueil. Laisser vide pour conserver une seule lettre.</p>
               </div>
 
               <div className="space-y-1.5 mb-5">

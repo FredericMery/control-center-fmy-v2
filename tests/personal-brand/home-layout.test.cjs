@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const ts = require('typescript');
 const vm = require('node:vm');
-const compile = path => ts.transpileModule(fs.readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText;
+const compile = path => ts.transpileModule(fs.readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
 const brand = {};
 vm.runInNewContext(compile('lib/identity/personalBrand.ts'),{exports:brand});
 const layouts = {};
@@ -61,7 +61,7 @@ test('la lettre reste interactive et reprend la palette officielle de H+',()=>{
  const page=fs.readFileSync('app/dashboard/page.tsx','utf8');
  const style=fs.readFileSync('app/dashboard/dashboard-home.module.css','utf8');
  assert.match(page,/className=\{styles\.identityBoard\} data-initial=\{initial\}/);
- assert.match(page,/slice\(0,letterLayout.tiles.length\)/);
+ assert.match(page,/slice\(0,homeTiles.length\)/);
  assert.match(page,/homeTileStyle\(tile\)/);
  assert.match(page,/strokeWidth="2" \/>/);
  assert.doesNotMatch(page,/data-(?:compact|narrow)=/);
@@ -110,4 +110,30 @@ test('le bouton Ajouter est une sphère de 62 unités, indépendante des modules
      assert.ok(Math.hypot(x-cx,y-cy)>=r,letter);
    }
  }
+});
+
+test('monogrammes : mêmes dimensions, aucune collision et initiale secondaire contenue',()=>{
+ const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+ const pairs=[...alphabet].flatMap(a=>[[a,'M'],['F',a],[a,a]]);
+ for(const [a,b] of pairs){
+   const layout=layouts.homeMonogramLayout(a,b);
+   assert.equal(layout.secondary.initial,b,a+b);
+   const tiles=[layout.add,...layout.tiles,...layout.secondary.tiles];
+   for(const tile of tiles) {
+     assert.equal(tile.w,layouts.HOME_TILE_WIDTH,a+b);
+     assert.equal(tile.h,layouts.HOME_TILE_HEIGHT,a+b);
+     assert.ok(tile.x>=0&&tile.y>=0&&tile.x+tile.w<=layouts.HOME_BOARD_WIDTH&&tile.y+tile.h<=layouts.HOME_BOARD_HEIGHT,a+b);
+   }
+   for(let i=0;i<tiles.length;i++)for(let j=i+1;j<tiles.length;j++)assert.ok(!overlap(tiles[i],tiles[j]),a+b+' '+i+' '+j);
+   const cx=layout.add.x+layout.add.w/2,cy=layout.add.y+layout.add.h/2;
+   for(const t of tiles.slice(1)){
+     const x=Math.max(t.x,Math.min(cx,t.x+t.w)),y=Math.max(t.y,Math.min(cy,t.y+t.h));
+     assert.ok(Math.hypot(x-cx,y-cy)>=layouts.HOME_ADD_DIAMETER/2,a+b);
+   }
+ }
+ assert.ok(layouts.homeMonogramLayout('Frédéric','Mery').secondary.tiles.length>=3);
+ assert.equal(layouts.homeMonogramLayout('F','').secondary,undefined);
+ assert.equal(layouts.surnameFromMetadata({email:'fred@example.com'}),'');
+ assert.equal(layouts.surnameFromMetadata({family_name:'Mery'}),'Mery');
+ assert.equal(layouts.surnameFromMetadata({last_name:'',family_name:'Mery'}),'');
 });

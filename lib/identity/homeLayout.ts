@@ -2,8 +2,8 @@ import { personalInitial } from "./personalBrand";
 
 export const HOME_BOARD_WIDTH = 360;
 export const HOME_BOARD_HEIGHT = 420;
-export const HOME_TILE_WIDTH = 76;
-export const HOME_TILE_HEIGHT = 56;
+export const HOME_TILE_WIDTH = 70;
+export const HOME_TILE_HEIGHT = 50;
 export const HOME_STROKE_WIDTH = 114;
 export const HOME_ADD_DIAMETER = 62;
 export type TileShape = "rounded";
@@ -103,3 +103,90 @@ export function homeLetterLayout(initial: string): HomeLetterLayout {
 export const TILE_PATHS: Record<TileShape,string> = {
   rounded: "M20 3 H80 Q97 3 97 20 V80 Q97 97 80 97 H20 Q3 97 3 80 V20 Q3 3 20 3 Z",
 };
+
+// The secondary initial is only used on the interactive dashboard, never
+// on the installable app icon or manifest.
+export function surnameFromMetadata(metadata: Record<string, unknown> | undefined): string {
+  for (const key of ["last_name", "family_name"]) {
+    const value = metadata?.[key];
+    if (typeof value === "string") return value.trim().slice(0,60);
+  }
+  return "";
+}
+
+export const HOME_SECONDARY_STROKE = 84;
+export type HomeSecondaryLetter = { initial: string; strokePath: string; tiles: HomeTile[] };
+export type HomeMonogramLayout = HomeLetterLayout & { secondary?: HomeSecondaryLetter };
+
+const secondarySkeleton = (letter: string): Point[][] => {
+  if(letter==="A") return [[[0,1],[0.12,.52],[.5,0],[.88,.52],[1,1]],[[.12,.52],[.88,.52]]];
+  if(letter==="M") return [[[0,1],[0,0],[.5,.5],[1,0],[1,1]]];
+  if(letter==="F") return [[[0,1],[0,0],[1,0]],[[0,.5],[.82,.5]]];
+  const skeleton=skeletons[letter] || skeletons.H;
+  return skeleton.paths.map(path=>path.split(" ").map(key=>[Number(key[0])/2,Number(key[1])/4] as Point));
+};
+const segmentDistance=(p:Point,a:Point,b:Point) => {
+  const x=b[0]-a[0],y=b[1]-a[1],d=x*x+y*y;
+  const t=d?Math.max(0,Math.min(1,((p[0]-a[0])*x+(p[1]-a[1])*y)/d)):0;
+  return Math.hypot(p[0]-a[0]-t*x,p[1]-a[1]-t*y);
+};
+function primaryContainment(initial:string, primary:HomeLetterLayout): (p:Point,extra?:number)=>boolean {
+  if(initial==="F") {
+    const rects=[[10,10,350,96],[10,139,326,225],[10,10,121,410]];
+    return ([x,y],extra=0)=>rects.some(([l,t,r,b])=>x>=l-extra&&x<=r+extra&&y>=t-extra&&y<=b+extra);
+  }
+  const paths=primary.strokePath?.match(/M[^M]+/g) || [];
+  const nodesByPath=paths.map(path=>Array.from(path.matchAll(/[ML](-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g),m=>[Number(m[1]),Number(m[2])] as Point));
+  return (p,extra=0)=>nodesByPath.some(nodes=>nodes.slice(1).some((b,i)=>segmentDistance(p,nodes[i],b)<=HOME_STROKE_WIDTH/2+extra));
+}
+const center=(t:HomeTile):Point=>[t.x+t.w/2,t.y+t.h/2];
+const separated=(p:Point,q:Point)=>Math.abs(p[0]-q[0])>=HOME_TILE_WIDTH+5 || Math.abs(p[1]-q[1])>=HOME_TILE_HEIGHT+5;
+
+export function homeMonogramLayout(first:string,surname:string):HomeMonogramLayout {
+  const initial=personalInitial(first), primary=homeLetterLayout(initial);
+  if(!surname.trim()) return primary;
+  const second=personalInitial(surname);
+  const skeleton=secondarySkeleton(second);
+  const occupied=primary.tiles.map(center), add=center(primary.add);
+  // A small letter can interleave with the first outline, but never with
+  // its buttons. Prioritize a legible secondary contour and useful slots.
+  const inside=primaryContainment(initial,primary);
+  const valid=(p:Point)=>p[0]>=HOME_TILE_WIDTH/2+3&&p[0]<=HOME_BOARD_WIDTH-HOME_TILE_WIDTH/2-3&&
+    p[1]>=HOME_TILE_HEIGHT/2+3&&p[1]<=HOME_BOARD_HEIGHT-HOME_TILE_HEIGHT/2-3&&
+    !inside(p,-8)&&occupied.every(q=>separated(p,q))&&
+    (Math.abs(p[0]-add[0])>=(HOME_TILE_WIDTH+HOME_ADD_DIAMETER)/2+4||
+     Math.abs(p[1]-add[1])>=(HOME_TILE_HEIGHT+HOME_ADD_DIAMETER)/2+4);
+  const best:{score:number;layout?:HomeSecondaryLetter}={score:-Infinity};
+  const evaluate=(x:number,y:number,w:number,h:number)=>{
+    const paths=skeleton.map(path=>path.map(([px,py])=>[x+px*w,y+py*h] as Point));
+    const vertices=paths.flat();
+    const samples:Point[]=[];
+    for(const path of paths)for(let i=1;i<path.length;i++){
+      const a=path[i-1],b=path[i],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/22));
+      for(let j=0;j<=n;j++)samples.push([a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n]);
+    }
+    const visible=samples.filter(p=>!inside(p)).length/Math.max(1,samples.length);
+    const touches=samples.some(p=>inside(p,HOME_SECONDARY_STROKE/2+8));
+    const candidates=[...vertices,...samples].filter(valid);
+    const slots:Point[]=[];
+    for(const p of candidates)if(slots.length<4&&slots.every(q=>separated(p,q)))slots.push(p);
+    const score=visible*17+slots.length*6+(touches?3:-5)-Math.abs(visible-.86)*4+
+      (x+w/2)/HOME_BOARD_WIDTH*1.1+(y+h/2)/HOME_BOARD_HEIGHT*.7;
+    const layout={initial:second,strokePath:paths.map(pathFrom).join(" "),tiles:slots.sort((a,b)=>a[1]-b[1]||a[0]-b[0]).map(p=>tile(...p))};
+    if(score>best.score){best.score=score;best.layout=layout;}
+    return layout;
+  };
+  // F + M (and the other F monograms): the lower opening is naturally
+  // framed by the long vertical stroke and the middle horizontal arm.
+  if(initial==="F"){
+    const layout=evaluate(161,260,136,112);
+    if(layout.tiles.length>=3) return {...primary,secondary:layout};
+  }
+  const margin=HOME_SECONDARY_STROKE/2+4;
+  for(const [w,h] of [[132,108],[130,138],[108,114],[146,96]]){
+    const maxX=HOME_BOARD_WIDTH-margin-w,maxY=HOME_BOARD_HEIGHT-margin-h;
+    for(let x=margin;x<=maxX;x+=24)for(let y=margin;y<=maxY;y+=24)evaluate(x,y,w,h);
+    evaluate(maxX,maxY,w,h);
+  }
+  return best.layout?{...primary,secondary:best.layout}:primary;
+}
