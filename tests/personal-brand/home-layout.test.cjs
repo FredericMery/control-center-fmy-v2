@@ -53,7 +53,7 @@ test('F : les branches respirent et Réunions/Courrier gardent les mêmes propor
    assert.equal(t.h,top[0].h);
  }
 });
-test('la lettre reste interactive et son traitement visuel devient discret',()=>{
+test('la lettre reste interactive et reprend la palette officielle de H+',()=>{
  const page=fs.readFileSync('app/dashboard/page.tsx','utf8');
  const style=fs.readFileSync('app/dashboard/dashboard-home.module.css','utf8');
  assert.match(page,/className=\{styles\.identityBoard\} data-initial=\{initial\}/);
@@ -62,7 +62,12 @@ test('la lettre reste interactive et son traitement visuel devient discret',()=>
  assert.match(page,/strokeWidth="2" \/>/);
  assert.doesNotMatch(page,/data-(?:compact|narrow)=/);
  assert.match(style,/\.moduleSurface\s*\{/);
- assert.doesNotMatch(style.slice(style.indexOf('/* H+ signature dashboard')),/#00bfff|#087fff|#005dff/);
+ const icon=fs.readFileSync('app/api/identity/icon/route.ts','utf8');
+ for(const color of ['#30e5ff','#4398ff','#bd75ff','#133c77','#060b25']){
+   assert.ok(icon.includes(color),color);
+   assert.ok(page.includes(color),color);
+ }
+ assert.match(page,/<ellipse[^>]*rotate\(-23 180 210\)/);
 });
 
 test('pictogrammes de taille identique pour chaque forme et halo léger',()=>{
@@ -74,4 +79,13 @@ test('pictogrammes de taille identique pour chaque forme et halo léger',()=>{
  assert.match(style,/\.identityBoard::before[^}]*radial-gradient/);
  assert.doesNotMatch(style,/data-(?:compact|narrow)/);
  assert.match(style,/--tile-top:/);
+});
+
+test('accueil simplifié : réglages à gauche, marque à droite, recherche dans Outils uniquement',()=>{
+ const page=fs.readFileSync('app/dashboard/page.tsx','utf8');
+ const layout=fs.readFileSync('app/dashboard/layout.tsx','utf8');
+ assert.ok(layout.indexOf('className={styles.homeSettings}') < layout.indexOf('styles.brandMark'));
+ assert.doesNotMatch(page,/Que souhaitez-vous faire|className=\{styles.searchTrigger\}/);
+ assert.match(page,/className=\{styles.toolsSearch\}/);
+ assert.match(page,/className=\{styles.homeNavItem\} aria-expanded=\{toolsOpen\}/);
 });

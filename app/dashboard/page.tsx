@@ -1568,35 +1568,42 @@ export default function DashboardPage() {
       <div className={styles.content}>
         <div className={styles.greeting}>
           <h1>{language === "en" ? "Hello" : language === "es" ? "¡Hola" : "Bonjour"}{firstName ? ` ${firstName}` : ""} !</h1>
-          <p>Que souhaitez-vous faire ?</p>
           {!firstName && <Link href="/dashboard/settings" className={styles.nameLink}>Personnaliser mon accueil</Link>}
         </div>
         <section aria-label="Fonctionnalités" className={styles.identityBoard} data-initial={initial}>
           <svg className={styles.identityGlyph} viewBox={`0 0 ${HOME_BOARD_WIDTH} ${HOME_BOARD_HEIGHT}`} aria-hidden="true">
             <defs>
-              <linearGradient id="home-identity-gradient" x1="0%" y1="0%" x2="95%" y2="100%">
-                <stop offset="0%" stopColor="#c1deef" />
-                <stop offset="20%" stopColor="#98bfd9" />
-                <stop offset="52%" stopColor="#7f9db8" />
-                <stop offset="80%" stopColor="#949ec3" />
-                <stop offset="100%" stopColor="#c3b2d8" />
+              {/* The installed icon is immutable. Reuse its palette only on the interactive home. */}
+              <linearGradient id="home-identity-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#30e5ff" />
+                <stop offset="48%" stopColor="#4398ff" />
+                <stop offset="100%" stopColor="#bd75ff" />
               </linearGradient>
-              <linearGradient id="home-identity-fill" x1="10%" y1="0%" x2="90%" y2="100%">
-                <stop offset="0%" stopColor="#283a50" />
-                <stop offset="55%" stopColor="#192637" />
-                <stop offset="100%" stopColor="#152133" />
+              <linearGradient id="home-identity-fill" x1="8%" y1="0%" x2="90%" y2="100%">
+                <stop offset="0%" stopColor="#133c77" />
+                <stop offset="38%" stopColor="#11295b" />
+                <stop offset="74%" stopColor="#0b1939" />
+                <stop offset="100%" stopColor="#060b25" />
+              </linearGradient>
+              <linearGradient id="home-identity-bevel" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#6de9ff" stopOpacity=".33" />
+                <stop offset="45%" stopColor="#4398ff" stopOpacity=".13" />
+                <stop offset="100%" stopColor="#bd75ff" stopOpacity=".12" />
               </linearGradient>
             </defs>
             {letterLayout.outline ? (
               <g strokeLinejoin="round">
                 <path d={letterLayout.outline} fill="url(#home-identity-fill)" stroke="url(#home-identity-gradient)" strokeWidth="2" />
+                <path d={letterLayout.outline} fill="url(#home-identity-bevel)" stroke="url(#home-identity-gradient)" strokeWidth="6" strokeOpacity=".12" />
               </g>
             ) : (
               <g fill="none" strokeLinecap="round" strokeLinejoin="round">
                 <path d={letterLayout.strokePath} stroke="url(#home-identity-gradient)" strokeWidth={HOME_STROKE_WIDTH} />
                 <path d={letterLayout.strokePath} stroke="url(#home-identity-fill)" strokeWidth={HOME_STROKE_WIDTH - 4} />
+                <path d={letterLayout.strokePath} stroke="url(#home-identity-bevel)" strokeWidth={HOME_STROKE_WIDTH - 8} />
               </g>
             )}
+            <ellipse cx="180" cy="210" rx="157" ry="49" transform="rotate(-23 180 210)" fill="none" stroke="url(#home-identity-gradient)" strokeWidth="1.5" opacity=".48" />
           </svg>
           {[...cards].sort((a,b) => HOME_MODULE_ORDER.indexOf(a.id)-HOME_MODULE_ORDER.indexOf(b.id)).slice(0,letterLayout.tiles.length).map((module, index) => {
             const count = countsAvailable ? moduleNotifications[module.id] : 0;
@@ -1659,9 +1666,6 @@ export default function DashboardPage() {
             </section>
           </div>
         )}
-        <button type="button" className={styles.searchTrigger} onClick={() => { setToolsOpen(true); setToolQuery(""); }}>
-          <HomeIcon name="search" /><span>Rechercher un outil...</span>
-        </button>
         {isNewcomer && <button type="button" className={styles.setupShortcut} onClick={() => setSetupOpen(true)}>Configurer mon espace</button>}
         <nav aria-label="Navigation accueil" className={`${styles.homeNav} ${isBudgetOwner(user?.id) ? styles.homeNavWithBudget : ""}`}>
           <Link href="/dashboard" aria-current="page" className={`${styles.homeNavItem} ${styles.homeNavActive}`}><HomeIcon name="home" /><span>Accueil</span></Link>
@@ -2444,8 +2448,8 @@ function HomeTileSurface({shape,id}: {shape:HomeTile["shape"];id:string}) {
   return <svg className={styles.markTileSurface} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
     <defs>
       <linearGradient id={`tile-fill-${id}`} x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stopColor={primary ? "#e4edf9" : "var(--tile-top)"} />
-        <stop offset="100%" stopColor={primary ? "#b9cce3" : "var(--tile-bottom)"} />
+        <stop offset="0%" stopColor={primary ? "#164b8e" : "var(--tile-top)"} />
+        <stop offset="100%" stopColor={primary ? "#102351" : "var(--tile-bottom)"} />
       </linearGradient>
     </defs>
     <path d={TILE_PATHS[shape]} fill={`url(#tile-fill-${id})`} className={primary ? styles.addSurface : styles.moduleSurface} vectorEffect="non-scaling-stroke" />
