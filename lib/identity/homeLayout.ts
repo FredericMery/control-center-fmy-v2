@@ -2,8 +2,8 @@ import { personalInitial } from "./personalBrand";
 
 export const HOME_BOARD_WIDTH = 360;
 export const HOME_BOARD_HEIGHT = 420;
-export const HOME_TILE_WIDTH = 70;
-export const HOME_TILE_HEIGHT = 50;
+export const HOME_TILE_WIDTH = 64;
+export const HOME_TILE_HEIGHT = 46;
 export const HOME_STROKE_WIDTH = 114;
 export const HOME_ADD_DIAMETER = 62;
 export type TileShape = "rounded";
@@ -115,8 +115,9 @@ export function surnameFromMetadata(metadata: Record<string, unknown> | undefine
 }
 
 export const HOME_SECONDARY_STROKE = 84;
+export const HOME_LETTER_GAP = 9;
 export type HomeSecondaryLetter = { initial: string; strokePath: string; tiles: HomeTile[] };
-export type HomeMonogramLayout = HomeLetterLayout & { secondary?: HomeSecondaryLetter };
+export type HomeMonogramLayout = HomeLetterLayout & { secondary?: HomeSecondaryLetter; boardWidth?: number };
 
 const secondarySkeleton = (letter: string): Point[][] => {
   if(letter==="A") return [[[0,1],[0.12,.52],[.5,0],[.88,.52],[1,1]],[[.12,.52],[.88,.52]]];
@@ -148,45 +149,61 @@ export function homeMonogramLayout(first:string,surname:string):HomeMonogramLayo
   const second=personalInitial(surname);
   const skeleton=secondarySkeleton(second);
   const occupied=primary.tiles.map(center), add=center(primary.add);
-  // A small letter can interleave with the first outline, but never with
-  // its buttons. Prioritize a legible secondary contour and useful slots.
+  // Keep the smaller letter in a free part of the main silhouette, with
+  // a genuine strip of background between both illuminated contours.
   const inside=primaryContainment(initial,primary);
-  const valid=(p:Point)=>p[0]>=HOME_TILE_WIDTH/2+3&&p[0]<=HOME_BOARD_WIDTH-HOME_TILE_WIDTH/2-3&&
-    p[1]>=HOME_TILE_HEIGHT/2+3&&p[1]<=HOME_BOARD_HEIGHT-HOME_TILE_HEIGHT/2-3&&
-    !inside(p,-8)&&occupied.every(q=>separated(p,q))&&
-    (Math.abs(p[0]-add[0])>=(HOME_TILE_WIDTH+HOME_ADD_DIAMETER)/2+4||
-     Math.abs(p[1]-add[1])>=(HOME_TILE_HEIGHT+HOME_ADD_DIAMETER)/2+4);
-  const best:{score:number;layout?:HomeSecondaryLetter}={score:-Infinity};
-  const evaluate=(x:number,y:number,w:number,h:number)=>{
+  const best:{score:number;layout?:HomeSecondaryLetter;boardWidth?:number}={score:-Infinity};
+  const evaluate=(x:number,y:number,w:number,h:number,boardWidth=HOME_BOARD_WIDTH)=>{
     const paths=skeleton.map(path=>path.map(([px,py])=>[x+px*w,y+py*h] as Point));
     const vertices=paths.flat();
     const samples:Point[]=[];
     for(const path of paths)for(let i=1;i<path.length;i++){
-      const a=path[i-1],b=path[i],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/22));
+      const a=path[i-1],b=path[i],length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      // Every point along a segment is within four units of a checked
+      // point. Add that margin to guarantee clearance between strokes.
+      const checks=Math.max(1,Math.ceil(length/8));
+      for(let j=0;j<=checks;j++){
+        const p:Point=[a[0]+(b[0]-a[0])*j/checks,a[1]+(b[1]-a[1])*j/checks];
+        if(inside(p,HOME_SECONDARY_STROKE/2+HOME_LETTER_GAP+4))return;
+      }
+      const n=Math.max(1,Math.ceil(length/20));
       for(let j=0;j<=n;j++)samples.push([a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n]);
     }
-    const visible=samples.filter(p=>!inside(p)).length/Math.max(1,samples.length);
-    const touches=samples.some(p=>inside(p,HOME_SECONDARY_STROKE/2+8));
+    const valid=(p:Point)=>p[0]>=HOME_TILE_WIDTH/2+3&&p[0]<=boardWidth-HOME_TILE_WIDTH/2-3&&
+      p[1]>=HOME_TILE_HEIGHT/2+3&&p[1]<=HOME_BOARD_HEIGHT-HOME_TILE_HEIGHT/2-3&&
+      occupied.every(q=>separated(p,q))&&
+      (Math.abs(p[0]-add[0])>=(HOME_TILE_WIDTH+HOME_ADD_DIAMETER)/2+4||
+       Math.abs(p[1]-add[1])>=(HOME_TILE_HEIGHT+HOME_ADD_DIAMETER)/2+4);
     const candidates=[...vertices,...samples].filter(valid);
     const slots:Point[]=[];
     for(const p of candidates)if(slots.length<4&&slots.every(q=>separated(p,q)))slots.push(p);
-    const score=visible*17+slots.length*6+(touches?3:-5)-Math.abs(visible-.86)*4+
-      (x+w/2)/HOME_BOARD_WIDTH*1.1+(y+h/2)/HOME_BOARD_HEIGHT*.7;
+    const score=slots.length*8+(x+w/2)/boardWidth*1.1+(y+h/2)/HOME_BOARD_HEIGHT*.7
+      -(boardWidth-HOME_BOARD_WIDTH)*.15;
     const layout={initial:second,strokePath:paths.map(pathFrom).join(" "),tiles:slots.sort((a,b)=>a[1]-b[1]||a[0]-b[0]).map(p=>tile(...p))};
-    if(score>best.score){best.score=score;best.layout=layout;}
+    if(score>best.score){best.score=score;best.layout=layout;best.boardWidth=boardWidth;}
     return layout;
   };
-  // F + M (and the other F monograms): the lower opening is naturally
-  // framed by the long vertical stroke and the middle horizontal arm.
+  // F + M: the surname sits in the lower-right opening, without touching
+  // either the stem or the middle arm. Both letters retain their own rim.
   if(initial==="F"){
-    const layout=evaluate(161,260,136,112);
-    if(layout.tiles.length>=3) return {...primary,secondary:layout};
+    const layout=evaluate(178,282,128,92);
+    if(layout&&layout.tiles.length>=3) return {...primary,secondary:layout};
   }
   const margin=HOME_SECONDARY_STROKE/2+4;
-  for(const [w,h] of [[132,108],[130,138],[108,114],[146,96]]){
+  for(const [w,h] of [[132,108],[130,138],[108,114],[96,90],[80,78]]){
     const maxX=HOME_BOARD_WIDTH-margin-w,maxY=HOME_BOARD_HEIGHT-margin-h;
-    for(let x=margin;x<=maxX;x+=24)for(let y=margin;y<=maxY;y+=24)evaluate(x,y,w,h);
+    for(let x=margin;x<=maxX;x+=16)for(let y=margin;y<=maxY;y+=16)evaluate(x,y,w,h);
     evaluate(maxX,maxY,w,h);
   }
-  return best.layout?{...primary,secondary:best.layout}:primary;
+  if(best.layout&&best.layout.tiles.length>=2)return {...primary,secondary:best.layout};
+  // Some letters (e.g. H or W) have no sufficiently large open counter.
+  // Widen the composition only as much as required, rather than merging
+  // contours or making the surname's tiles smaller than the primary ones.
+  for(const [w,h] of [[126,112],[108,100],[96,90]]){
+    for(let x=HOME_BOARD_WIDTH-margin-w;x<=HOME_BOARD_WIDTH+margin+20;x+=16){
+      const boardWidth=Math.max(HOME_BOARD_WIDTH,x+w+margin);
+      for(const y of [180,220,260,HOME_BOARD_HEIGHT-margin-h])evaluate(x,y,w,h,boardWidth);
+    }
+  }
+  return best.layout?{...primary,secondary:best.layout,boardWidth:best.boardWidth}:primary;
 }

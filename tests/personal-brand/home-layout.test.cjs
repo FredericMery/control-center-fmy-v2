@@ -62,7 +62,7 @@ test('la lettre reste interactive et reprend la palette officielle de H+',()=>{
  const style=fs.readFileSync('app/dashboard/dashboard-home.module.css','utf8');
  assert.match(page,/className=\{styles\.identityBoard\} data-initial=\{initial\}/);
  assert.match(page,/slice\(0,homeTiles.length\)/);
- assert.match(page,/homeTileStyle\(tile\)/);
+ assert.match(page,/homeTileStyle\(tile,boardWidth\)/);
  assert.match(page,/strokeWidth="2" \/>/);
  assert.doesNotMatch(page,/data-(?:compact|narrow)=/);
  assert.match(style,/\.moduleSurface\s*\{/);
@@ -77,7 +77,7 @@ test('la lettre reste interactive et reprend la palette officielle de H+',()=>{
 test('pictogrammes affinés, même taille pour tous les modules et halo inchangé',()=>{
  const css=fs.readFileSync('app/dashboard/dashboard-home.module.css','utf8');
  const style=css.slice(css.indexOf('/* H+ signature dashboard'));
- assert.match(style,/\.markTileLink svg,\.markAddPlus svg\s*\{ width:var\(--home-icon-size\);height:var\(--home-icon-size\)/);
+ assert.match(style,/\.markTileLink svg\s*\{ width:var\(--home-tool-icon-size\);height:var\(--home-tool-icon-size\)/);
  assert.doesNotMatch(style,/data-(?:compact|narrow)[^\n]*svg\s*\{/);
  assert.match(style,/--home-icon-size:15px/);
  assert.match(style,/\.identityBoard::before[^}]*radial-gradient/);
@@ -114,15 +114,19 @@ test('le bouton Ajouter est une sphère de 62 unités, indépendante des modules
 
 test('monogrammes : mêmes dimensions, aucune collision et initiale secondaire contenue',()=>{
  const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
- const pairs=[...alphabet].flatMap(a=>[[a,'M'],['F',a],[a,a]]);
+ const pairs=[...alphabet].flatMap(a=>[...alphabet].map(b=>[a,b]));
  for(const [a,b] of pairs){
    const layout=layouts.homeMonogramLayout(a,b);
    assert.equal(layout.secondary.initial,b,a+b);
+   const coords=[...layout.secondary.strokePath.matchAll(/[ML](-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)].map(m=>[+m[1],+m[2]]);
+   const half=layouts.HOME_SECONDARY_STROKE/2;
+   for(const [x,y] of coords)assert.ok(x-half>=0&&y-half>=0&&x+half<=(layout.boardWidth||layouts.HOME_BOARD_WIDTH)&&y+half<=layouts.HOME_BOARD_HEIGHT,a+b);
+
    const tiles=[layout.add,...layout.tiles,...layout.secondary.tiles];
    for(const tile of tiles) {
      assert.equal(tile.w,layouts.HOME_TILE_WIDTH,a+b);
      assert.equal(tile.h,layouts.HOME_TILE_HEIGHT,a+b);
-     assert.ok(tile.x>=0&&tile.y>=0&&tile.x+tile.w<=layouts.HOME_BOARD_WIDTH&&tile.y+tile.h<=layouts.HOME_BOARD_HEIGHT,a+b);
+     assert.ok(tile.x>=0&&tile.y>=0&&tile.x+tile.w<=(layout.boardWidth||layouts.HOME_BOARD_WIDTH)&&tile.y+tile.h<=layouts.HOME_BOARD_HEIGHT,a+b);
    }
    for(let i=0;i<tiles.length;i++)for(let j=i+1;j<tiles.length;j++)assert.ok(!overlap(tiles[i],tiles[j]),a+b+' '+i+' '+j);
    const cx=layout.add.x+layout.add.w/2,cy=layout.add.y+layout.add.h/2;
@@ -136,4 +140,16 @@ test('monogrammes : mêmes dimensions, aucune collision et initiale secondaire c
  assert.equal(layouts.surnameFromMetadata({email:'fred@example.com'}),'');
  assert.equal(layouts.surnameFromMetadata({family_name:'Mery'}),'Mery');
  assert.equal(layouts.surnameFromMetadata({last_name:'',family_name:'Mery'}),'');
+});
+
+test('F/M : deux liserés séparés par un espace, quatre modules identiques disponibles',()=>{
+ const l=layouts.homeMonogramLayout('Frédéric','Mery');
+ const points=[...l.secondary.strokePath.matchAll(/[ML](-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)].map(m=>[+m[1],+m[2]]);
+ const half=layouts.HOME_SECONDARY_STROKE/2;
+ assert.ok(Math.min(...points.map(p=>p[0]))-half-121>=layouts.HOME_LETTER_GAP);
+ assert.ok(Math.min(...points.map(p=>p[1]))-half-225>=layouts.HOME_LETTER_GAP);
+ assert.equal(l.secondary.tiles.length,4);
+ assert.equal(l.boardWidth,undefined);
+ assert.equal(layouts.HOME_TILE_WIDTH,64);
+ assert.equal(layouts.HOME_TILE_HEIGHT,46);
 });

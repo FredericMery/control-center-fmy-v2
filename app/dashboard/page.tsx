@@ -92,6 +92,7 @@ export default function DashboardPage() {
   const initial = personalInitial(firstName);
   const surname = surnameFromMetadata(user?.user_metadata);
   const letterLayout = useMemo(() => homeMonogramLayout(initial, surname), [initial, surname]);
+  const boardWidth = letterLayout.boardWidth || HOME_BOARD_WIDTH;
   const homeTiles = [...letterLayout.tiles, ...(letterLayout.secondary?.tiles || [])];
   const [toolsOpen, setToolsOpen] = useState(false);
   const [toolQuery, setToolQuery] = useState("");
@@ -1572,8 +1573,8 @@ export default function DashboardPage() {
           <h1>{language === "en" ? "Hello" : language === "es" ? "¡Hola" : "Bonjour"}{firstName ? ` ${firstName}` : ""} !</h1>
           {!firstName && <Link href="/dashboard/settings" className={styles.nameLink}>Personnaliser mon accueil</Link>}
         </div>
-        <section aria-label="Fonctionnalités" className={styles.identityBoard} data-initial={initial}>
-          <svg className={styles.identityGlyph} viewBox={`0 0 ${HOME_BOARD_WIDTH} ${HOME_BOARD_HEIGHT}`} aria-hidden="true">
+        <section aria-label="Fonctionnalités" className={styles.identityBoard} data-initial={initial} style={{"--home-board-ratio":boardWidth/HOME_BOARD_HEIGHT} as CSSProperties}>
+          <svg className={styles.identityGlyph} viewBox={`0 0 ${boardWidth} ${HOME_BOARD_HEIGHT}`} aria-hidden="true">
             <defs>
               {/* The installed icon is immutable. Reuse its palette only on the interactive home. */}
               <linearGradient id="home-identity-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -1620,7 +1621,7 @@ export default function DashboardPage() {
             const tile = homeTiles[index];
             return (
               <div key={module.id} className={styles.markTile}
-                style={{ ...homeTileStyle(tile), "--module-accent": DASHBOARD_MODULE_THEMES[module.id].accent } as CSSProperties}>
+                style={{ ...homeTileStyle(tile,boardWidth), "--module-accent": DASHBOARD_MODULE_THEMES[module.id].accent } as CSSProperties}>
                 <HomeTileSurface shape={tile.shape} id={module.id} />
                 <Link href={module.link} className={styles.markTileLink} aria-label={label}>
                   <HomeIcon name={module.id} />
@@ -1644,7 +1645,7 @@ export default function DashboardPage() {
           ].slice(0,Math.max(0,homeTiles.length-cards.length)).map((tool,index)=>{
             const tile=homeTiles[cards.length+index];
             return (
-              <div key={tool.id} className={styles.markTile} style={{...homeTileStyle(tile),"--module-accent":tool.accent} as CSSProperties}>
+              <div key={tool.id} className={styles.markTile} style={{...homeTileStyle(tile,boardWidth),"--module-accent":tool.accent} as CSSProperties}>
                 <HomeTileSurface shape={tile.shape} id={tool.id} />
                 <button type="button" className={styles.markTileLink} aria-label={tool.label} onClick={()=>void tool.action()}>
                   <HomeIcon name={tool.id} /><span>{tool.label}</span>
@@ -1652,7 +1653,7 @@ export default function DashboardPage() {
               </div>
             );
           })}
-          <button type="button" className={styles.markAdd} style={{...homeTileStyle(letterLayout.add), "--home-add-diameter": `${HOME_ADD_DIAMETER/letterLayout.add.w*100}%`} as CSSProperties} onClick={() => setQuickCreateOpen(true)} aria-label="Ajouter — ajout rapide" title="Ajouter" aria-expanded={quickCreateOpen}>
+          <button type="button" className={styles.markAdd} style={{...homeTileStyle(letterLayout.add,boardWidth), "--home-add-diameter": `${HOME_ADD_DIAMETER/letterLayout.add.w*100}%`} as CSSProperties} onClick={() => setQuickCreateOpen(true)} aria-label="Ajouter — ajout rapide" title="Ajouter" aria-expanded={quickCreateOpen}>
             <span className={styles.markAddOrb}><span className={styles.markAddPlus}><HomeIcon name="plus" /></span></span>
           </button>
         </section>
@@ -2458,8 +2459,8 @@ export default function DashboardPage() {
   );
 }
 
-function homeTileStyle(tile: HomeTile): CSSProperties {
-  return { left: (tile.x/HOME_BOARD_WIDTH*100)+"%", top: (tile.y/HOME_BOARD_HEIGHT*100)+"%", width: (tile.w/HOME_BOARD_WIDTH*100)+"%", height: (tile.h/HOME_BOARD_HEIGHT*100)+"%" };
+function homeTileStyle(tile: HomeTile, boardWidth: number): CSSProperties {
+  return { left: (tile.x/boardWidth*100)+"%", top: (tile.y/HOME_BOARD_HEIGHT*100)+"%", width: (tile.w/boardWidth*100)+"%", height: (tile.h/HOME_BOARD_HEIGHT*100)+"%" };
 }
 
 function homeSearchMatches(label: string, query: string): boolean {
