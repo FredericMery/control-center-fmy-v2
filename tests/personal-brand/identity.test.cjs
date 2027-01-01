@@ -29,3 +29,9 @@ test('les adresses publiques ne contiennent que l’initiale',()=>{
  assert.equal(iconUrl('Alisson'),'/api/identity/icon?initial=A&size=180');
  assert.equal(manifestUrl('Frédéric'),'/api/identity/manifest?initial=F');
 });
+
+test('la marque d’accueil reste H+ pour tous les prénoms',()=>{
+ const layout=fs.readFileSync('app/dashboard/layout.tsx','utf8');
+ assert.match(layout,/pathname === "\/dashboard" \? "H\+" : "CC"/);
+ assert.doesNotMatch(layout,/personalInitial|firstNameFromMetadata|\+ FMY/);
+});
