@@ -2498,8 +2498,8 @@ function homeLetterGlyph(letter:HomeLetterLayout,key:"primary"|"surname",plane?:
   return (
     <g key={key} data-letter={key} data-secondary-initial={secondaryInitial} style={homeGlyphMotionStyle(plane)} strokeLinejoin="round" strokeLinecap="round">
       {letter.outline ? <>
-        <path d={letter.outline} fill="url(#home-identity-fill)" stroke="url(#home-identity-gradient)" strokeWidth="2" />
-        <path d={letter.outline} fill="url(#home-identity-bevel)" stroke="url(#home-identity-gradient)" strokeWidth="6" strokeOpacity=".12" />
+        <path d={letter.outline} fillRule="evenodd" fill="url(#home-identity-fill)" stroke="url(#home-identity-gradient)" strokeWidth="2" />
+        <path d={letter.outline} fillRule="evenodd" fill="url(#home-identity-bevel)" stroke="url(#home-identity-gradient)" strokeWidth="6" strokeOpacity=".12" />
       </> : <>
         <path d={roundedHomeStroke(letter.strokePath)} fill="none" stroke="url(#home-identity-gradient)" strokeWidth={HOME_STROKE_WIDTH} />
         <path d={roundedHomeStroke(letter.strokePath)} fill="none" stroke="url(#home-identity-fill)" strokeWidth={HOME_STROKE_WIDTH - 4} />

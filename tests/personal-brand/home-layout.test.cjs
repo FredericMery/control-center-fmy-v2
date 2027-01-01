@@ -124,7 +124,7 @@ test('monogrammes : mêmes dimensions, aucune collision et initiale secondaire c
 
    const canonical=layouts.homeCanonicalMonogram(a,b,layout);
    assert.ok(canonical.firstFront&&canonical.surnameFront,a+b+' canonical poses');
-   const originalA=layouts.homeLetterLayout(a),originalB=layouts.homeLetterLayout(b);
+   const originalA=layouts.homeCanonicalLetterLayout(a),originalB=layouts.homeCanonicalLetterLayout(b);
    assert.equal(canonical.outline,originalA.outline,a+b+' primary outline');
    assert.equal(canonical.strokePath,originalA.strokePath,a+b+' primary stroke');
    assert.equal(canonical.secondary.outline,originalB.outline,a+b+' surname outline');
@@ -282,4 +282,21 @@ test('échange de profondeur : balayage horizontal intentionnel et outils attach
  assert.match(css,/transform-box:view-box;transform-origin:0 0/);
  assert.match(css,/transition:transform \.44s/);
  assert.match(css,/prefers-reduced-motion:reduce[\s\S]*transition:none/);
+});
+
+test('alphabet typographique : les lettres à boucles ont des contours explicites, communs aux deux profondeurs',()=>{
+ for(const a of 'BDOPQR'){
+   const shaped=layouts.homeCanonicalLetterLayout(a);
+   assert.ok(shaped.outline.includes(' C'),a);
+   assert.ok(shaped.outline.split(' M').length>=2,a);
+   assert.equal(shaped.tiles.length,layouts.homeLetterLayout(a).tiles.length,a);
+   for(const t of shaped.tiles){assert.equal(t.w,layouts.HOME_TILE_WIDTH);assert.equal(t.h,layouts.HOME_TILE_HEIGHT);}
+ }
+ const b=layouts.homeCanonicalLetterLayout('B').outline;
+ assert.equal(b.split(' M').length,3,'deux ouvertures distinctes');
+ assert.match(b,/C324 155 298 187 250 201 C314 216 350 253 350 302/,'encoche entre les deux lobes');
+ const pair=layouts.homeCanonicalMonogram('Alisson','Bernard');
+ assert.ok(pair.surnameFront&&pair.firstFront);
+ assert.ok(pair.surnameFront.surname.scale>pair.surnameFront.primary.scale);
+ assert.equal(pair.secondary.outline,b);
 });

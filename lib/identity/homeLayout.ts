@@ -409,6 +409,56 @@ export type HomeCanonicalMonogram = Omit<HomeLetterLayout,"tiles"> & {
   firstFront?:HomeDepthSwap;
   surnameFront?:HomeDepthSwap;
 };
+// Dedicated typographic silhouettes for round letters. Their counters and
+// characteristic curves are drawn explicitly, rather than swelling a
+// rectangular centerline into an almost solid block.
+const sculptedLetters:Record<string,{outline:string;slots:Point[];add:Point}> = {
+  B:{outline:"M32 10 H174 C272 10 324 46 324 113 C324 155 298 187 250 201 C314 216 350 253 350 302 C350 375 296 410 190 410 H32 Q10 410 10 388 V32 Q10 10 32 10 Z M110 88 H170 C208 88 228 104 228 129 C228 153 208 169 170 169 H110 Z M110 246 H185 C230 246 251 263 251 290 C251 318 230 337 185 337 H110 Z",slots:[[64,54],[150,50],[238,58],[64,135],[278,122],[64,210],[64,285],[300,290],[180,374]],add:[166,210]},
+  D:{outline:"M32 10 H148 C278 10 350 83 350 210 C350 337 278 410 148 410 H32 Q10 410 10 388 V32 Q10 10 32 10 Z M113 101 H147 C216 101 248 139 248 210 C248 281 216 319 147 319 H113 Z",slots:[[64,54],[155,55],[64,135],[291,135],[299,210],[64,285],[291,285],[64,360],[155,365]],add:[180,210]},
+  O:{outline:"M180 10 C286 10 350 78 350 210 C350 342 286 410 180 410 C74 410 10 342 10 210 C10 78 74 10 180 10 Z M180 105 C133 105 112 139 112 210 C112 281 133 315 180 315 C227 315 248 281 248 210 C248 139 227 105 180 105 Z",slots:[[180,56],[88,91],[272,91],[61,165],[299,165],[61,255],[299,255],[88,329],[272,329]],add:[180,210]},
+  P:{outline:"M32 10 H181 C292 10 350 55 350 127 C350 204 290 246 181 246 H113 V388 Q113 410 91 410 H32 Q10 410 10 388 V32 Q10 10 32 10 Z M113 86 H180 C225 86 247 100 247 128 C247 155 225 169 180 169 H113 Z",slots:[[64,54],[150,50],[238,58],[64,135],[299,133],[64,210],[242,208],[64,285],[64,360]],add:[166,210]},
+  Q:{outline:"M180 10 C286 10 350 78 350 210 C350 267 338 311 313 345 L347 379 Q360 392 347 402 L337 410 H279 L252 383 C230 400 205 410 180 410 C74 410 10 342 10 210 C10 78 74 10 180 10 Z M180 105 C133 105 112 139 112 210 C112 281 133 315 180 315 C190 315 198 314 207 310 L181 282 Q172 272 182 262 L215 234 Q225 225 235 235 L246 247 C248 236 248 223 248 210 C248 139 227 105 180 105 Z",slots:[[180,56],[88,91],[272,91],[61,165],[299,165],[61,255],[299,255],[88,329],[289,365]],add:[180,195]},
+  R:{outline:"M32 10 H181 C292 10 350 55 350 127 C350 186 313 224 254 238 L345 371 Q363 410 330 410 H270 Q257 410 249 396 L155 248 H113 V388 Q113 410 91 410 H32 Q10 410 10 388 V32 Q10 10 32 10 Z M113 86 H180 C225 86 247 100 247 128 C247 155 225 169 180 169 H113 Z",slots:[[64,54],[150,50],[238,58],[64,135],[299,133],[64,210],[64,285],[64,360],[281,355]],add:[166,210]},
+};
+
+export function homeCanonicalLetterLayout(initial:string):HomeLetterLayout {
+  const letter=personalInitial(initial),shape=sculptedLetters[letter];
+  return shape?{outline:shape.outline,add:tile(...shape.add),tiles:shape.slots.map(p=>tile(...p))}:homeLetterLayout(letter);
+}
+
+// Flatten the small set of explicit SVG outlines for hit/visibility
+// calculations only. The actual displayed outline retains its smooth curves.
+function silhouettePolygons(outline:string):Point[][] {
+  const tokens=outline.match(/[MLHVCQZ]|-?\d+(?:\.\d+)?/g)||[];
+  let i=0,current:Point=[0,0],start:Point=[0,0],polygon:Point[]=[];
+  const polys:Point[][]=[];
+  const num=()=>Number(tokens[i++]);
+  while(i<tokens.length){
+    const cmd=tokens[i++],origin=current;
+    if(cmd==="M"){if(polygon.length)polys.push(polygon);current=[num(),num()];start=current;polygon=[current];}
+    else if(cmd==="L"){current=[num(),num()];polygon.push(current);}
+    else if(cmd==="H"){current=[num(),current[1]];polygon.push(current);}
+    else if(cmd==="V"){current=[current[0],num()];polygon.push(current);}
+    else if(cmd==="Q"||cmd==="C"){
+      const a:Point=[num(),num()],b:Point=[num(),num()],c:Point=cmd==="C"?[num(),num()]:b;
+      for(let j=1;j<=12;j++){const t=j/12,u=1-t;polygon.push(cmd==="C"?[u*u*u*origin[0]+3*u*u*t*a[0]+3*u*t*t*b[0]+t*t*t*c[0],u*u*u*origin[1]+3*u*u*t*a[1]+3*u*t*t*b[1]+t*t*t*c[1]]:[u*u*origin[0]+2*u*t*a[0]+t*t*b[0],u*u*origin[1]+2*u*t*a[1]+t*t*b[1]]);}
+      current=c;
+    }else if(cmd==="Z"){polygon.push(start);polys.push(polygon);polygon=[];current=start;}
+  }
+  if(polygon.length)polys.push(polygon);
+  return polys;
+}
+const silhouetteCache=new Map<string,(p:Point)=>boolean>();
+function canonicalContainment(initial:string,layout:HomeLetterLayout):(p:Point)=>boolean {
+  if(!layout.outline||initial==="F")return primaryContainment(initial,layout);
+  const cached=silhouetteCache.get(layout.outline);if(cached)return cached;
+  const polys=silhouettePolygons(layout.outline);
+  const contains=([x,y]:Point)=>{let inside=false;for(const poly of polys)for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,yi]=poly[i],[xj,yj]=poly[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)inside=!inside;}return inside;};
+  const cols=121,rows=141,cell=3,mask=new Uint8Array(cols*rows);
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++)mask[y*cols+x]=contains([x*cell,y*cell])?1:0;
+  const hit=([x,y]:Point)=>x>=0&&y>=0&&x<=360&&y<=420&&mask[Math.round(y/cell)*cols+Math.round(x/cell)]===1;
+  silhouetteCache.set(layout.outline,hit);return hit;
+}
 const canonicalBounds=(l:HomeLetterLayout):HomeBounds=>
   l.outline?{x:10,y:10,w:340,h:400}:glyphBounds(l.strokePath!,HOME_STROKE_WIDTH/2);
 
@@ -433,8 +483,9 @@ function canonicalToolSlots(layout:HomeLetterLayout,count:number):HomeTile[]{
 }
 
 type CanonicalCandidate={plane:HomePlane;box:HomeBounds;tiles:HomeTile[];fx:number;fy:number};
-function canonicalPose(front:HomeLetterLayout,back:HomeLetterLayout,frontInitial:string,width:number,preferFirst:boolean){
+function canonicalPose(front:HomeLetterLayout,back:HomeLetterLayout,frontInitial:string,backInitial:string,width:number,preferFirst:boolean){
   const height=HOME_BOARD_HEIGHT,margin=7;
+  const sculpted=Boolean(sculptedLetters[frontInitial]||sculptedLetters[backInitial]);
   const fBounds=canonicalBounds(front),bBounds=canonicalBounds(back);
   const position=(bounds:HomeBounds,tiles:HomeTile[],scale:number,x:number,y:number,fx:number,fy:number,foreground:boolean):CanonicalCandidate=>{
     const plane={scale,x:x-bounds.x*scale,y:y-bounds.y*scale,tileScale:foreground?Math.min(1.05,scale*1.05):scale};
@@ -453,14 +504,17 @@ function canonicalPose(front:HomeLetterLayout,back:HomeLetterLayout,frontInitial
   // Preserve the original hero's exact geometry/position whenever possible.
   if(preferFirst)fronts.unshift(position(fBounds,front.tiles,1,fBounds.x,fBounds.y,0,0,true));
   const backs=make(bBounds,back.tiles,[.59,.53,.47,.41,.35,.30],[0,.25,.5,.75,1],false);
-  const frontInside=primaryContainment(frontInitial,front);
-  // Sample the back's true shape, not its bounding rectangle.
-  const backSamples:Point[]=back.outline
+  const frontInside=canonicalContainment(frontInitial,front);
+  const backInside=canonicalContainment(backInitial,back);
+  // A rear letter must be readable as a letter, not merely through a
+  // counter of the front letter. Give visible exterior room priority.
+  const backSamples:Point[]=sculpted?[]:back.outline
     ? [[12,55],[64,55],[140,55],[180,55],[250,55],[340,55],[65,135],[64,181],[150,181],[230,181],[315,181],[64,270],[64,350],[64,400]]
     : (back.strokePath!.match(/M[^M]+/g)||[]).flatMap(path=>{
       const ps=Array.from(path.matchAll(/[ML](-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g),m=>[+m[1],+m[2]] as Point);
       return ps.flatMap((p,i)=>i===0?[p]:[p,[(p[0]+ps[i-1][0])/2,(p[1]+ps[i-1][1])/2] as Point]);
     });
+  if(sculpted)for(let y=bBounds.y+12;y<bBounds.y+bBounds.h;y+=48)for(let x=bBounds.x+12;x<bBounds.x+bBounds.w;x+=48)if(backInside([x,y]))backSamples.push([x,y]);
   const points:Point[]=[];
   for(let y=36;y<=height-36;y+=16)for(let x=36;x<=width-36;x+=16)points.push([x,y]);
   const free=(p:Point,tiles:HomeTile[])=>p[0]>=34&&p[0]<=width-34&&p[1]>=34&&p[1]<=height-34&&tiles.every(t=>{
@@ -470,16 +524,22 @@ function canonicalPose(front:HomeLetterLayout,back:HomeLetterLayout,frontInitial
   let score=-Infinity,result:{front:HomePlane;back:HomePlane;add:Point}|undefined;
   for(const f of fronts)for(const b of backs){
     if(f.box.w<b.box.w*1.08||f.box.h<b.box.h*1.08||f.box.w*f.box.h<b.box.w*b.box.h*1.3)continue;
+    if(sculpted&&b.plane.scale>f.plane.scale*.74)continue;
     if(f.tiles.some(t=>b.tiles.some(u=>intersects(t,u))))continue;
-    const visible=backSamples.filter(p=>{
+    let exposed=0,outside=0;
+    for(const p of backSamples){
       const q=homePlanePoint(b.plane,p);
-      return !frontInside([(q[0]-f.plane.x)/f.plane.scale,(q[1]-f.plane.y)/f.plane.scale]);
-    }).length/Math.max(1,backSamples.length);
+      if(!frontInside([(q[0]-f.plane.x)/f.plane.scale,(q[1]-f.plane.y)/f.plane.scale]))exposed++;
+      if(q[0]<f.box.x||q[0]>f.box.x+f.box.w||q[1]<f.box.y||q[1]>f.box.y+f.box.h)outside++;
+    }
+    const visible=exposed/Math.max(1,backSamples.length),external=outside/Math.max(1,backSamples.length);
     if(visible<.32)continue;
     const overlap=intersection(f.box,b.box)/(b.box.w*b.box.h);
     const exact=preferFirst&&f.plane.scale===1&&f.plane.x===0&&f.plane.y===0;
-    const value=6.4*f.plane.scale+8.0*b.plane.scale+3.1*visible-1.0*Math.abs(overlap-.24)
-      +.22*(b.fx+b.fy)-.15*(f.fx+f.fy)+(exact?2.5:0);
+    const value=(sculpted
+      ? 9.5*f.plane.scale+9*b.plane.scale+3.1*visible+3.2*external+(backInitial==="B"?.7*b.fx:0)
+      : 6.4*f.plane.scale+8.0*b.plane.scale+3.1*visible)
+      -1.0*Math.abs(overlap-.24)+.22*(b.fx+b.fy)-.15*(f.fx+f.fy)+(exact?2.5:0);
     if(value<=score)continue;
     const all=[...f.tiles,...b.tiles];
     const intended=homePlanePoint(f.plane,center(front.add));
@@ -501,16 +561,16 @@ function canonicalPose(front:HomeLetterLayout,back:HomeLetterLayout,frontInitial
 }
 
 export function homeCanonicalMonogram(first:string,surname:string,legacy=homeMonogramLayout(first,surname)):HomeCanonicalMonogram {
-  const primary=homeLetterLayout(first);
+  const primary=homeCanonicalLetterLayout(first);
   if(!legacy.secondary)return {...primary,boardWidth:HOME_BOARD_WIDTH};
-  const secondInitial=personalInitial(surname),canonical=homeLetterLayout(secondInitial);
+  const secondInitial=personalInitial(surname),canonical=homeCanonicalLetterLayout(secondInitial);
   const secondary={...canonical,initial:secondInitial,tiles:canonicalToolSlots(canonical,legacy.secondary.tiles.length)};
   const firstInitial=personalInitial(first);
   // Use the existing canvas, extending it only if the two recognizable
   // outlines cannot otherwise be laid out without overlapping tools.
   for(const width of [...new Set([legacy.boardWidth||HOME_BOARD_WIDTH,420,480])]){
-    const a=canonicalPose(primary,secondary,firstInitial,width,true);
-    const b=canonicalPose(secondary,primary,secondInitial,width,false);
+    const a=canonicalPose(primary,secondary,firstInitial,secondInitial,width,true);
+    const b=canonicalPose(secondary,primary,secondInitial,firstInitial,width,false);
     if(a&&b)return {...primary,secondary,boardWidth:width,
       firstFront:{primary:a.front,surname:a.back,add:a.add},
       surnameFront:{primary:b.back,surname:b.front,add:b.add}};
