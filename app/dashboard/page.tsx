@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import styles from "./dashboard-home.module.css";
 import { useHomeDisplay } from "./home-display";
 import { fitHomeMonogram, homeScenePlacement, homeScenePaintOrder } from "@/lib/identity/homeDisplay";
+import { HOME_ARRANGEMENT_METADATA, createHomeContains, homeArrangementPoses, homePosition, positionedTile, projectHomePosition, unprojectHomePosition, moveHomePosition, restoreHomePositions, type HomePositions, type HomeLetter } from "@/lib/identity/homeArrange";
+import { useHomeArrangement } from "./use-home-arrangement";
 import { firstNameFromMetadata, personalInitial } from "@/lib/identity/personalBrand";
 import { homeCanonicalMonogram, isHomeLetterSwipe, roundedHomeStroke, surnameFromMetadata, HOME_MODULE_ORDER, HOME_BOARD_WIDTH, HOME_BOARD_HEIGHT, HOME_STROKE_WIDTH, HOME_ADD_DIAMETER, TILE_PATHS, type HomeTile, type HomePlane, type HomeLetterLayout } from "@/lib/identity/homeLayout";
 import { useTaskStore } from "@/store/taskStore";
@@ -115,6 +117,22 @@ export default function DashboardPage() {
   const [surnameInFront, setSurnameInFront] = useState(false);
   const depthSwap = letterLayout.surnameFront;
   const activeDepth = surnameInFront ? depthSwap : letterLayout.firstFront;
+  const arrangementSignature = initial+":"+(letterLayout.secondary?.initial??"");
+  const arrangement = useHomeArrangement(user?.id,arrangementSignature,user?.user_metadata?.[HOME_ARRANGEMENT_METADATA]);
+  const arrangementPoses = useMemo(()=>homeArrangementPoses(letterLayout),[letterLayout]);
+  const containsHome = useMemo(()=>createHomeContains(letterLayout),[letterLayout]);
+  const [arranging,setArranging] = useState(false);
+  const arrangingRef = useRef(false);
+  const [arrangePreview,setArrangePreview] = useState<HomePositions|null>(null);
+  const [draggingTool,setDraggingTool] = useState<string|null>(null);
+  const arrangeGesture = useRef<{
+    id:string;pointerId:number;startX:number;startY:number;offsetX:number;offsetY:number;
+    snapshot:HomePositions;latest:HomePositions|null;dragging:boolean;timer:ReturnType<typeof setTimeout>|null;
+  }|null>(null);
+  useEffect(()=>{
+    arrangingRef.current=false;setArranging(false);setArrangePreview(null);setDraggingTool(null);
+    return ()=>{if(arrangeGesture.current?.timer)clearTimeout(arrangeGesture.current.timer);arrangeGesture.current=null;};
+  },[user?.id,arrangementSignature,homeDisplayMode]);
   const homeSwipeStart = useRef<{ id: number; x: number; y: number } | null>(null);
   const suppressHomeClickUntil = useRef(0);
   const swapHomeLetters = () => {
@@ -1601,39 +1619,115 @@ export default function DashboardPage() {
 
   const surnameGlyph = letterLayout.secondary && homeLetterGlyph(letterLayout.secondary,"surname",activeDepth?.surname,letterLayout.secondary.initial);
   const primaryGlyph = homeLetterGlyph(letterLayout,"primary",activeDepth?.primary);
-  const sceneModules = [...cards].sort((a,b) => HOME_MODULE_ORDER.indexOf(a.id)-HOME_MODULE_ORDER.indexOf(b.id)).slice(0,homeTiles.length).map((module, index) => {
-    const count = countsAvailable ? moduleNotifications[module.id] : 0;
-    const label = MODULE_LABELS[module.id];
-    const tile = homeTiles[index];
-    const primary = index<letterLayout.tiles.length;
-    return {letter:primary?"primary" as const:"surname" as const,node:<HomeSceneTile key={module.id} id={module.id} label={label} tile={tile}
-      letter={primary?"primary":"surname"} plane={primary?activeDepth?.primary:activeDepth?.surname}
-      initialScale={letterLayout.secondary?(primary?1.05:.96):1}
-      accent={DASHBOARD_MODULE_THEMES[module.id].accent} href={module.link} count={count}/>};
-  });
-  const sceneTools = letterLayout.secondary ? [
+  // Keep the approved module assignments as the default. Only the user's
+  // explicit edits replace a module's center and/or its letter.
+  const sortedSceneCards = [...cards].sort((a,b) => HOME_MODULE_ORDER.indexOf(a.id)-HOME_MODULE_ORDER.indexOf(b.id)).slice(0,homeTiles.length);
+  const sceneQuickTools = letterLayout.secondary ? [
     {id:"assistant",label:"Assistant",accent:"#A7BDEB",action:openAssistantModal},
     {id:"vocal",label:"Vocal",accent:"#A8D9D0",action:openAssistantWithVoice},
     {id:"guide",label:"Guide",accent:"#B6D1A5",action:openGuide},
     {id:"propositions",label:"Propositions",accent:"#DDB4E4",action:() => setPropositionsOpen(true)},
-  ].slice(0,Math.max(0,homeTiles.length-cards.length)).map((tool,index)=>{
-    const tile=homeTiles[cards.length+index];
-    const primary = cards.length+index<letterLayout.tiles.length;
-    return {letter:primary?"primary" as const:"surname" as const,node:<HomeSceneTile key={tool.id} id={tool.id} label={tool.label} tile={tile}
-      letter={primary?"primary":"surname"} plane={primary?activeDepth?.primary:activeDepth?.surname}
-      initialScale={primary?1.05:.96} accent={tool.accent} onAction={()=>void tool.action()}/>};
-  }) : [];
+  ].slice(0,Math.max(0,homeTiles.length-cards.length)) : [];
+  const slotPositions=useMemo(()=>[...letterLayout.tiles,...(letterLayout.secondary?.tiles??[])].map((tile,index)=>homePosition(tile,index<letterLayout.tiles.length?"primary":"surname")),[letterLayout]);
+  const sceneIdSignature=[...sortedSceneCards,...sceneQuickTools].map(item=>item.id).join("|");
+  const defaults=useMemo<HomePositions>(()=>Object.fromEntries(sceneIdSignature.split("|").filter(Boolean).map((id,index)=>[id,slotPositions[index]])),[sceneIdSignature,slotPositions]);
+  const savedPositions=useMemo(()=>restoreHomePositions(defaults,arrangement.positions,arrangementPoses,containsHome,slotPositions),[defaults,arrangement.positions,arrangementPoses,containsHome,slotPositions]);
+  const visiblePositions=arrangePreview??savedPositions;
+  const sceneModules = sortedSceneCards.map((module,index)=>{
+    const count=countsAvailable?moduleNotifications[module.id]:0;
+    const p=visiblePositions[module.id]??defaults[module.id],primary=p.letter==="primary";
+    const tile=positionedTile(homeTiles[index],p);
+    return {letter:p.letter,node:<HomeSceneTile key={module.id} id={module.id} label={MODULE_LABELS[module.id]} tile={tile}
+      letter={p.letter} plane={primary?activeDepth?.primary:activeDepth?.surname}
+      initialScale={letterLayout.secondary?(primary?1.05:.96):1} dragging={draggingTool===module.id}
+      accent={DASHBOARD_MODULE_THEMES[module.id].accent} href={module.link} count={count}/>};
+  });
+  const sceneTools = sceneQuickTools.map((tool,index)=>{
+    const p=visiblePositions[tool.id]??defaults[tool.id],primary=p.letter==="primary";
+    const tile=positionedTile(homeTiles[sortedSceneCards.length+index],p);
+    return {letter:p.letter,node:<HomeSceneTile key={tool.id} id={tool.id} label={tool.label} tile={tile}
+      letter={p.letter} plane={primary?activeDepth?.primary:activeDepth?.surname}
+      initialScale={primary?1.05:.96} dragging={draggingTool===tool.id} accent={tool.accent} onAction={()=>void tool.action()}/>};
+  });
   const sceneTiles = [...sceneModules,...sceneTools];
   const primaryScene = {glyph:primaryGlyph,tiles:sceneTiles.filter(tile=>tile.letter==="primary").map(tile=>tile.node)};
   const surnameScene = surnameGlyph ? {glyph:surnameGlyph,tiles:sceneTiles.filter(tile=>tile.letter==="surname").map(tile=>tile.node)} : null;
   const sceneLayers = homeScenePaintOrder(primaryScene,surnameScene,surnameInFront,<ellipse key="home-orbit" cx="180" cy="210" rx="157" ry="49" transform="rotate(-23 180 210)" fill="none" stroke="url(#home-identity-gradient)" strokeWidth="1.5" opacity=".48" pointerEvents="none" />);
+  const currentPose=activeDepth??arrangementPoses[0];
+  const boardPoint=(clientX:number,clientY:number)=>{
+    const svg=identityStageRef.current?.querySelector("svg."+styles.identityScene);
+    const rect=svg?.getBoundingClientRect();
+    if(!rect||!rect.width||!rect.height)return null;
+    return {x:(clientX-rect.left)*boardWidth/rect.width,y:(clientY-rect.top)*HOME_BOARD_HEIGHT/rect.height};
+  };
+  const cancelArrangeGesture=()=>{
+    if(arrangeGesture.current?.timer)clearTimeout(arrangeGesture.current.timer);
+    arrangeGesture.current=null;setDraggingTool(null);setArrangePreview(null);
+  };
+  const finishArrange=()=>{
+    cancelArrangeGesture();arrangingRef.current=false;setArranging(false);
+    homeSwipeStart.current=null;suppressHomeClickUntil.current=performance.now()+350;
+  };
+  const startArrangePointer=(event:ReactPointerEvent<HTMLDivElement>)=>{
+    if(!event.isPrimary||event.button!==0)return false;
+    const target=event.target instanceof Element?event.target.closest("[data-home-tile]"):null;
+    const id=target?.getAttribute("data-home-tile");
+    if(!id||!savedPositions[id]||!containsHome||!user?.id)return false;
+    const point=boardPoint(event.clientX,event.clientY);if(!point)return false;
+    const center=projectHomePosition(savedPositions[id],currentPose),stage=event.currentTarget;
+    const gesture={id,pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,
+      offsetX:point.x-center.x,offsetY:point.y-center.y,snapshot:savedPositions,latest:null as HomePositions|null,dragging:false,timer:null as ReturnType<typeof setTimeout>|null};
+    arrangeGesture.current=gesture;
+    const activate=()=>{
+      if(arrangeGesture.current!==gesture)return;
+      gesture.timer=null;gesture.dragging=true;arrangingRef.current=true;
+      homeSwipeStart.current=null;setArranging(true);setDraggingTool(id);
+      // Capture on the stable stage, not on a tile that changes depth planes.
+      try{stage.setPointerCapture(gesture.pointerId)}catch{}
+      suppressHomeClickUntil.current=performance.now()+450;
+    };
+    if(arrangingRef.current){activate();return true;}
+    gesture.timer=setTimeout(activate,500);
+    return false;
+  };
+  const moveArrangePointer=(event:ReactPointerEvent<HTMLDivElement>)=>{
+    const g=arrangeGesture.current;if(!g||g.pointerId!==event.pointerId)return;
+    if(!g.dragging){
+      if(Math.hypot(event.clientX-g.startX,event.clientY-g.startY)>9){if(g.timer)clearTimeout(g.timer);arrangeGesture.current=null;}
+      return;
+    }
+    event.preventDefault();
+    const point=boardPoint(event.clientX,event.clientY);if(!point||!containsHome)return;
+    const x=point.x-g.offsetX,y=point.y-g.offsetY;
+    const letters:HomeLetter[]=letterLayout.secondary?(surnameInFront?["surname","primary"]:["primary","surname"]):["primary"];
+    // An occupied card is a swap target, if both positions remain legal.
+    const over=Object.entries(g.snapshot).filter(([id])=>id!==g.id).sort((a,b)=>letters.indexOf(a[1].letter)-letters.indexOf(b[1].letter)).find(([,p])=>{
+      const c=projectHomePosition(p,currentPose);return Math.abs(x-c.x)<=c.w/2&&Math.abs(y-c.y)<=c.h/2;
+    });
+    let next=over?moveHomePosition(g.snapshot,g.id,over[1],arrangementPoses,containsHome,over[0]):null;
+    if(!next)for(const letter of letters){
+      const p=unprojectHomePosition(letter,x,y,currentPose);
+      next=moveHomePosition(g.snapshot,g.id,{...p,x:Math.round(p.x*2)/2,y:Math.round(p.y*2)/2},arrangementPoses,containsHome);
+      if(next)break;
+    }
+    if(next){g.latest=next;setArrangePreview(next);}
+  };
+  const endArrangePointer=(event:ReactPointerEvent<HTMLDivElement>)=>{
+    const g=arrangeGesture.current;if(!g||g.pointerId!==event.pointerId)return false;
+    if(g.timer)clearTimeout(g.timer);
+    arrangeGesture.current=null;setDraggingTool(null);setArrangePreview(null);
+    if(!g.dragging)return false;
+    if(g.latest)arrangement.save(g.latest);
+    suppressHomeClickUntil.current=performance.now()+450;homeSwipeStart.current=null;
+    return true;
+  };
 
   return (
     <div className={`${styles.home} ${homeDisplayMode === "classic" ? styles.classicHome : ""}`}>
       <div className={styles.content}>
         {homeDisplayMode !== "classic" && <div className={styles.greeting}>
-          <h1>{language === "en" ? "Hello" : language === "es" ? "¡Hola" : "Bonjour"}{firstName ? ` ${firstName}` : ""} !</h1>
-          {!firstName && <Link href="/dashboard/settings" className={styles.nameLink}>Personnaliser mon accueil</Link>}
+          {arranging ? <div className={styles.arrangeToolbar}><span>Glisse les icônes · balaye le fond pour permuter</span><button type="button" onClick={finishArrange}>Terminé</button>{arrangement.warning&&<small role="status">{arrangement.warning}</small>}</div> : <h1>{language === "en" ? "Hello" : language === "es" ? "¡Hola" : "Bonjour"}{firstName ? ` ${firstName}` : ""} !</h1>}
+          {!arranging&&!firstName && <Link href="/dashboard/settings" className={styles.nameLink}>Personnaliser mon accueil</Link>}
         </div>}
         {homeDisplayMode === "classic" ? (
           <div className={styles.classicStage} aria-label="Affichage classique">
@@ -1760,25 +1854,32 @@ export default function DashboardPage() {
         ) : (
         <div ref={identityStageRef} className={styles.identityStage}
           data-swipe-enabled={Boolean(depthSwap)}
+          data-arranging={arranging}
           onPointerDownCapture={event => {
+            if(startArrangePointer(event))return;
             if (!depthSwap || !event.isPrimary || event.button !== 0) return;
             suppressHomeClickUntil.current = 0;
             homeSwipeStart.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
           }}
+          onPointerMoveCapture={moveArrangePointer}
           onPointerUpCapture={event => {
+            if(endArrangePointer(event))return;
             const start = homeSwipeStart.current;
             homeSwipeStart.current = null;
             if (!start || start.id !== event.pointerId || !isHomeLetterSwipe(event.clientX-start.x,event.clientY-start.y)) return;
             suppressHomeClickUntil.current = performance.now()+450;
             swapHomeLetters();
           }}
-          onPointerCancel={() => { homeSwipeStart.current = null; }}
+          onPointerCancel={() => { homeSwipeStart.current = null; cancelArrangeGesture(); }}
+          onPointerLeave={event=>{if(arrangeGesture.current&&!arrangeGesture.current.dragging&&event.pointerType==="mouse")cancelArrangeGesture();}}
+          onContextMenu={event=>{if(event.target instanceof Element&&event.target.closest("[data-home-tile]"))event.preventDefault();}}
+          onKeyDownCapture={event=>{if(arrangingRef.current){if(event.key==="Escape"){event.preventDefault();finishArrange();}else if(event.key==="Enter"||event.key===" "){event.preventDefault();event.stopPropagation();}}}}
           onClickCapture={event => {
-            if (event.detail !== 0 && performance.now()<suppressHomeClickUntil.current) {
+            if (arrangingRef.current || (event.detail !== 0 && performance.now()<suppressHomeClickUntil.current)) {
               event.preventDefault(); event.stopPropagation();
             }
           }}
-          onDragStart={event => { if (letterLayout.secondary) event.preventDefault(); }}>
+          onDragStart={event => { if (letterLayout.secondary||arrangingRef.current||event.target instanceof Element&&event.target.closest("[data-home-tile]")) event.preventDefault(); }}>
         <section aria-label={letterLayout.secondary ? "Fonctionnalités — balayez horizontalement pour permuter les initiales" : "Fonctionnalités"}
           tabIndex={letterLayout.secondary ? 0 : undefined}
           onKeyDown={event => {
@@ -2649,9 +2750,9 @@ function sceneTransform(x:number,y:number,scale=1) {
   return `translate(${x}px,${y}px) scale(${scale})`;
 }
 
-function HomeSceneTile({id,label,tile,plane,initialScale,letter,accent,href,count=0,onAction}:{
+function HomeSceneTile({id,label,tile,plane,initialScale,letter,accent,href,count=0,onAction,dragging=false}:{
   id:string;label:string;tile:HomeTile;plane?:HomePlane;initialScale:number;
-  letter:"primary"|"surname";accent:string;href?:string;count?:number;onAction?:()=>void;
+  letter:"primary"|"surname";accent:string;href?:string;count?:number;onAction?:()=>void;dragging?:boolean;
 }) {
   const {x,y,scale}=homeScenePlacement(tile,plane,initialScale);
   const w=tile.w,h=tile.h;
@@ -2666,7 +2767,7 @@ function HomeSceneTile({id,label,tile,plane,initialScale,letter,accent,href,coun
     <text className={styles.sceneTileLabel} x={0} y={h/2-7} textAnchor="middle" fontSize={fontSize}>{label}</text>
     <rect className={styles.sceneHit} x={-w/2} y={-h/2} width={w} height={h} rx={6} fill="transparent"/>
   </>;
-  return <g className={styles.sceneTile} data-letter={letter}
+  return <g className={styles.sceneTile} data-letter={letter} data-home-tile={id} data-dragging={dragging}
     transform={`translate(${x} ${y}) scale(${scale})`}
     style={{transform:sceneTransform(x,y,scale),"--module-accent":accent} as CSSProperties}>
     {href ? <Link className={styles.sceneAction} href={href} tabIndex={0} aria-label={label}>{content}</Link>

@@ -654,3 +654,20 @@
 }
 @media(max-width:350px){.homeDisplaySwitch{gap:4px;padding-inline:6px;}.homeDisplaySwitch svg{width:12px;height:12px;}}
 @media(max-height:420px){.homeDisplaySwitch{min-height:30px;padding-block:3px;}}
+
+/* Only the temporary organization mode changes the interaction/appearance. */
+.sceneTile,.sceneAction,.sceneBadge {touch-action:none;-webkit-touch-callout:none;user-select:none;}
+.identityStage[data-arranging="true"] {touch-action:none;}
+.identityStage[data-arranging="true"] .sceneTile {cursor:grab;}
+.identityStage[data-arranging="true"] .sceneTile[data-dragging="true"] {transition:none;cursor:grabbing;}
+.identityStage[data-arranging="true"] .sceneAction {transform-box:fill-box;transform-origin:center;animation:homeArrangeWiggle .32s ease-in-out infinite alternate;}
+.identityStage[data-arranging="true"] .sceneTile[data-dragging="true"] .sceneAction {animation:none;}
+@keyframes homeArrangeWiggle {from{transform:rotate(-1.5deg)}to{transform:rotate(1.5deg)}}
+@media(prefers-reduced-motion:reduce){.identityStage[data-arranging="true"] .sceneAction{animation:none;}}
+.arrangeToolbar {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:#b6d2f3;min-height:32px;text-align:left;}
+.arrangeToolbar button {border:1px solid #4398ff80;background:#153467;color:#effdff;border-radius:12px;padding:7px 12px;font:inherit;font-weight:650;}
+.arrangeToolbar small {flex-basis:100%;font-size:10px;color:#e8cf9a;}
+/* Personalized home has no vertical scroll: keep pinch zoom, reserve
+   single-finger movement for a swipe or a long-press drag. */
+.identityStage[data-swipe-enabled] {touch-action:pinch-zoom;}
+.identityStage[data-arranging="true"] {touch-action:none;}
