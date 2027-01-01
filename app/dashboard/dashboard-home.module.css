@@ -573,3 +573,29 @@
   .markTileLink { gap:1px;padding:0; }
 }
 @media(prefers-reduced-motion:reduce) { .moduleSurface,.markAdd,.markAddOrb { transition:none; } }
+
+/* Depth only: the letters keep their own shapes, tools and positions. */
+.identityStage[data-swipe-enabled="true"] { touch-action:pan-y pinch-zoom; }
+.identityBoard[data-front-letter] .markTile { scale:.96;transition:scale .32s ease; }
+.identityBoard[data-front-letter="primary"] .markTile[data-letter="primary"],
+.identityBoard[data-front-letter="surname"] .markTile[data-letter="surname"] { scale:1.05;z-index:2; }
+.identityBoard[data-has-swapped="true"][data-front-letter="primary"] [data-letter="primary"],
+.identityBoard[data-has-swapped="true"][data-front-letter="surname"] [data-letter="surname"] { animation:homeLetterAdvance .36s ease-in-out both; }
+.identityBoard[data-has-swapped="true"][data-front-letter="primary"] [data-letter="surname"],
+.identityBoard[data-has-swapped="true"][data-front-letter="surname"] [data-letter="primary"] { animation:homeLetterRetreat .36s ease-in-out both; }
+@keyframes homeLetterAdvance {
+  0% { transform:translateX(-5px); }
+  45% { transform:translateX(7px); }
+  100% { transform:translateX(0); }
+}
+@keyframes homeLetterRetreat {
+  0% { transform:translateX(5px); }
+  45% { transform:translateX(-7px); }
+  100% { transform:translateX(0); }
+}
+.identityBoard:focus { outline:none; }
+.identityBoard:focus-visible { outline:2px solid #b6d2f3;outline-offset:3px;border-radius:12px; }
+@media(prefers-reduced-motion:reduce) {
+  .identityBoard[data-front-letter] .markTile { transition:none; }
+  .identityBoard[data-has-swapped="true"] [data-letter] { animation:none!important; }
+}

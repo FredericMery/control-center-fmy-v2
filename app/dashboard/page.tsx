@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import Link from "next/link";
 import styles from "./dashboard-home.module.css";
 import { firstNameFromMetadata, personalInitial } from "@/lib/identity/personalBrand";
-import { surnameCornerRadius, roundedHomeStroke, homeMonogramLayout, surnameFromMetadata, HOME_SECONDARY_STROKE, HOME_MODULE_ORDER, HOME_BOARD_WIDTH, HOME_BOARD_HEIGHT, HOME_STROKE_WIDTH, HOME_ADD_DIAMETER, TILE_PATHS, type HomeTile } from "@/lib/identity/homeLayout";
+import { isHomeLetterSwipe, surnameCornerRadius, roundedHomeStroke, homeMonogramLayout, surnameFromMetadata, HOME_SECONDARY_STROKE, HOME_MODULE_ORDER, HOME_BOARD_WIDTH, HOME_BOARD_HEIGHT, HOME_STROKE_WIDTH, HOME_ADD_DIAMETER, TILE_PATHS, type HomeTile } from "@/lib/identity/homeLayout";
 import { useTaskStore } from "@/store/taskStore";
 import { useNotificationStore } from "@/store/notificationStore";
 import { MODULE_LABELS } from "@/lib/notifications/presentation";
@@ -94,6 +94,20 @@ export default function DashboardPage() {
   const letterLayout = useMemo(() => homeMonogramLayout(initial, surname), [initial, surname]);
   const boardWidth = letterLayout.boardWidth || HOME_BOARD_WIDTH;
   const homeTiles = [...letterLayout.tiles, ...(letterLayout.secondary?.tiles || [])];
+  const [surnameInFront, setSurnameInFront] = useState(false);
+  const [homeHasSwapped, setHomeHasSwapped] = useState(false);
+  const homeSwipeStart = useRef<{ id: number; x: number; y: number } | null>(null);
+  const suppressHomeClickUntil = useRef(0);
+  const swapHomeLetters = () => {
+    if (!letterLayout.secondary) return;
+    setHomeHasSwapped(true);
+    setSurnameInFront(value => !value);
+  };
+  useEffect(() => {
+    setSurnameInFront(false);
+    setHomeHasSwapped(false);
+  }, [initial, surname]);
+
   const [toolsOpen, setToolsOpen] = useState(false);
   const [toolQuery, setToolQuery] = useState("");
   const closeTools = () => { setToolsOpen(false); setToolQuery(""); };
@@ -1566,6 +1580,26 @@ export default function DashboardPage() {
 
   const openOnboardingShowcase = openGuide; // alias conservé pour la section newcomer
 
+  const surnameGlyph = letterLayout.secondary && (
+              <g key="surname" data-letter="surname" fill="none" strokeLinecap="round" strokeLinejoin="round" data-secondary-initial={letterLayout.secondary.initial}>
+                <path d={roundedHomeStroke(letterLayout.secondary.strokePath,surnameCornerRadius(letterLayout.secondary.initial))} stroke="url(#home-identity-gradient)" strokeWidth={HOME_SECONDARY_STROKE} />
+                <path d={roundedHomeStroke(letterLayout.secondary.strokePath,surnameCornerRadius(letterLayout.secondary.initial))} stroke="url(#home-identity-fill)" strokeWidth={HOME_SECONDARY_STROKE - 4} />
+                <path d={roundedHomeStroke(letterLayout.secondary.strokePath,surnameCornerRadius(letterLayout.secondary.initial))} stroke="url(#home-identity-bevel)" strokeWidth={HOME_SECONDARY_STROKE - 8} />
+              </g>
+            );
+  const primaryGlyph = letterLayout.outline ? (
+              <g key="primary" data-letter="primary" strokeLinejoin="round">
+                <path d={letterLayout.outline} fill="url(#home-identity-fill)" stroke="url(#home-identity-gradient)" strokeWidth="2" />
+                <path d={letterLayout.outline} fill="url(#home-identity-bevel)" stroke="url(#home-identity-gradient)" strokeWidth="6" strokeOpacity=".12" />
+              </g>
+            ) : (
+              <g key="primary" data-letter="primary" fill="none" strokeLinecap="round" strokeLinejoin="round">
+                <path d={roundedHomeStroke(letterLayout.strokePath)} stroke="url(#home-identity-gradient)" strokeWidth={HOME_STROKE_WIDTH} />
+                <path d={roundedHomeStroke(letterLayout.strokePath)} stroke="url(#home-identity-fill)" strokeWidth={HOME_STROKE_WIDTH - 4} />
+                <path d={roundedHomeStroke(letterLayout.strokePath)} stroke="url(#home-identity-bevel)" strokeWidth={HOME_STROKE_WIDTH - 8} />
+              </g>
+            );
+
   return (
     <div className={styles.home}>
       <div className={styles.content}>
@@ -1573,8 +1607,37 @@ export default function DashboardPage() {
           <h1>{language === "en" ? "Hello" : language === "es" ? "¡Hola" : "Bonjour"}{firstName ? ` ${firstName}` : ""} !</h1>
           {!firstName && <Link href="/dashboard/settings" className={styles.nameLink}>Personnaliser mon accueil</Link>}
         </div>
-        <div className={styles.identityStage}>
-        <section aria-label="Fonctionnalités" className={styles.identityBoard} data-initial={initial} style={{"--home-board-ratio":boardWidth/HOME_BOARD_HEIGHT,"--home-board-width":boardWidth} as CSSProperties}>
+        <div className={styles.identityStage}
+          data-swipe-enabled={Boolean(letterLayout.secondary)}
+          onPointerDownCapture={event => {
+            if (!letterLayout.secondary || !event.isPrimary || event.button !== 0) return;
+            suppressHomeClickUntil.current = 0;
+            homeSwipeStart.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+          }}
+          onPointerUpCapture={event => {
+            const start = homeSwipeStart.current;
+            homeSwipeStart.current = null;
+            if (!start || start.id !== event.pointerId || !isHomeLetterSwipe(event.clientX-start.x,event.clientY-start.y)) return;
+            suppressHomeClickUntil.current = performance.now()+450;
+            swapHomeLetters();
+          }}
+          onPointerCancel={() => { homeSwipeStart.current = null; }}
+          onClickCapture={event => {
+            if (event.detail !== 0 && performance.now()<suppressHomeClickUntil.current) {
+              event.preventDefault(); event.stopPropagation();
+            }
+          }}
+          onDragStart={event => { if (letterLayout.secondary) event.preventDefault(); }}>
+        <section aria-label={letterLayout.secondary ? "Fonctionnalités — balayez horizontalement pour permuter les initiales" : "Fonctionnalités"}
+          tabIndex={letterLayout.secondary ? 0 : undefined}
+          onKeyDown={event => {
+            if (event.target===event.currentTarget && letterLayout.secondary && (event.key==="ArrowLeft" || event.key==="ArrowRight")) {
+              event.preventDefault(); swapHomeLetters();
+            }
+          }}
+          className={styles.identityBoard} data-initial={initial}
+          data-front-letter={letterLayout.secondary ? (surnameInFront ? "surname" : "primary") : undefined}
+          data-has-swapped={homeHasSwapped} style={{"--home-board-ratio":boardWidth/HOME_BOARD_HEIGHT,"--home-board-width":boardWidth} as CSSProperties}>
           <svg className={styles.identityGlyph} viewBox={`0 0 ${boardWidth} ${HOME_BOARD_HEIGHT}`} aria-hidden="true">
             <defs>
               {/* The installed icon is immutable. Reuse its palette only on the interactive home. */}
@@ -1595,25 +1658,7 @@ export default function DashboardPage() {
                 <stop offset="100%" stopColor="#bd75ff" stopOpacity=".12" />
               </linearGradient>
             </defs>
-            {letterLayout.secondary && (
-              <g fill="none" strokeLinecap="round" strokeLinejoin="round" data-secondary-initial={letterLayout.secondary.initial}>
-                <path d={roundedHomeStroke(letterLayout.secondary.strokePath,surnameCornerRadius(letterLayout.secondary.initial))} stroke="url(#home-identity-gradient)" strokeWidth={HOME_SECONDARY_STROKE} />
-                <path d={roundedHomeStroke(letterLayout.secondary.strokePath,surnameCornerRadius(letterLayout.secondary.initial))} stroke="url(#home-identity-fill)" strokeWidth={HOME_SECONDARY_STROKE - 4} />
-                <path d={roundedHomeStroke(letterLayout.secondary.strokePath,surnameCornerRadius(letterLayout.secondary.initial))} stroke="url(#home-identity-bevel)" strokeWidth={HOME_SECONDARY_STROKE - 8} />
-              </g>
-            )}
-            {letterLayout.outline ? (
-              <g strokeLinejoin="round">
-                <path d={letterLayout.outline} fill="url(#home-identity-fill)" stroke="url(#home-identity-gradient)" strokeWidth="2" />
-                <path d={letterLayout.outline} fill="url(#home-identity-bevel)" stroke="url(#home-identity-gradient)" strokeWidth="6" strokeOpacity=".12" />
-              </g>
-            ) : (
-              <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-                <path d={roundedHomeStroke(letterLayout.strokePath)} stroke="url(#home-identity-gradient)" strokeWidth={HOME_STROKE_WIDTH} />
-                <path d={roundedHomeStroke(letterLayout.strokePath)} stroke="url(#home-identity-fill)" strokeWidth={HOME_STROKE_WIDTH - 4} />
-                <path d={roundedHomeStroke(letterLayout.strokePath)} stroke="url(#home-identity-bevel)" strokeWidth={HOME_STROKE_WIDTH - 8} />
-              </g>
-            )}
+            {surnameInFront ? [primaryGlyph, surnameGlyph] : [surnameGlyph, primaryGlyph]}
             <ellipse cx="180" cy="210" rx="157" ry="49" transform="rotate(-23 180 210)" fill="none" stroke="url(#home-identity-gradient)" strokeWidth="1.5" opacity=".48" />
           </svg>
           {[...cards].sort((a,b) => HOME_MODULE_ORDER.indexOf(a.id)-HOME_MODULE_ORDER.indexOf(b.id)).slice(0,homeTiles.length).map((module, index) => {
@@ -1621,7 +1666,7 @@ export default function DashboardPage() {
             const label = MODULE_LABELS[module.id];
             const tile = homeTiles[index];
             return (
-              <div key={module.id} className={styles.markTile}
+              <div key={module.id} className={styles.markTile} data-letter={index<letterLayout.tiles.length ? "primary" : "surname"}
                 style={{ ...homeTileStyle(tile,boardWidth), "--module-accent": DASHBOARD_MODULE_THEMES[module.id].accent } as CSSProperties}>
                 <HomeTileSurface shape={tile.shape} id={module.id} />
                 <Link href={module.link} className={styles.markTileLink} aria-label={label}>
@@ -1646,7 +1691,7 @@ export default function DashboardPage() {
           ].slice(0,Math.max(0,homeTiles.length-cards.length)).map((tool,index)=>{
             const tile=homeTiles[cards.length+index];
             return (
-              <div key={tool.id} className={styles.markTile} style={{...homeTileStyle(tile,boardWidth),"--module-accent":tool.accent} as CSSProperties}>
+              <div key={tool.id} className={styles.markTile} data-letter={cards.length+index<letterLayout.tiles.length ? "primary" : "surname"} style={{...homeTileStyle(tile,boardWidth),"--module-accent":tool.accent} as CSSProperties}>
                 <HomeTileSurface shape={tile.shape} id={tool.id} />
                 <button type="button" className={styles.markTileLink} aria-label={tool.label} onClick={()=>void tool.action()}>
                   <HomeIcon name={tool.id} /><span>{tool.label}</span>

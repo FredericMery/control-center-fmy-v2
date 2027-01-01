@@ -224,3 +224,23 @@ test('accueil sans défilement : cadre borné au viewport, scène flexible et le
  assert.equal(layouts.surnameCornerRadius('B'),7);
  assert.equal(layouts.surnameCornerRadius('C'),12);
 });
+
+test('échange de profondeur : balayage horizontal intentionnel et outils attachés aux mêmes lettres',()=>{
+ assert.ok(layouts.isHomeLetterSwipe(60,4));
+ assert.ok(layouts.isHomeLetterSwipe(-60,4));
+ assert.ok(!layouts.isHomeLetterSwipe(7,1));
+ assert.ok(!layouts.isHomeLetterSwipe(50,60));
+ assert.ok(!layouts.isHomeLetterSwipe(55,45));
+ const page=fs.readFileSync('app/dashboard/page.tsx','utf8');
+ const css=fs.readFileSync('app/dashboard/dashboard-home.module.css','utf8');
+ assert.match(page,/surnameInFront \? \[primaryGlyph, surnameGlyph\] : \[surnameGlyph, primaryGlyph\]/);
+ assert.match(page,/data-letter=\{index<letterLayout.tiles.length \? "primary" : "surname"\}/);
+ assert.match(page,/data-letter=\{cards.length\+index<letterLayout.tiles.length \? "primary" : "surname"\}/);
+ assert.match(page,/onPointerUpCapture/);
+ assert.match(page,/suppressHomeClickUntil/);
+ assert.match(css,/\.identityBoard\[data-front-letter\] \.markTile \{ scale:\.96/);
+ assert.match(css,/scale:1\.05;z-index:2/);
+ assert.match(css,/@keyframes homeLetterAdvance/);
+ assert.match(css,/@keyframes homeLetterRetreat/);
+ assert.match(css,/prefers-reduced-motion:reduce[\s\S]*animation:none!important/);
+});

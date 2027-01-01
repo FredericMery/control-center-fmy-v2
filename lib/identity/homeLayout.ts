@@ -162,6 +162,10 @@ export const HOME_SECONDARY_STROKE = 84;
 export function surnameCornerRadius(initial:string):number {
   return "ABKMNRVWXYZ".includes(personalInitial(initial)) ? 7 : 12;
 }
+// Deliberate horizontal swipes only; taps and vertical gestures stay untouched.
+export function isHomeLetterSwipe(dx:number,dy:number):boolean {
+  return Math.abs(dx)>=45 && Math.abs(dx)>Math.abs(dy)*1.35;
+}
 export const HOME_LETTER_GAP = 9;
 export type HomeSecondaryLetter = { initial: string; strokePath: string; tiles: HomeTile[] };
 export type HomeMonogramLayout = HomeLetterLayout & { secondary?: HomeSecondaryLetter; boardWidth?: number };
