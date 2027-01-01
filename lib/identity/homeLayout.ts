@@ -160,12 +160,47 @@ export type HomeSecondaryLetter = { initial: string; strokePath: string; tiles: 
 export type HomeMonogramLayout = HomeLetterLayout & { secondary?: HomeSecondaryLetter; boardWidth?: number };
 
 const secondarySkeleton = (letter: string): Point[][] => {
+  // The B needs a waist between its two lobes; two stacked rectangles
+  // with a shared vertical edge hide this defining silhouette.
+  if(letter==="B") return [[[0,1],[0,0]],[[0,0],[.55,0],[1,.25],[.55,.5],[0,.5]],[[0,.5],[.55,.5],[1,.75],[.55,1],[0,1]]];
   if(letter==="A") return [[[0,1],[.5,0],[1,1]],[[.21,.58],[.79,.58]]];
   if(letter==="M") return [[[0,1],[0,0],[.5,.5],[1,0],[1,1]]];
   if(letter==="F") return [[[0,1],[0,0],[1,0]],[[0,.5],[.82,.5]]];
   const skeleton=skeletons[letter] || skeletons.H;
   return skeleton.paths.map(path=>path.split(" ").map(key=>[Number(key[0])/2,Number(key[1])/4] as Point));
 };
+// Distinguishing features, in each glyph's own normalized coordinates.
+// Each group matters independently: e.g. both bowls of B, not its stem.
+// Nothing here changes the actual path or the size of the clickable tools.
+const characteristicFeatures:Record<string,Point[][]>={
+  A:[[[.5,0],[.3,.4],[.7,.4]],[[.25,.58],[.5,.58],[.75,.58]]],
+  B:[[[.7,.08],[1,.25],[.7,.42]],[[.7,.58],[1,.75],[.7,.92]]],
+  C:[[[1,0],[.5,0]],[[1,1],[.5,1]],[[0,.4],[0,.6]]],
+  D:[[[.5,0],[.75,.125],[1,.25]],[[1,.5],[1,.75],[.75,.875]]],
+  E:[[[.5,0],[1,0]],[[.5,.5],[1,.5]],[[.5,1],[1,1]]],
+  F:[[[.5,0],[1,0]],[[.4,.5],[.82,.5]]],
+  G:[[[1,0],[.5,0]],[[1,.75],[1,.5],[.5,.5]]],
+  H:[[[0,.25],[0,.75]],[[1,.25],[1,.75]],[[.35,.5],[.65,.5]]],
+  I:[[[0,0],[1,0]],[[0,1],[1,1]],[[.5,.35],[.5,.65]]],
+  J:[[[1,.55],[1,1]],[[.5,1],[0,1],[0,.75]]],
+  K:[[[1,0],[.5,.25]],[[.5,.75],[1,1]]],
+  L:[[[0,.6],[0,1]],[[.5,1],[1,1]]],
+  M:[[[0,0],[.25,.25]],[[.5,.5],[.75,.25],[1,0]]],
+  N:[[[0,0],[.5,.5],[1,1]],[[1,0],[1,.25]]],
+  O:[[[0,.2],[0,.8]],[[.3,0],[.7,0]],[[1,.2],[1,.8]],[[.3,1],[.7,1]]],
+  P:[[[.5,0],[1,0]],[[1,.25],[1,.5],[.5,.5]]],
+  Q:[[[.3,0],[.7,0]],[[1,.2],[1,.6]],[[.65,.65],[1,1]]],
+  R:[[[.5,0],[1,0],[1,.25],[1,.5]],[[.75,.75],[1,1]]],
+  S:[[[1,0],[0,0],[0,.25]],[[0,.5],[.5,.5],[1,.5]],[[1,.75],[1,1],[0,1]]],
+  T:[[[0,0],[.5,0],[1,0]],[[.5,.4],[.5,.8]]],
+  U:[[[0,.5],[0,1]],[[.3,1],[.7,1]],[[1,.5],[1,1]]],
+  V:[[[.25,.5],[.5,1],[.75,.5]]],
+  W:[[[0,1],[.25,.75]],[[.5,.5],[.75,.75],[1,1]]],
+  X:[[[0,0],[.25,.25],[.75,.75],[1,1]],[[1,0],[.75,.25],[.25,.75],[0,1]]],
+  Y:[[[0,0],[.25,.25],[.5,.5]],[[1,0],[.75,.25]],[[.5,.75],[.5,1]]],
+  Z:[[[.3,0],[1,0]],[[.75,.25],[.25,.75]],[[0,1],[.7,1]]],
+};
+const rightSignature=new Set(["B","C","D","E","F","G","K","L","P","Q","R"]);
 const segmentDistanceSquared=(p:Point,a:Point,b:Point) => {
   const x=b[0]-a[0],y=b[1]-a[1],d=x*x+y*y;
   const t=d?Math.max(0,Math.min(1,((p[0]-a[0])*x+(p[1]-a[1])*y)/d)):0;
@@ -196,8 +231,13 @@ export function homeMonogramLayout(first:string,surname:string):HomeMonogramLayo
   // Prefer the available space around the first letter. Permit overlap
   // between the illuminated contours when it gives a more useful layout.
   const inside=primaryContainment(initial,primary);
-  const best:{score:number;layout?:HomeSecondaryLetter;boardWidth?:number}={score:-Infinity};
+  const best:{score:number;recognition:number;average:number;layout?:HomeSecondaryLetter;boardWidth?:number}={score:-Infinity,recognition:0,average:0};
   const evaluate=(x:number,y:number,w:number,h:number,boardWidth=HOME_BOARD_WIDTH)=>{
+    const rim=HOME_SECONDARY_STROKE/2;
+    if(x<rim||y<rim||x+w+rim>boardWidth||y+h+rim>HOME_BOARD_HEIGHT)return;
+    // A compact B loses the notch between its two lobes under the
+    // thick luminous rim. Keep sufficient height for its silhouette.
+    if(second==="B"&&(h<132||w<108))return;
     const paths=skeleton.map(path=>path.map(([px,py])=>[x+px*w,y+py*h] as Point));
     const vertices=paths.flat();
     const samples:Point[]=[];
@@ -207,7 +247,24 @@ export function homeMonogramLayout(first:string,surname:string):HomeMonogramLayo
       for(let j=0;j<=n;j++)samples.push([a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n]);
     }
     const visible=samples.filter(p=>!inside(p)).length/Math.max(1,samples.length);
-    if(visible<.54)return;
+    if(visible<(second==="B"?.23:.38))return;
+    const features=(characteristicFeatures[second]||characteristicFeatures.H).map(group=>
+      group.reduce((sum,[px,py])=>{
+        const p:Point=[x+px*w,y+py*h];
+        // Reward a visible center AND room around the defining edge.
+        // The small clearance prevents a primary stroke from swallowing it.
+        if(second==="B"){
+          const rim:Point=[p[0]+HOME_SECONDARY_STROKE*.4,p[1]];
+          return sum+(!inside(p)?1:0)*.35+(!inside(rim,2)?1:0)*.65;
+        }
+        return sum+(!inside(p,0)?1:0)*.7+(!inside(p,HOME_SECONDARY_STROKE*.24)?1:0)*.3;
+      },0)/group.length);
+    const recognition=Math.min(...features);
+    const average=features.reduce((a,b)=>a+b,0)/features.length;
+    const side=rightSignature.has(second)?(x+w/2)/boardWidth:0;
+    // A letter with a right-side signature belongs on the right, rather
+    // than exposing its generic stem to the left of the first letter.
+    if(second==="B"&&initial==="A"&&x+w/2<HOME_BOARD_WIDTH*.60)return;
     const clear=samples.filter(p=>!inside(p,HOME_SECONDARY_STROKE/2+HOME_LETTER_GAP)).length/Math.max(1,samples.length);
     const valid=(p:Point)=>p[0]>=HOME_TILE_WIDTH/2+3&&p[0]<=boardWidth-HOME_TILE_WIDTH/2-3&&
       p[1]>=HOME_TILE_HEIGHT/2+3&&p[1]<=HOME_BOARD_HEIGHT-HOME_TILE_HEIGHT/2-3&&
@@ -217,10 +274,10 @@ export function homeMonogramLayout(first:string,surname:string):HomeMonogramLayo
     const candidates=[...vertices,...samples].filter(valid);
     const slots:Point[]=[];
     for(const p of candidates)if(slots.length<4&&slots.every(q=>separated(p,q)))slots.push(p);
-    const score=slots.length*8+visible*7+clear*4+(x+w/2)/boardWidth*1.1+(y+h/2)/HOME_BOARD_HEIGHT*.7
-      -(boardWidth-HOME_BOARD_WIDTH)*.15;
+    const score=recognition*32+average*18+slots.length*6+visible*4+clear*2+side*7+
+      (w+h)/300*3+(second==="B"?h/158.7*6:0)+(y+h/2)/HOME_BOARD_HEIGHT*.7-(boardWidth-HOME_BOARD_WIDTH)*.12;
     const layout={initial:second,strokePath:paths.map(pathFrom).join(" "),tiles:slots.sort((a,b)=>a[1]-b[1]||a[0]-b[0]).map(p=>tile(...p))};
-    if(score>best.score){best.score=score;best.layout=layout;best.boardWidth=boardWidth;}
+    if(score>best.score){best.score=score;best.recognition=recognition;best.average=average;best.layout=layout;best.boardWidth=boardWidth;}
     return layout;
   };
   // F + M: keep the successful layout in the lower-right opening. Other
@@ -230,15 +287,19 @@ export function homeMonogramLayout(first:string,surname:string):HomeMonogramLayo
     if(layout&&layout.tiles.length>=3) return {...primary,secondary:layout};
   }
   const margin=HOME_SECONDARY_STROKE/2+4;
-  for(const [w,h] of [[132,108],[130,138],[108,114],[96,90],[80,78]]){
+  // A 15% enlargement is available when it reveals the characteristic
+  // contour. The primary letter and the universal tile size stay intact.
+  const sizes=[[132,108],[130,138],[108,114],[96,90],[80,78],[151.8,124.2],[149.5,158.7]];
+  for(const [w,h] of sizes){
     const maxX=HOME_BOARD_WIDTH-margin-w,maxY=HOME_BOARD_HEIGHT-margin-h;
     for(let x=margin;x<=maxX;x+=16)for(let y=margin;y<=maxY;y+=16)evaluate(x,y,w,h);
+    evaluate(maxX,margin,w,h);
     evaluate(maxX,maxY,w,h);
   }
-  if(best.layout&&best.layout.tiles.length>=2)return {...primary,secondary:best.layout};
+  if(best.layout&&best.layout.tiles.length>=2&&(best.recognition>=.65||(best.recognition>=.45&&best.average>=.70)))return {...primary,secondary:best.layout};
   // If even a partly overlapping compact layout cannot accommodate enough
   // tools, allow a little extra width rather than shrinking individual cards.
-  for(const [w,h] of [[126,112],[108,100],[96,90]]){
+  for(const [w,h] of [[126,112],[108,100],[96,90],[144.9,128.8],[149.5,158.7]]){
     for(let x=HOME_BOARD_WIDTH-margin-w;x<=HOME_BOARD_WIDTH+margin+20;x+=16){
       const boardWidth=Math.max(HOME_BOARD_WIDTH,x+w+margin);
       for(const y of [180,220,260,HOME_BOARD_HEIGHT-margin-h])evaluate(x,y,w,h,boardWidth);

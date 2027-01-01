@@ -184,3 +184,29 @@ test('les contours peuvent se chevaucher sans modifier la taille des modules ni 
  assert.match(page,/roundedHomeStroke\(letterLayout.secondary.strokePath,12\)/);
  assert.match(page,/roundedHomeStroke\(letterLayout.strokePath\)/);
 });
+
+test('A/B : les deux lobes caractéristiques du B sont visibles à droite du A',()=>{
+ const l=layouts.homeMonogramLayout('Alisson','Bernard');
+ const coords=[...l.secondary.strokePath.matchAll(/[ML](-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)].map(m=>[+m[1],+m[2]]);
+ const left=Math.min(...coords.map(p=>p[0])),right=Math.max(...coords.map(p=>p[0]));
+ const top=Math.min(...coords.map(p=>p[1])),bottom=Math.max(...coords.map(p=>p[1]));
+ assert.ok(left>=180 && right>=300);
+ assert.ok(bottom-top>=132 && bottom-top<=158.7+.001);
+ assert.ok(right-left<=151.8+.001);
+ assert.equal(l.boardWidth,undefined);
+ const tips=coords.filter(p=>Math.abs(p[0]-right)<.001);
+ assert.equal(tips.length,2);
+ assert.ok(tips[1][1]>tips[0][1]);
+ // The front A stays exactly as in the validated rounded preview.
+ assert.equal(l.strokePath,layouts.homeLetterLayout('A').strokePath);
+ assert.ok(l.secondary.tiles.length>=2);
+});
+test('les initiales secondaires restent plus petites et leurs tracés gardent des angles arrondis',()=>{
+ for(const a of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'){
+   const l=layouts.homeMonogramLayout('A',a);
+   const coords=[...l.secondary.strokePath.matchAll(/[ML](-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)].map(m=>[+m[1],+m[2]]);
+   assert.ok(Math.max(...coords.map(p=>p[0]))-Math.min(...coords.map(p=>p[0]))<=151.8+.001,a);
+   assert.ok(Math.max(...coords.map(p=>p[1]))-Math.min(...coords.map(p=>p[1]))<=158.7+.001,a);
+   assert.doesNotMatch(layouts.roundedHomeStroke(l.secondary.strokePath,12),/NaN|Infinity/,a);
+ }
+});
