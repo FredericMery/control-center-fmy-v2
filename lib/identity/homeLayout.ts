@@ -2,8 +2,12 @@ import { personalInitial } from "./personalBrand";
 
 export const HOME_BOARD_WIDTH = 360;
 export const HOME_BOARD_HEIGHT = 420;
-export const HOME_TILE_WIDTH = 64;
-export const HOME_TILE_HEIGHT = 46;
+export const HOME_TILE_WIDTH = 56;
+export const HOME_TILE_HEIGHT = 40;
+// Preserve the approved spacing, slot selection and letter imbrication.
+// Only the visible modules get smaller.
+const HOME_SLOT_WIDTH = 64;
+const HOME_SLOT_HEIGHT = 46;
 export const HOME_STROKE_WIDTH = 114;
 export const HOME_ADD_DIAMETER = 62;
 export type TileShape = "rounded";
@@ -120,14 +124,14 @@ export function homeLetterLayout(initial: string): HomeLetterLayout {
   for (const path of paths) {
     for (let i=1;i<path.length;i++) {
       const [x0,y0]=path[i-1], [x1,y1]=path[i];
-      const divisions = Math.floor(Math.max(Math.abs(x1-x0)/(HOME_TILE_WIDTH+6), Math.abs(y1-y0)/(HOME_TILE_HEIGHT+6)));
+      const divisions = Math.floor(Math.max(Math.abs(x1-x0)/(HOME_SLOT_WIDTH+6), Math.abs(y1-y0)/(HOME_SLOT_HEIGHT+6)));
       for(let j=1;j<divisions;j++) extras.push([x0+(x1-x0)*j/divisions,y0+(y1-y0)*j/divisions]);
     }
   }
   const fits = (p: Point, selected: Point[]) =>
-    (Math.abs(p[0]-addPoint[0]) >= (HOME_TILE_WIDTH+HOME_ADD_DIAMETER)/2+4 ||
-     Math.abs(p[1]-addPoint[1]) >= (HOME_TILE_HEIGHT+HOME_ADD_DIAMETER)/2+4) &&
-    selected.every(q => Math.abs(p[0]-q[0]) >= HOME_TILE_WIDTH+6 || Math.abs(p[1]-q[1]) >= HOME_TILE_HEIGHT+6);
+    (Math.abs(p[0]-addPoint[0]) >= (HOME_SLOT_WIDTH+HOME_ADD_DIAMETER)/2+4 ||
+     Math.abs(p[1]-addPoint[1]) >= (HOME_SLOT_HEIGHT+HOME_ADD_DIAMETER)/2+4) &&
+    selected.every(q => Math.abs(p[0]-q[0]) >= HOME_SLOT_WIDTH+6 || Math.abs(p[1]-q[1]) >= HOME_SLOT_HEIGHT+6);
   const selected: Point[] = [];
   for(const p of [...original,...extras]) {
     if(selected.length===HOME_MODULE_ORDER.length) break;
@@ -155,6 +159,9 @@ export function surnameFromMetadata(metadata: Record<string, unknown> | undefine
 }
 
 export const HOME_SECONDARY_STROKE = 84;
+export function surnameCornerRadius(initial:string):number {
+  return "ABKMNRVWXYZ".includes(personalInitial(initial)) ? 7 : 12;
+}
 export const HOME_LETTER_GAP = 9;
 export type HomeSecondaryLetter = { initial: string; strokePath: string; tiles: HomeTile[] };
 export type HomeMonogramLayout = HomeLetterLayout & { secondary?: HomeSecondaryLetter; boardWidth?: number };
@@ -220,7 +227,7 @@ function primaryContainment(initial:string, primary:HomeLetterLayout): (p:Point,
   };
 }
 const center=(t:HomeTile):Point=>[t.x+t.w/2,t.y+t.h/2];
-const separated=(p:Point,q:Point)=>Math.abs(p[0]-q[0])>=HOME_TILE_WIDTH+5 || Math.abs(p[1]-q[1])>=HOME_TILE_HEIGHT+5;
+const separated=(p:Point,q:Point)=>Math.abs(p[0]-q[0])>=HOME_SLOT_WIDTH+5 || Math.abs(p[1]-q[1])>=HOME_SLOT_HEIGHT+5;
 
 export function homeMonogramLayout(first:string,surname:string):HomeMonogramLayout {
   const initial=personalInitial(first), primary=homeLetterLayout(initial);
@@ -266,11 +273,11 @@ export function homeMonogramLayout(first:string,surname:string):HomeMonogramLayo
     // than exposing its generic stem to the left of the first letter.
     if(second==="B"&&initial==="A"&&x+w/2<HOME_BOARD_WIDTH*.60)return;
     const clear=samples.filter(p=>!inside(p,HOME_SECONDARY_STROKE/2+HOME_LETTER_GAP)).length/Math.max(1,samples.length);
-    const valid=(p:Point)=>p[0]>=HOME_TILE_WIDTH/2+3&&p[0]<=boardWidth-HOME_TILE_WIDTH/2-3&&
-      p[1]>=HOME_TILE_HEIGHT/2+3&&p[1]<=HOME_BOARD_HEIGHT-HOME_TILE_HEIGHT/2-3&&
+    const valid=(p:Point)=>p[0]>=HOME_SLOT_WIDTH/2+3&&p[0]<=boardWidth-HOME_SLOT_WIDTH/2-3&&
+      p[1]>=HOME_SLOT_HEIGHT/2+3&&p[1]<=HOME_BOARD_HEIGHT-HOME_SLOT_HEIGHT/2-3&&
       !inside(p,8)&&occupied.every(q=>separated(p,q))&&
-      (Math.abs(p[0]-add[0])>=(HOME_TILE_WIDTH+HOME_ADD_DIAMETER)/2+4||
-       Math.abs(p[1]-add[1])>=(HOME_TILE_HEIGHT+HOME_ADD_DIAMETER)/2+4);
+      (Math.abs(p[0]-add[0])>=(HOME_SLOT_WIDTH+HOME_ADD_DIAMETER)/2+4||
+       Math.abs(p[1]-add[1])>=(HOME_SLOT_HEIGHT+HOME_ADD_DIAMETER)/2+4);
     const candidates=[...vertices,...samples].filter(valid);
     const slots:Point[]=[];
     for(const p of candidates)if(slots.length<4&&slots.every(q=>separated(p,q)))slots.push(p);

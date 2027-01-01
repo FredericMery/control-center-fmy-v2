@@ -77,7 +77,7 @@ test('la lettre reste interactive et reprend la palette officielle de H+',()=>{
 test('pictogrammes affinés, même taille pour tous les modules et halo inchangé',()=>{
  const css=fs.readFileSync('app/dashboard/dashboard-home.module.css','utf8');
  const style=css.slice(css.indexOf('/* H+ signature dashboard'));
- assert.match(style,/\.markTileLink svg\s*\{ width:var\(--home-tool-icon-size\);height:var\(--home-tool-icon-size\)/);
+ assert.match(style,/\.markTileLink svg\s*\{ width:min\(var\(--home-tool-icon-size\),calc\(13 \* 100cqw \/ var\(--home-board-width,360\)\)\);height:min\(var\(--home-tool-icon-size\),calc\(13 \* 100cqw \/ var\(--home-board-width,360\)\)\)/);
  assert.doesNotMatch(style,/data-(?:compact|narrow)[^\n]*svg\s*\{/);
  assert.match(style,/--home-icon-size:15px/);
  assert.match(style,/\.identityBoard::before[^}]*radial-gradient/);
@@ -150,8 +150,8 @@ test('F/M : deux liserés séparés par un espace, quatre modules identiques dis
  assert.ok(Math.min(...points.map(p=>p[1]))-half-225>=layouts.HOME_LETTER_GAP);
  assert.equal(l.secondary.tiles.length,4);
  assert.equal(l.boardWidth,undefined);
- assert.equal(layouts.HOME_TILE_WIDTH,64);
- assert.equal(layouts.HOME_TILE_HEIGHT,46);
+ assert.equal(layouts.HOME_TILE_WIDTH,56);
+ assert.equal(layouts.HOME_TILE_HEIGHT,40);
 });
 
 test('tracés longs : angles arrondis par un seul raccord, pas de petits segments',()=>{
@@ -181,7 +181,7 @@ test('les contours peuvent se chevaucher sans modifier la taille des modules ni 
  assert.ok(xs.some(x=>Math.abs(x-64)<layouts.HOME_STROKE_WIDTH/2+layouts.HOME_SECONDARY_STROKE/2));
  const page=fs.readFileSync('app/dashboard/page.tsx','utf8');
  assert.ok(page.indexOf('data-secondary-initial')<page.indexOf('letterLayout.outline ?'));
- assert.match(page,/roundedHomeStroke\(letterLayout.secondary.strokePath,12\)/);
+ assert.match(page,/roundedHomeStroke\(letterLayout.secondary.strokePath,surnameCornerRadius\(letterLayout.secondary.initial\)\)/);
  assert.match(page,/roundedHomeStroke\(letterLayout.strokePath\)/);
 });
 
@@ -209,4 +209,18 @@ test('les initiales secondaires restent plus petites et leurs tracés gardent de
    assert.ok(Math.max(...coords.map(p=>p[1]))-Math.min(...coords.map(p=>p[1]))<=158.7+.001,a);
    assert.doesNotMatch(layouts.roundedHomeStroke(l.secondary.strokePath,12),/NaN|Infinity/,a);
  }
+});
+
+test('accueil sans défilement : cadre borné au viewport, scène flexible et lettre qui tient en hauteur',()=>{
+ const css=fs.readFileSync('app/dashboard/dashboard-home.module.css','utf8');
+ const style=css.slice(css.indexOf('/* H+ signature dashboard'));
+ const page=fs.readFileSync('app/dashboard/page.tsx','utf8');
+ assert.match(style,/height:100dvh;max-height:100dvh;min-height:0/);
+ assert.match(style,/overflow:hidden;overflow:clip/);
+ assert.match(style,/\.identityStage[^}]*flex:1 1 0[^}]*min-height:0[^}]*container-type:size/);
+ assert.match(style,/calc\(100cqh \* var\(--home-board-ratio/);
+ assert.match(page,/className=\{styles.identityStage\}/);
+ assert.match(style,/\.toolsSheet[^}]*overflow-y:auto/);
+ assert.equal(layouts.surnameCornerRadius('B'),7);
+ assert.equal(layouts.surnameCornerRadius('C'),12);
 });
