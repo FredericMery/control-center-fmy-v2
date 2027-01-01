@@ -52,3 +52,19 @@ test('Classic view fits the stage and retains historical actions',()=>{
   assert.match(css,/\.classicRadial[^}]*height:var\(--classic-dial-diameter\)/);
   assert.match(page,/className=\{styles.identityStage\}/);
 });
+
+test('The module centers and depth swaps are SVG coordinates, not HTML percentages',()=>{
+  const page=fs.readFileSync('app/dashboard/page.tsx','utf8');
+  const css=fs.readFileSync('app/dashboard/dashboard-home.module.css','utf8');
+  const scene=page.slice(page.indexOf('role="group" aria-label="Modules et ajout rapide"'),page.indexOf('<HomeSceneAdd tile='));
+  assert.match(scene,/<HomeSceneTile key=\{module.id\}/);
+  assert.match(scene,/<HomeSceneTile key=\{tool.id\}/);
+  assert.match(page,/transform=\{\x60translate\(\$\{x\} \$\{y\}\) scale\(\$\{scale\}\)\x60\}/);
+  assert.match(page,/<svg x=\{-w\/2\} y=\{-h\/2\} width=\{w\} height=\{h\}/);
+  assert.doesNotMatch(page,/function homeTileStyle/);
+  assert.match(css,/\.sceneTile,\.sceneAdd \{transform-box:view-box;transform-origin:0 0/);
+  const a=display.homeScenePlacement({x:10,y:100,w:56,h:40},{x:25,y:30,scale:.6,tileScale:.8});
+  assert.equal(a.x,47.8);
+  assert.equal(a.y,102);
+  assert.equal(a.scale,.8);
+});

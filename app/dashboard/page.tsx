@@ -4,9 +4,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import Link from "next/link";
 import styles from "./dashboard-home.module.css";
 import { useHomeDisplay } from "./home-display";
-import { fitHomeMonogram } from "@/lib/identity/homeDisplay";
+import { fitHomeMonogram, homeScenePlacement } from "@/lib/identity/homeDisplay";
 import { firstNameFromMetadata, personalInitial } from "@/lib/identity/personalBrand";
-import { homeCanonicalMonogram, homePlanePoint, isHomeLetterSwipe, roundedHomeStroke, surnameFromMetadata, HOME_MODULE_ORDER, HOME_BOARD_WIDTH, HOME_BOARD_HEIGHT, HOME_STROKE_WIDTH, HOME_ADD_DIAMETER, TILE_PATHS, type HomeTile, type HomePlane, type HomeLetterLayout } from "@/lib/identity/homeLayout";
+import { homeCanonicalMonogram, isHomeLetterSwipe, roundedHomeStroke, surnameFromMetadata, HOME_MODULE_ORDER, HOME_BOARD_WIDTH, HOME_BOARD_HEIGHT, HOME_STROKE_WIDTH, HOME_ADD_DIAMETER, TILE_PATHS, type HomeTile, type HomePlane, type HomeLetterLayout } from "@/lib/identity/homeLayout";
 import { useTaskStore } from "@/store/taskStore";
 import { useNotificationStore } from "@/store/notificationStore";
 import { MODULE_LABELS } from "@/lib/notifications/presentation";
@@ -1763,7 +1763,7 @@ export default function DashboardPage() {
           className={styles.identityBoard} data-initial={initial}
           data-front-letter={letterLayout.secondary ? (surnameInFront ? "surname" : "primary") : undefined}
           style={{width:boardSize.width,height:boardSize.height,visibility:boardSize.width>0&&boardSize.height>0?"visible":"hidden","--home-board-ratio":boardWidth/HOME_BOARD_HEIGHT,"--home-board-width":boardWidth,"--home-render-width":`${boardSize.width}px`} as CSSProperties}>
-          <svg className={styles.identityGlyph} viewBox={`0 0 ${boardWidth} ${HOME_BOARD_HEIGHT}`} aria-hidden="true">
+          <svg className={`${styles.identityGlyph} ${styles.identityScene}`} width={boardSize.width} height={boardSize.height} viewBox={`0 0 ${boardWidth} ${HOME_BOARD_HEIGHT}`} role="group" aria-label="Modules et ajout rapide">
             <defs>
               {/* The installed icon is immutable. Reuse its palette only on the interactive home. */}
               <linearGradient id="home-identity-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -1782,31 +1782,25 @@ export default function DashboardPage() {
                 <stop offset="45%" stopColor="#4398ff" stopOpacity=".13" />
                 <stop offset="100%" stopColor="#bd75ff" stopOpacity=".12" />
               </linearGradient>
+              <radialGradient id="home-scene-orb-fill" cx="34%" cy="25%" r="80%">
+                <stop offset="0%" stopColor="#4398ff"/><stop offset="30%" stopColor="#164b8e"/>
+                <stop offset="60%" stopColor="#11295b"/><stop offset="100%" stopColor="#060b25"/>
+              </radialGradient>
+              <radialGradient id="home-scene-orb-light" cx="29%" cy="15%" r="50%">
+                <stop stopColor="#effdff" stopOpacity=".4"/><stop offset="100%" stopColor="#effdff" stopOpacity="0"/>
+              </radialGradient>
             </defs>
             {surnameInFront ? [primaryGlyph, surnameGlyph] : [surnameGlyph, primaryGlyph]}
             <ellipse cx="180" cy="210" rx="157" ry="49" transform="rotate(-23 180 210)" fill="none" stroke="url(#home-identity-gradient)" strokeWidth="1.5" opacity=".48" />
-          </svg>
           {[...cards].sort((a,b) => HOME_MODULE_ORDER.indexOf(a.id)-HOME_MODULE_ORDER.indexOf(b.id)).slice(0,homeTiles.length).map((module, index) => {
             const count = countsAvailable ? moduleNotifications[module.id] : 0;
             const label = MODULE_LABELS[module.id];
             const tile = homeTiles[index];
-            return (
-              <div key={module.id} className={styles.markTile} data-letter={index<letterLayout.tiles.length ? "primary" : "surname"}
-                style={{ ...homeTileStyle(tile,boardWidth), ...homeTileMotionStyle(tile,index<letterLayout.tiles.length ? activeDepth?.primary : activeDepth?.surname,letterLayout.secondary ? (index<letterLayout.tiles.length ? 1.05 : .96) : 1), "--module-accent": DASHBOARD_MODULE_THEMES[module.id].accent } as CSSProperties}>
-                <HomeTileSurface shape={tile.shape} id={module.id} />
-                <Link href={module.link} className={styles.markTileLink} aria-label={label}>
-                  <HomeIcon name={module.id} />
-                  <span>{label}</span>
-                </Link>
-                {count > 0 && (
-                  <Link href={`/dashboard/notifications?module=${module.id}`}
-                    className={styles.moduleBadgeLink}
-                    aria-label={`${label} : ${count} notification${count > 1 ? "s" : ""} non lue${count > 1 ? "s" : ""}`}>
-                    <span className={styles.moduleBadge}>{count > 99 ? "99+" : count}</span>
-                  </Link>
-                )}
-              </div>
-            );
+            const primary = index<letterLayout.tiles.length;
+            return <HomeSceneTile key={module.id} id={module.id} label={label} tile={tile}
+              letter={primary?"primary":"surname"} plane={primary?activeDepth?.primary:activeDepth?.surname}
+              initialScale={letterLayout.secondary?(primary?1.05:.96):1}
+              accent={DASHBOARD_MODULE_THEMES[module.id].accent} href={module.link} count={count}/>;
           })}
           {letterLayout.secondary && [
             {id:"assistant",label:"Assistant",accent:"#A7BDEB",action:openAssistantModal},
@@ -1815,18 +1809,13 @@ export default function DashboardPage() {
             {id:"propositions",label:"Propositions",accent:"#DDB4E4",action:() => setPropositionsOpen(true)},
           ].slice(0,Math.max(0,homeTiles.length-cards.length)).map((tool,index)=>{
             const tile=homeTiles[cards.length+index];
-            return (
-              <div key={tool.id} className={styles.markTile} data-letter={cards.length+index<letterLayout.tiles.length ? "primary" : "surname"} style={{...homeTileStyle(tile,boardWidth),...homeTileMotionStyle(tile,cards.length+index<letterLayout.tiles.length ? activeDepth?.primary : activeDepth?.surname,cards.length+index<letterLayout.tiles.length ? 1.05 : .96),"--module-accent":tool.accent} as CSSProperties}>
-                <HomeTileSurface shape={tile.shape} id={tool.id} />
-                <button type="button" className={styles.markTileLink} aria-label={tool.label} onClick={()=>void tool.action()}>
-                  <HomeIcon name={tool.id} /><span>{tool.label}</span>
-                </button>
-              </div>
-            );
+            const primary = cards.length+index<letterLayout.tiles.length;
+            return <HomeSceneTile key={tool.id} id={tool.id} label={tool.label} tile={tile}
+              letter={primary?"primary":"surname"} plane={primary?activeDepth?.primary:activeDepth?.surname}
+              initialScale={primary?1.05:.96} accent={tool.accent} onAction={()=>void tool.action()}/>;
           })}
-          <button type="button" className={styles.markAdd} style={{...homeTileStyle(letterLayout.add,boardWidth), ...homeAddMotionStyle(letterLayout.add,activeDepth?.add), "--home-add-diameter": `${HOME_ADD_DIAMETER/letterLayout.add.w*100}%`} as CSSProperties} onClick={() => setQuickCreateOpen(true)} aria-label="Ajouter — ajout rapide" title="Ajouter" aria-expanded={quickCreateOpen}>
-            <span className={styles.markAddOrb}><span className={styles.markAddPlus}><HomeIcon name="plus" /></span></span>
-          </button>
+          <HomeSceneAdd tile={letterLayout.add} target={activeDepth?.add} open={quickCreateOpen} onAction={()=>setQuickCreateOpen(true)}/>
+          </svg>
         </section>
         </div>
         )}
@@ -2632,10 +2621,6 @@ export default function DashboardPage() {
   );
 }
 
-function homeTileStyle(tile: HomeTile, boardWidth: number): CSSProperties {
-  return { left: (tile.x/boardWidth*100)+"%", top: (tile.y/HOME_BOARD_HEIGHT*100)+"%", width: (tile.w/boardWidth*100)+"%", height: (tile.h/HOME_BOARD_HEIGHT*100)+"%" };
-}
-
 // Both planes have the same foreground alphabet: identical silhouette,
  // rounded joins, stroke widths, bevel and gradient, at every scale.
 function homeLetterGlyph(letter:HomeLetterLayout,key:"primary"|"surname",plane?:HomePlane,secondaryInitial?:string) {
@@ -2657,15 +2642,48 @@ function homeGlyphMotionStyle(plane?:HomePlane):CSSProperties {
   return {transform: plane ? `translate(${plane.x}px,${plane.y}px) scale(${plane.scale})` : "translate(0px,0px) scale(1)"};
 }
 
-function homeTileMotionStyle(tile:HomeTile,plane:HomePlane|undefined,initialScale:number):CSSProperties {
-  const x=tile.x+tile.w/2,y=tile.y+tile.h/2;
-  const [toX,toY]=plane?homePlanePoint(plane,[x,y]):[x,y];
-  return {transform:`translate(${(toX-x)/tile.w*100}%,${(toY-y)/tile.h*100}%) scale(${plane?.tileScale??initialScale})`};
+function sceneTransform(x:number,y:number,scale=1) {
+  return `translate(${x}px,${y}px) scale(${scale})`;
 }
 
-function homeAddMotionStyle(tile:HomeTile,target?:[number,number]):CSSProperties {
-  const x=tile.x+tile.w/2,y=tile.y+tile.h/2;
-  return {transform:`translate(${((target?.[0]??x)-x)/tile.w*100}%,${((target?.[1]??y)-y)/tile.h*100}%)`};
+function HomeSceneTile({id,label,tile,plane,initialScale,letter,accent,href,count=0,onAction}:{
+  id:string;label:string;tile:HomeTile;plane?:HomePlane;initialScale:number;
+  letter:"primary"|"surname";accent:string;href?:string;count?:number;onAction?:()=>void;
+}) {
+  const {x,y,scale}=homeScenePlacement(tile,plane,initialScale);
+  const w=tile.w,h=tile.h;
+  const fontSize=Math.min(10, (w-6)/(Math.max(1,label.length)*.56));
+  const iconSize=13;
+  const content=<>
+    <svg x={-w/2} y={-h/2} width={w} height={h} viewBox="0 0 100 100" preserveAspectRatio="none" className={styles.sceneTileSurface} aria-hidden="true">
+      <defs><linearGradient id={`tile-fill-${id}`} x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stopColor="var(--tile-top)"/><stop offset="100%" stopColor="var(--tile-bottom)"/></linearGradient></defs>
+      <path d={TILE_PATHS[tile.shape]} fill={`url(#tile-fill-${id})`} className={styles.moduleSurface} vectorEffect="non-scaling-stroke"/>
+    </svg>
+    <HomeIcon name={id} placement={{x:-iconSize/2,y:-h/2+6,width:iconSize,height:iconSize}}/>
+    <text className={styles.sceneTileLabel} x={0} y={h/2-7} textAnchor="middle" fontSize={fontSize}>{label}</text>
+    <rect className={styles.sceneHit} x={-w/2} y={-h/2} width={w} height={h} rx={6} fill="transparent"/>
+  </>;
+  return <g className={styles.sceneTile} data-letter={letter}
+    transform={`translate(${x} ${y}) scale(${scale})`}
+    style={{transform:sceneTransform(x,y,scale),"--module-accent":accent} as CSSProperties}>
+    {href ? <Link className={styles.sceneAction} href={href} tabIndex={0} aria-label={label}>{content}</Link>
+      : <g className={styles.sceneAction} role="button" tabIndex={0} aria-label={label} onClick={onAction} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();onAction?.();}}}>{content}</g>}
+    {count>0 && <Link href={`/dashboard/notifications?module=${id}`} className={styles.sceneBadge} tabIndex={0} aria-label={`${label} : ${count} notifications non lues`}>
+      <rect x={w/2-17} y={-h/2-5} width={20} height={15} rx={7} fill={accent} stroke="#111620" strokeWidth={1.5}/>
+      <text x={w/2-7} y={-h/2+5.5} textAnchor="middle" fontSize={8} fontWeight={750} fill="#172131">{count>99?"99+":count}</text>
+    </Link>}
+  </g>;
+}
+
+function HomeSceneAdd({tile,target,open,onAction}:{tile:HomeTile;target?:[number,number];open:boolean;onAction:()=>void}) {
+  const x=target?.[0]??tile.x+tile.w/2,y=target?.[1]??tile.y+tile.h/2,r=HOME_ADD_DIAMETER/2;
+  return <g className={styles.sceneAdd} role="button" tabIndex={0} aria-label="Ajouter — ajout rapide" aria-expanded={open}
+    transform={`translate(${x} ${y})`} style={{transform:sceneTransform(x,y)}}
+    onClick={onAction} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();onAction();}}}>
+    <circle r={r} fill="url(#home-scene-orb-fill)" stroke="url(#home-identity-gradient)" strokeWidth={1} className={styles.sceneOrb}/>
+    <circle r={r-2} fill="url(#home-scene-orb-light)" pointerEvents="none"/>
+    <HomeIcon name="plus" placement={{x:-14,y:-14,width:28,height:28}}/>
+  </g>;
 }
 
 function homeSearchMatches(label: string, query: string): boolean {
@@ -2673,19 +2691,7 @@ function homeSearchMatches(label: string, query: string): boolean {
   return normalize(label).includes(normalize(query.trim()));
 }
 
-function HomeTileSurface({shape,id}: {shape:HomeTile["shape"];id:string}) {
-  return <svg className={styles.markTileSurface} width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-    <defs>
-      <linearGradient id={`tile-fill-${id}`} x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stopColor="var(--tile-top)" />
-        <stop offset="100%" stopColor="var(--tile-bottom)" />
-      </linearGradient>
-    </defs>
-    <path d={TILE_PATHS[shape]} fill={`url(#tile-fill-${id})`} className={styles.moduleSurface} vectorEffect="non-scaling-stroke" />
-  </svg>;
-}
-
-function HomeIcon({ name }: { name: string }) {
+function HomeIcon({ name, placement }: { name: string; placement?:{x:number;y:number;width:number;height:number} }) {
   const paths: Record<string, string> = {
     plus: "M12 5v14 M5 12h14",
     home: "M3 10l9-7 9 7v11h-7v-7h-4v7H3z",
@@ -2712,7 +2718,7 @@ function HomeIcon({ name }: { name: string }) {
     settings: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M12 3v2 M12 19v2 M3 12h2 M19 12h2 M5.6 5.6L7 7 M17 17l1.4 1.4 M18.4 5.6L17 7 M7 17l-1.4 1.4",
   };
   return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+    <svg {...placement} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
       <path d={paths[name]} />
     </svg>
   );

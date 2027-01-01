@@ -596,6 +596,24 @@
   .identityBoard[data-front-letter] .markAdd { transition:none; }
 }
 
+/* One SVG viewBox for silhouettes, cards, labels, badges and the add action.
+   Avoid independent HTML percentage dimensions in Safari. */
+.identityScene {z-index:0;pointer-events:auto;}
+.sceneTile,.sceneAdd {transform-box:view-box;transform-origin:0 0;transition:transform .44s cubic-bezier(.22,.75,.22,1);}
+.sceneTile {--tile-top:color-mix(in srgb,var(--module-accent) 13%,#153467);--tile-bottom:color-mix(in srgb,var(--module-accent) 8%,#0a1735);}
+.sceneTileSurface {overflow:visible;pointer-events:none;filter:drop-shadow(0 3px 3px #03091680) drop-shadow(0 0 3px color-mix(in srgb,var(--module-accent) 18%,transparent));}
+.sceneAction,.sceneBadge,.sceneAdd {cursor:pointer;outline:none;}
+.sceneAction > svg:not(.sceneTileSurface) {color:var(--module-accent);pointer-events:none;}
+.sceneTileLabel {fill:#e6edf6;font-weight:500;letter-spacing:-.015em;pointer-events:none;}
+.sceneHit {pointer-events:all;}
+.sceneAction:hover .moduleSurface,.sceneAction:focus-visible .moduleSurface{filter:brightness(1.13);stroke:#b6d2f3;}
+.sceneAction:active,.sceneBadge:active {opacity:.82;}
+.sceneBadge:focus-visible rect,.sceneAdd:focus-visible circle:first-child {stroke:#b6d2f3;stroke-width:2;}
+.sceneAdd {color:#effdff;}
+.sceneOrb {filter:drop-shadow(0 3px 4px #060b2590) drop-shadow(0 0 7px #4398ff66);}
+.sceneAdd > svg {pointer-events:none;filter:drop-shadow(0 0 3px #6de9ff);}
+@media(prefers-reduced-motion:reduce){.sceneTile,.sceneAdd{transition:none;}}
+
 /* Classic alternative: the personalized silhouette and its layout stay untouched. */
 .homeDisplaySwitch {
   flex:0 1 auto;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;

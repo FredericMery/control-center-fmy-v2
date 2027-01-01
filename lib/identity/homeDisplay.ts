@@ -42,3 +42,9 @@ export function fitHomeMonogram(availableWidth:number,availableHeight:number,boa
   const scale=Math.min(availableWidth/boardWidth,availableHeight/boardHeight,430/boardWidth);
   return {width:boardWidth*scale,height:boardHeight*scale};
 }
+
+/** Position in the exact coordinate system of the monogram SVG. */
+export function homeScenePlacement(tile:{x:number;y:number;w:number;h:number},plane?:{x:number;y:number;scale:number;tileScale:number},initialScale=1) {
+  const x=tile.x+tile.w/2,y=tile.y+tile.h/2;
+  return {x:plane?x*plane.scale+plane.x:x,y:plane?y*plane.scale+plane.y:y,scale:plane?.tileScale??initialScale};
+}
