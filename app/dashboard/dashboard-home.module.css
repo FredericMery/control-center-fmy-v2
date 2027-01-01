@@ -497,27 +497,32 @@
 }
 .markTile:hover .moduleSurface { filter:brightness(1.13);stroke:color-mix(in srgb,var(--module-accent) 58%,#255382); }
 .markTileLink {
-  position:relative;z-index:1;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
-  min-width:0;color:#e6edf6;font-size:clamp(9px,2.9vw,12px);font-weight:530;letter-spacing:-.015em;
+  position:relative;z-index:1;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  min-width:0;color:#e6edf6;font-size:clamp(9px,2.7vw,11.5px);font-weight:500;letter-spacing:-.015em;
   text-align:center;line-height:1.15;padding:2px 3px;text-decoration:none;border-radius:12px;
 }
-.markTileLink svg,.markAddPlus svg { width:var(--home-icon-size);height:var(--home-icon-size);flex:none;stroke-width:1.65; }
+.markTileLink svg,.markAddPlus svg { width:var(--home-icon-size);height:var(--home-icon-size);flex:none;stroke-width:1.2; }
 .markTileLink svg { color:var(--module-accent);filter:drop-shadow(0 0 2px color-mix(in srgb,var(--module-accent) 24%,transparent)); }
 .markTileLink span { max-width:100%;overflow-wrap:anywhere; }
 .markTile:active { opacity:.82; }
 .markTile .moduleBadgeLink { top:-5px;right:-3px; }
 .markAdd {
-  --module-accent:#6de9ff;flex-direction:column;gap:6px;color:#effdff;
-  background:transparent;border:0;border-radius:12px;font-weight:650;
+  --module-accent:#6de9ff;color:#effdff;background:transparent;border:0;border-radius:50%;
   transition:transform .16s;
 }
-.addSurface {stroke:#6de9ff;stroke-width:1;transition:fill .16s; }
-.markAdd .markTileSurface { filter:drop-shadow(0 3px 4px #03091670) drop-shadow(0 0 5px #30e5ff60); }
-.markAdd:hover .addSurface { filter:brightness(1.05); }
+.markAddOrb {
+  position:relative;display:grid;place-items:center;flex:none;width:var(--home-add-diameter);aspect-ratio:1;border-radius:50%;
+  border:1px solid transparent;
+  background:radial-gradient(circle at 34% 25%,#4398ff 0%,#164b8e 30%,#11295b 60%,#060b25 100%) padding-box,
+    linear-gradient(140deg,#30e5ff,#4398ff 48%,#bd75ff) border-box;
+  box-shadow:inset 0 2px 6px #6de9ff67,inset 0 -7px 12px #060b2590,0 3px 8px #060b2590,0 0 13px #4398ff66;
+  transition:filter .16s;
+}
+.markAddOrb::before { content:"";position:absolute;inset:5%;border-radius:50%;background:radial-gradient(ellipse at 29% 15%,#effdff68 0%,transparent 42%);pointer-events:none; }
+.markAdd:hover .markAddOrb { filter:brightness(1.13); }
 .markAdd:active { transform:scale(.97); }
-.markAddPlus,.markAddLabel { position:relative;z-index:1; }
-.markAddPlus { display:grid;place-items:center;filter:drop-shadow(0 0 3px #6de9ff); }
-.markAddLabel { font-size:clamp(9px,2.9vw,12px);line-height:1.15;font-weight:620; }
+.markAddPlus { display:grid;place-items:center;position:relative;z-index:1;filter:drop-shadow(0 0 4px #6de9ff); }
+.markAddPlus svg { width:calc(var(--home-icon-size) * 1.24);height:calc(var(--home-icon-size) * 1.24);stroke-width:1.8; }
 .setupShortcut { align-self:center;color:#b5c9e3;font-size:12px;text-decoration:underline; }
 .homeNav {
   display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;width:100%;max-width:430px;margin:0 auto;
@@ -545,9 +550,10 @@
 .toolsSearch svg { width:19px;height:19px;flex:none;color:#aebdd0; }
 .toolsSearch input { width:100%;min-width:0;background:transparent;color:#fff;font-size:16px;outline:none; }
 .toolsGrid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px; }
+.toolsGrid .module svg { stroke-width:1.2; }
 .toolsGrid .module { justify-content:flex-start;padding:11px;min-height:48px;background:#1a2533;border:1px solid #ffffff10;border-radius:12px;font-weight:500; }
 .markTileLink:focus-visible,.markAdd:focus-visible,.homeNavItem:focus-visible,.homeSettings:focus-visible { outline:2px solid #b6d2f3;outline-offset:3px; }
-@media (max-width:350px) { .home{padding-inline:13px;} .headerInner{padding-inline:13px;} .markTileLink,.markAddLabel{font-size:9px;} .homeNavItem{font-size:9px;} }
+@media (max-width:350px) { .home{padding-inline:13px;} .headerInner{padding-inline:13px;} .markTileLink{font-size:9px;} .homeNavItem{font-size:9px;} }
 @media (max-height:740px) { .content{gap:9px;} .home{padding-bottom:max(8px,env(safe-area-inset-bottom));} .greeting{padding-top:3px;} .identityBoard{width:min(100%,430px,calc(59dvh * .857142857));} .homeNavItem{min-height:43px;} }
-@media (max-height:600px) { .greeting h1{font-size:21px;} .greeting p{font-size:13px;} .identityBoard{width:min(100%,430px,calc(50dvh * .857142857));--home-icon-size:15px;} .markTileLink,.markAddLabel{font-size:8px;} .markTileLink,.markAdd{gap:2px;} }
-@media(prefers-reduced-motion:reduce) { .moduleSurface,.markAdd,.addSurface { transition:none; } }
+@media (max-height:600px) { .greeting h1{font-size:21px;} .greeting p{font-size:13px;} .identityBoard{width:min(100%,430px,calc(50dvh * .857142857));--home-icon-size:15px;} .markTileLink{font-size:8px;gap:2px;} }
+@media(prefers-reduced-motion:reduce) { .moduleSurface,.markAdd,.markAddOrb { transition:none; } }

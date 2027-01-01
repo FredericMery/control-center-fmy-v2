@@ -2,9 +2,10 @@ import { personalInitial } from "./personalBrand";
 
 export const HOME_BOARD_WIDTH = 360;
 export const HOME_BOARD_HEIGHT = 420;
-export const HOME_TILE_WIDTH = 90;
-export const HOME_TILE_HEIGHT = 64;
+export const HOME_TILE_WIDTH = 76;
+export const HOME_TILE_HEIGHT = 56;
 export const HOME_STROKE_WIDTH = 114;
+export const HOME_ADD_DIAMETER = 62;
 export type TileShape = "rounded";
 export type HomeTile = { x: number; y: number; w: number; h: number; shape: TileShape };
 export type HomeLetterLayout = { outline?: string; strokePath?: string; add: HomeTile; tiles: HomeTile[] };
@@ -56,7 +57,7 @@ export function homeLetterLayout(initial: string): HomeLetterLayout {
   if (letter === "F") return {
     outline: fOutline,
     add: tile(166,181),
-    tiles: [tile(64,55),tile(180,55),tile(296,55),tile(64,181),tile(268,181),tile(64,270),tile(64,359)],
+    tiles: [tile(53,55),tile(138,55),tile(223,55),tile(64,181),tile(268,181),tile(64,256),tile(64,318),tile(307,55),tile(64,380)],
   };
   if (letter === "A") {
     const left: Point[] = [[64,360],[64,285],[85,210],[120,135],[180,60]];
@@ -70,14 +71,32 @@ export function homeLetterLayout(initial: string): HomeLetterLayout {
   const skeleton = skeletons[letter] || skeletons.H;
   const nodes = skeleton.paths.map(path => path.split(" "));
   const keys = Array.from(new Set(nodes.flat())).filter(key => key !== skeleton.add);
-  // Preserve the outermost points before filling remaining positions on the
-  // strokes, so a busy letter never needs narrower cards.
-  const sorted = keys.sort((a,b) => Number(a[1])-Number(b[1]) || Number(a[0])-Number(b[0]));
-  const selected = sorted.length <= HOME_MODULE_ORDER.length ? sorted : sorted.filter((_,i) => i !== Math.floor(sorted.length/2)).slice(0,HOME_MODULE_ORDER.length);
+  const addPoint = gridPoint(skeleton.add);
+  const original = keys.sort((a,b) => Number(a[1])-Number(b[1]) || Number(a[0])-Number(b[0])).map(gridPoint);
+  const paths = nodes.map(path => path.map(gridPoint));
+  // Search the existing strokes for additional cards without changing the
+  // outline, the card proportions or the central button's clearance.
+  const extras: Point[] = [];
+  for (const path of paths) {
+    for (let i=1;i<path.length;i++) {
+      const [x0,y0]=path[i-1], [x1,y1]=path[i];
+      const divisions = Math.floor(Math.max(Math.abs(x1-x0)/(HOME_TILE_WIDTH+6), Math.abs(y1-y0)/(HOME_TILE_HEIGHT+6)));
+      for(let j=1;j<divisions;j++) extras.push([x0+(x1-x0)*j/divisions,y0+(y1-y0)*j/divisions]);
+    }
+  }
+  const fits = (p: Point, selected: Point[]) =>
+    (Math.abs(p[0]-addPoint[0]) >= (HOME_TILE_WIDTH+HOME_ADD_DIAMETER)/2+4 ||
+     Math.abs(p[1]-addPoint[1]) >= (HOME_TILE_HEIGHT+HOME_ADD_DIAMETER)/2+4) &&
+    selected.every(q => Math.abs(p[0]-q[0]) >= HOME_TILE_WIDTH+6 || Math.abs(p[1]-q[1]) >= HOME_TILE_HEIGHT+6);
+  const selected: Point[] = [];
+  for(const p of [...original,...extras]) {
+    if(selected.length===HOME_MODULE_ORDER.length) break;
+    if(fits(p,selected)) selected.push(p);
+  }
   return {
-    strokePath: nodes.map(path => pathFrom(path.map(gridPoint))).join(" "),
-    add: tile(...gridPoint(skeleton.add)),
-    tiles: selected.map(key => tile(...gridPoint(key))),
+    strokePath: paths.map(pathFrom).join(" "),
+    add: tile(...addPoint),
+    tiles: selected.map(p => tile(...p)),
   };
 }
 

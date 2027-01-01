@@ -18,7 +18,7 @@ test('toutes les lettres disposent de cibles distinctes dans le cadre',()=>{
    for(let i=0;i<tiles.length;i++)for(let j=i+1;j<tiles.length;j++)assert.ok(!overlap(tiles[i],tiles[j]),letter+' '+i+' '+j);
  }
 });
-test('les 26 lettres et Ajouter partagent exactement les mêmes dimensions et la même forme',()=>{
+test('les emplacements des modules sont uniformes pour les 26 lettres',()=>{
  for(const letter of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'){
    const layout=layouts.homeLetterLayout(letter);
    assert.ok(layout.outline || layout.strokePath,letter);
@@ -29,7 +29,9 @@ test('les 26 lettres et Ajouter partagent exactement les mêmes dimensions et la
    }
  }
  assert.equal(layouts.homeLetterLayout('A').tiles.length,9);
- assert.equal(layouts.homeLetterLayout('F').tiles.length,7);
+ assert.equal(layouts.homeLetterLayout('F').tiles.length,9);
+ assert.equal(layouts.homeLetterLayout('X').tiles.length,8);
+ assert.equal(layouts.homeLetterLayout('Y').tiles.length,6);
 });
 test('tous les modules conservent une place dans Outils et le budget reste protégé',()=>{
  const page=fs.readFileSync('app/dashboard/page.tsx','utf8');
@@ -43,11 +45,13 @@ test('F : les branches respirent et Réunions/Courrier gardent les mêmes propor
  const f=layouts.homeLetterLayout('F');
  assert.match(f.outline,/H130 Q121 96 121 105 V130 Q121 139 130 139/);
  assert.equal(139-96,43);
- const top=f.tiles.slice(0,3), middle=[f.add,...f.tiles.slice(3,5)], bottom=f.tiles.slice(5);
+ const top=f.tiles.filter(t=>t.y<96), middle=[f.add,...f.tiles.filter(t=>t.y>=139&&t.y<225)], bottom=f.tiles.filter(t=>t.y>=225);
  assert.ok(top.every(t=>t.y+t.h<=96));
  assert.ok(middle.every(t=>t.y>=139&&t.y+t.h<=225));
  assert.ok(bottom.every(t=>t.y>=225&&t.y+t.h<=410&&t.x+t.w<=121));
- assert.equal(bottom.length,2);
+ assert.equal(top.length,4);
+ assert.equal(middle.length,3);
+ assert.equal(bottom.length,3);
  for(const t of bottom) {
    assert.equal(t.w,top[0].w);
    assert.equal(t.h,top[0].h);
@@ -70,7 +74,7 @@ test('la lettre reste interactive et reprend la palette officielle de H+',()=>{
  assert.match(page,/<ellipse[^>]*rotate\(-23 180 210\)/);
 });
 
-test('pictogrammes de taille identique pour chaque forme et halo léger',()=>{
+test('pictogrammes affinés, même taille pour tous les modules et halo inchangé',()=>{
  const css=fs.readFileSync('app/dashboard/dashboard-home.module.css','utf8');
  const style=css.slice(css.indexOf('/* H+ signature dashboard'));
  assert.match(style,/\.markTileLink svg,\.markAddPlus svg\s*\{ width:var\(--home-icon-size\);height:var\(--home-icon-size\)/);
@@ -79,6 +83,7 @@ test('pictogrammes de taille identique pour chaque forme et halo léger',()=>{
  assert.match(style,/\.identityBoard::before[^}]*radial-gradient/);
  assert.doesNotMatch(style,/data-(?:compact|narrow)/);
  assert.match(style,/--tile-top:/);
+ assert.match(style,/stroke-width:1\.2/);
 });
 
 test('accueil simplifié : réglages à gauche, marque à droite, recherche dans Outils uniquement',()=>{
@@ -88,4 +93,21 @@ test('accueil simplifié : réglages à gauche, marque à droite, recherche dans
  assert.doesNotMatch(page,/Que souhaitez-vous faire|className=\{styles.searchTrigger\}/);
  assert.match(page,/className=\{styles.toolsSearch\}/);
  assert.match(page,/className=\{styles.homeNavItem\} aria-expanded=\{toolsOpen\}/);
+});
+
+test('le bouton Ajouter est une sphère de 62 unités, indépendante des modules, sans collision',()=>{
+ const page=fs.readFileSync('app/dashboard/page.tsx','utf8');
+ const style=fs.readFileSync('app/dashboard/dashboard-home.module.css','utf8');
+ assert.equal(layouts.HOME_ADD_DIAMETER,62);
+ assert.match(page,/className=\{styles.markAddOrb\}/);
+ assert.match(page,/aria-label="Ajouter — ajout rapide"/);
+ assert.match(style,/\.markAddOrb\s*\{[^}]*aspect-ratio:1;border-radius:50%/);
+ for(const letter of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'){
+   const {add,tiles}=layouts.homeLetterLayout(letter);
+   const cx=add.x+add.w/2,cy=add.y+add.h/2,r=layouts.HOME_ADD_DIAMETER/2;
+   for(const t of tiles){
+     const x=Math.max(t.x,Math.min(cx,t.x+t.w)),y=Math.max(t.y,Math.min(cy,t.y+t.h));
+     assert.ok(Math.hypot(x-cx,y-cy)>=r,letter);
+   }
+ }
 });

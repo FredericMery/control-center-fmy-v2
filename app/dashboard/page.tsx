@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import Link from "next/link";
 import styles from "./dashboard-home.module.css";
 import { firstNameFromMetadata, personalInitial } from "@/lib/identity/personalBrand";
-import { homeLetterLayout, HOME_MODULE_ORDER, HOME_BOARD_WIDTH, HOME_BOARD_HEIGHT, HOME_STROKE_WIDTH, TILE_PATHS, type HomeTile } from "@/lib/identity/homeLayout";
+import { homeLetterLayout, HOME_MODULE_ORDER, HOME_BOARD_WIDTH, HOME_BOARD_HEIGHT, HOME_STROKE_WIDTH, HOME_ADD_DIAMETER, TILE_PATHS, type HomeTile } from "@/lib/identity/homeLayout";
 import { useTaskStore } from "@/store/taskStore";
 import { useNotificationStore } from "@/store/notificationStore";
 import { MODULE_LABELS } from "@/lib/notifications/presentation";
@@ -1627,9 +1627,8 @@ export default function DashboardPage() {
               </div>
             );
           })}
-          <button type="button" className={styles.markAdd} style={homeTileStyle(letterLayout.add)} onClick={() => setQuickCreateOpen(true)} aria-label="Ajout rapide" aria-expanded={quickCreateOpen}>
-            <HomeTileSurface shape={letterLayout.add.shape} id="add" />
-            <span className={styles.markAddPlus}><HomeIcon name="plus" /></span><span className={styles.markAddLabel}>Ajouter</span>
+          <button type="button" className={styles.markAdd} style={{...homeTileStyle(letterLayout.add), "--home-add-diameter": `${HOME_ADD_DIAMETER/letterLayout.add.w*100}%`} as CSSProperties} onClick={() => setQuickCreateOpen(true)} aria-label="Ajouter — ajout rapide" title="Ajouter" aria-expanded={quickCreateOpen}>
+            <span className={styles.markAddOrb}><span className={styles.markAddPlus}><HomeIcon name="plus" /></span></span>
           </button>
         </section>
         {quickCreateOpen && (
@@ -2444,15 +2443,14 @@ function homeSearchMatches(label: string, query: string): boolean {
 }
 
 function HomeTileSurface({shape,id}: {shape:HomeTile["shape"];id:string}) {
-  const primary = id === "add";
   return <svg className={styles.markTileSurface} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
     <defs>
       <linearGradient id={`tile-fill-${id}`} x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stopColor={primary ? "#164b8e" : "var(--tile-top)"} />
-        <stop offset="100%" stopColor={primary ? "#102351" : "var(--tile-bottom)"} />
+        <stop offset="0%" stopColor="var(--tile-top)" />
+        <stop offset="100%" stopColor="var(--tile-bottom)" />
       </linearGradient>
     </defs>
-    <path d={TILE_PATHS[shape]} fill={`url(#tile-fill-${id})`} className={primary ? styles.addSurface : styles.moduleSurface} vectorEffect="non-scaling-stroke" />
+    <path d={TILE_PATHS[shape]} fill={`url(#tile-fill-${id})`} className={styles.moduleSurface} vectorEffect="non-scaling-stroke" />
   </svg>;
 }
 
