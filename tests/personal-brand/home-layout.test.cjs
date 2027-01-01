@@ -153,3 +153,34 @@ test('F/M : deux liserés séparés par un espace, quatre modules identiques dis
  assert.equal(layouts.HOME_TILE_WIDTH,64);
  assert.equal(layouts.HOME_TILE_HEIGHT,46);
 });
+
+test('tracés longs : angles arrondis par un seul raccord, pas de petits segments',()=>{
+ for(const a of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'){
+   const l=layouts.homeLetterLayout(a);
+   if(l.outline)continue; // le F possède déjà ses angles arrondis
+   for(const path of l.strokePath.match(/M[^M]+/g)){
+     const nodes=[...path.matchAll(/[ML](-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)].map(m=>[+m[1],+m[2]]);
+     assert.ok(nodes.length<=7,a);
+     for(let i=1;i<nodes.length-1;i++){
+       const [p,q,r]=nodes.slice(i-1,i+2);
+       assert.ok(Math.abs((q[0]-p[0])*(r[1]-q[1])-(q[1]-p[1])*(r[0]-q[0]))>.001,a);
+     }
+   }
+   const rendered=layouts.roundedHomeStroke(l.strokePath);
+   assert.doesNotMatch(rendered,/NaN|Infinity|[CAHVS]/,a);
+ }
+ assert.equal(layouts.roundedHomeStroke('M0 0 L100 0 L100 100',10),'M0 0 L90 0 Q100 0 100 10 L100 100');
+ assert.match(layouts.roundedHomeStroke(layouts.homeLetterLayout('O').strokePath),/ Z$/);
+});
+test('les contours peuvent se chevaucher sans modifier la taille des modules ni la dominante',()=>{
+ const l=layouts.homeMonogramLayout('H','H');
+ assert.equal(l.boardWidth,undefined);
+ assert.ok(l.secondary.tiles.length>=3);
+ assert.ok(layouts.HOME_SECONDARY_STROKE<layouts.HOME_STROKE_WIDTH);
+ const xs=[...l.secondary.strokePath.matchAll(/[ML](-?\d+(?:\.\d+)?) /g)].map(m=>+m[1]);
+ assert.ok(xs.some(x=>Math.abs(x-64)<layouts.HOME_STROKE_WIDTH/2+layouts.HOME_SECONDARY_STROKE/2));
+ const page=fs.readFileSync('app/dashboard/page.tsx','utf8');
+ assert.ok(page.indexOf('data-secondary-initial')<page.indexOf('letterLayout.outline ?'));
+ assert.match(page,/roundedHomeStroke\(letterLayout.secondary.strokePath,12\)/);
+ assert.match(page,/roundedHomeStroke\(letterLayout.strokePath\)/);
+});

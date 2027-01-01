@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import Link from "next/link";
 import styles from "./dashboard-home.module.css";
 import { firstNameFromMetadata, personalInitial } from "@/lib/identity/personalBrand";
-import { homeMonogramLayout, surnameFromMetadata, HOME_SECONDARY_STROKE, HOME_MODULE_ORDER, HOME_BOARD_WIDTH, HOME_BOARD_HEIGHT, HOME_STROKE_WIDTH, HOME_ADD_DIAMETER, TILE_PATHS, type HomeTile } from "@/lib/identity/homeLayout";
+import { roundedHomeStroke, homeMonogramLayout, surnameFromMetadata, HOME_SECONDARY_STROKE, HOME_MODULE_ORDER, HOME_BOARD_WIDTH, HOME_BOARD_HEIGHT, HOME_STROKE_WIDTH, HOME_ADD_DIAMETER, TILE_PATHS, type HomeTile } from "@/lib/identity/homeLayout";
 import { useTaskStore } from "@/store/taskStore";
 import { useNotificationStore } from "@/store/notificationStore";
 import { MODULE_LABELS } from "@/lib/notifications/presentation";
@@ -1596,9 +1596,9 @@ export default function DashboardPage() {
             </defs>
             {letterLayout.secondary && (
               <g fill="none" strokeLinecap="round" strokeLinejoin="round" data-secondary-initial={letterLayout.secondary.initial}>
-                <path d={letterLayout.secondary.strokePath} stroke="url(#home-identity-gradient)" strokeWidth={HOME_SECONDARY_STROKE} />
-                <path d={letterLayout.secondary.strokePath} stroke="url(#home-identity-fill)" strokeWidth={HOME_SECONDARY_STROKE - 4} />
-                <path d={letterLayout.secondary.strokePath} stroke="url(#home-identity-bevel)" strokeWidth={HOME_SECONDARY_STROKE - 8} />
+                <path d={roundedHomeStroke(letterLayout.secondary.strokePath,12)} stroke="url(#home-identity-gradient)" strokeWidth={HOME_SECONDARY_STROKE} />
+                <path d={roundedHomeStroke(letterLayout.secondary.strokePath,12)} stroke="url(#home-identity-fill)" strokeWidth={HOME_SECONDARY_STROKE - 4} />
+                <path d={roundedHomeStroke(letterLayout.secondary.strokePath,12)} stroke="url(#home-identity-bevel)" strokeWidth={HOME_SECONDARY_STROKE - 8} />
               </g>
             )}
             {letterLayout.outline ? (
@@ -1608,9 +1608,9 @@ export default function DashboardPage() {
               </g>
             ) : (
               <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-                <path d={letterLayout.strokePath} stroke="url(#home-identity-gradient)" strokeWidth={HOME_STROKE_WIDTH} />
-                <path d={letterLayout.strokePath} stroke="url(#home-identity-fill)" strokeWidth={HOME_STROKE_WIDTH - 4} />
-                <path d={letterLayout.strokePath} stroke="url(#home-identity-bevel)" strokeWidth={HOME_STROKE_WIDTH - 8} />
+                <path d={roundedHomeStroke(letterLayout.strokePath)} stroke="url(#home-identity-gradient)" strokeWidth={HOME_STROKE_WIDTH} />
+                <path d={roundedHomeStroke(letterLayout.strokePath)} stroke="url(#home-identity-fill)" strokeWidth={HOME_STROKE_WIDTH - 4} />
+                <path d={roundedHomeStroke(letterLayout.strokePath)} stroke="url(#home-identity-bevel)" strokeWidth={HOME_STROKE_WIDTH - 8} />
               </g>
             )}
             <ellipse cx="180" cy="210" rx="157" ry="49" transform="rotate(-23 180 210)" fill="none" stroke="url(#home-identity-gradient)" strokeWidth="1.5" opacity=".48" />
