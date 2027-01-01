@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import Link from "next/link";
 import styles from "./dashboard-home.module.css";
 import { firstNameFromMetadata, personalInitial } from "@/lib/identity/personalBrand";
-import { isHomeLetterSwipe, surnameCornerRadius, roundedHomeStroke, homeMonogramLayout, surnameFromMetadata, HOME_SECONDARY_STROKE, HOME_MODULE_ORDER, HOME_BOARD_WIDTH, HOME_BOARD_HEIGHT, HOME_STROKE_WIDTH, HOME_ADD_DIAMETER, TILE_PATHS, type HomeTile } from "@/lib/identity/homeLayout";
+import { homeDepthSwap, homePlanePoint, isHomeLetterSwipe, surnameCornerRadius, roundedHomeStroke, homeMonogramLayout, surnameFromMetadata, HOME_SECONDARY_STROKE, HOME_MODULE_ORDER, HOME_BOARD_WIDTH, HOME_BOARD_HEIGHT, HOME_STROKE_WIDTH, HOME_ADD_DIAMETER, TILE_PATHS, type HomeTile, type HomePlane } from "@/lib/identity/homeLayout";
 import { useTaskStore } from "@/store/taskStore";
 import { useNotificationStore } from "@/store/notificationStore";
 import { MODULE_LABELS } from "@/lib/notifications/presentation";
@@ -95,17 +95,16 @@ export default function DashboardPage() {
   const boardWidth = letterLayout.boardWidth || HOME_BOARD_WIDTH;
   const homeTiles = [...letterLayout.tiles, ...(letterLayout.secondary?.tiles || [])];
   const [surnameInFront, setSurnameInFront] = useState(false);
-  const [homeHasSwapped, setHomeHasSwapped] = useState(false);
+  const depthSwap = useMemo(() => homeDepthSwap(letterLayout), [letterLayout]);
+  const activeDepth = surnameInFront ? depthSwap : undefined;
   const homeSwipeStart = useRef<{ id: number; x: number; y: number } | null>(null);
   const suppressHomeClickUntil = useRef(0);
   const swapHomeLetters = () => {
-    if (!letterLayout.secondary) return;
-    setHomeHasSwapped(true);
+    if (!depthSwap) return;
     setSurnameInFront(value => !value);
   };
   useEffect(() => {
     setSurnameInFront(false);
-    setHomeHasSwapped(false);
   }, [initial, surname]);
 
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -1581,19 +1580,19 @@ export default function DashboardPage() {
   const openOnboardingShowcase = openGuide; // alias conservé pour la section newcomer
 
   const surnameGlyph = letterLayout.secondary && (
-              <g key="surname" data-letter="surname" fill="none" strokeLinecap="round" strokeLinejoin="round" data-secondary-initial={letterLayout.secondary.initial}>
+              <g key="surname" data-letter="surname" style={homeGlyphMotionStyle(activeDepth?.surname)} fill="none" strokeLinecap="round" strokeLinejoin="round" data-secondary-initial={letterLayout.secondary.initial}>
                 <path d={roundedHomeStroke(letterLayout.secondary.strokePath,surnameCornerRadius(letterLayout.secondary.initial))} stroke="url(#home-identity-gradient)" strokeWidth={HOME_SECONDARY_STROKE} />
                 <path d={roundedHomeStroke(letterLayout.secondary.strokePath,surnameCornerRadius(letterLayout.secondary.initial))} stroke="url(#home-identity-fill)" strokeWidth={HOME_SECONDARY_STROKE - 4} />
                 <path d={roundedHomeStroke(letterLayout.secondary.strokePath,surnameCornerRadius(letterLayout.secondary.initial))} stroke="url(#home-identity-bevel)" strokeWidth={HOME_SECONDARY_STROKE - 8} />
               </g>
             );
   const primaryGlyph = letterLayout.outline ? (
-              <g key="primary" data-letter="primary" strokeLinejoin="round">
+              <g key="primary" data-letter="primary" style={homeGlyphMotionStyle(activeDepth?.primary)} strokeLinejoin="round">
                 <path d={letterLayout.outline} fill="url(#home-identity-fill)" stroke="url(#home-identity-gradient)" strokeWidth="2" />
                 <path d={letterLayout.outline} fill="url(#home-identity-bevel)" stroke="url(#home-identity-gradient)" strokeWidth="6" strokeOpacity=".12" />
               </g>
             ) : (
-              <g key="primary" data-letter="primary" fill="none" strokeLinecap="round" strokeLinejoin="round">
+              <g key="primary" data-letter="primary" style={homeGlyphMotionStyle(activeDepth?.primary)} fill="none" strokeLinecap="round" strokeLinejoin="round">
                 <path d={roundedHomeStroke(letterLayout.strokePath)} stroke="url(#home-identity-gradient)" strokeWidth={HOME_STROKE_WIDTH} />
                 <path d={roundedHomeStroke(letterLayout.strokePath)} stroke="url(#home-identity-fill)" strokeWidth={HOME_STROKE_WIDTH - 4} />
                 <path d={roundedHomeStroke(letterLayout.strokePath)} stroke="url(#home-identity-bevel)" strokeWidth={HOME_STROKE_WIDTH - 8} />
@@ -1608,9 +1607,9 @@ export default function DashboardPage() {
           {!firstName && <Link href="/dashboard/settings" className={styles.nameLink}>Personnaliser mon accueil</Link>}
         </div>
         <div className={styles.identityStage}
-          data-swipe-enabled={Boolean(letterLayout.secondary)}
+          data-swipe-enabled={Boolean(depthSwap)}
           onPointerDownCapture={event => {
-            if (!letterLayout.secondary || !event.isPrimary || event.button !== 0) return;
+            if (!depthSwap || !event.isPrimary || event.button !== 0) return;
             suppressHomeClickUntil.current = 0;
             homeSwipeStart.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
           }}
@@ -1637,7 +1636,7 @@ export default function DashboardPage() {
           }}
           className={styles.identityBoard} data-initial={initial}
           data-front-letter={letterLayout.secondary ? (surnameInFront ? "surname" : "primary") : undefined}
-          data-has-swapped={homeHasSwapped} style={{"--home-board-ratio":boardWidth/HOME_BOARD_HEIGHT,"--home-board-width":boardWidth} as CSSProperties}>
+          style={{"--home-board-ratio":boardWidth/HOME_BOARD_HEIGHT,"--home-board-width":boardWidth} as CSSProperties}>
           <svg className={styles.identityGlyph} viewBox={`0 0 ${boardWidth} ${HOME_BOARD_HEIGHT}`} aria-hidden="true">
             <defs>
               {/* The installed icon is immutable. Reuse its palette only on the interactive home. */}
@@ -1667,7 +1666,7 @@ export default function DashboardPage() {
             const tile = homeTiles[index];
             return (
               <div key={module.id} className={styles.markTile} data-letter={index<letterLayout.tiles.length ? "primary" : "surname"}
-                style={{ ...homeTileStyle(tile,boardWidth), "--module-accent": DASHBOARD_MODULE_THEMES[module.id].accent } as CSSProperties}>
+                style={{ ...homeTileStyle(tile,boardWidth), ...homeTileMotionStyle(tile,index<letterLayout.tiles.length ? activeDepth?.primary : activeDepth?.surname,letterLayout.secondary ? (index<letterLayout.tiles.length ? 1.05 : .96) : 1), "--module-accent": DASHBOARD_MODULE_THEMES[module.id].accent } as CSSProperties}>
                 <HomeTileSurface shape={tile.shape} id={module.id} />
                 <Link href={module.link} className={styles.markTileLink} aria-label={label}>
                   <HomeIcon name={module.id} />
@@ -1691,7 +1690,7 @@ export default function DashboardPage() {
           ].slice(0,Math.max(0,homeTiles.length-cards.length)).map((tool,index)=>{
             const tile=homeTiles[cards.length+index];
             return (
-              <div key={tool.id} className={styles.markTile} data-letter={cards.length+index<letterLayout.tiles.length ? "primary" : "surname"} style={{...homeTileStyle(tile,boardWidth),"--module-accent":tool.accent} as CSSProperties}>
+              <div key={tool.id} className={styles.markTile} data-letter={cards.length+index<letterLayout.tiles.length ? "primary" : "surname"} style={{...homeTileStyle(tile,boardWidth),...homeTileMotionStyle(tile,cards.length+index<letterLayout.tiles.length ? activeDepth?.primary : activeDepth?.surname,cards.length+index<letterLayout.tiles.length ? 1.05 : .96),"--module-accent":tool.accent} as CSSProperties}>
                 <HomeTileSurface shape={tile.shape} id={tool.id} />
                 <button type="button" className={styles.markTileLink} aria-label={tool.label} onClick={()=>void tool.action()}>
                   <HomeIcon name={tool.id} /><span>{tool.label}</span>
@@ -1699,7 +1698,7 @@ export default function DashboardPage() {
               </div>
             );
           })}
-          <button type="button" className={styles.markAdd} style={{...homeTileStyle(letterLayout.add,boardWidth), "--home-add-diameter": `${HOME_ADD_DIAMETER/letterLayout.add.w*100}%`} as CSSProperties} onClick={() => setQuickCreateOpen(true)} aria-label="Ajouter — ajout rapide" title="Ajouter" aria-expanded={quickCreateOpen}>
+          <button type="button" className={styles.markAdd} style={{...homeTileStyle(letterLayout.add,boardWidth), ...homeAddMotionStyle(letterLayout.add,activeDepth?.add), "--home-add-diameter": `${HOME_ADD_DIAMETER/letterLayout.add.w*100}%`} as CSSProperties} onClick={() => setQuickCreateOpen(true)} aria-label="Ajouter — ajout rapide" title="Ajouter" aria-expanded={quickCreateOpen}>
             <span className={styles.markAddOrb}><span className={styles.markAddPlus}><HomeIcon name="plus" /></span></span>
           </button>
         </section>
@@ -2508,6 +2507,21 @@ export default function DashboardPage() {
 
 function homeTileStyle(tile: HomeTile, boardWidth: number): CSSProperties {
   return { left: (tile.x/boardWidth*100)+"%", top: (tile.y/HOME_BOARD_HEIGHT*100)+"%", width: (tile.w/boardWidth*100)+"%", height: (tile.h/HOME_BOARD_HEIGHT*100)+"%" };
+}
+
+function homeGlyphMotionStyle(plane?:HomePlane):CSSProperties {
+  return {transform: plane ? `translate(${plane.x}px,${plane.y}px) scale(${plane.scale})` : "translate(0px,0px) scale(1)"};
+}
+
+function homeTileMotionStyle(tile:HomeTile,plane:HomePlane|undefined,initialScale:number):CSSProperties {
+  const x=tile.x+tile.w/2,y=tile.y+tile.h/2;
+  const [toX,toY]=plane?homePlanePoint(plane,[x,y]):[x,y];
+  return {transform:`translate(${(toX-x)/tile.w*100}%,${(toY-y)/tile.h*100}%) scale(${plane?.tileScale??initialScale})`};
+}
+
+function homeAddMotionStyle(tile:HomeTile,target?:[number,number]):CSSProperties {
+  const x=tile.x+tile.w/2,y=tile.y+tile.h/2;
+  return {transform:`translate(${((target?.[0]??x)-x)/tile.w*100}%,${((target?.[1]??y)-y)/tile.h*100}%)`};
 }
 
 function homeSearchMatches(label: string, query: string): boolean {

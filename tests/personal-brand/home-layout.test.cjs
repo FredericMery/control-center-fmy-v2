@@ -122,6 +122,22 @@ test('monogrammes : mêmes dimensions, aucune collision et initiale secondaire c
    const half=layouts.HOME_SECONDARY_STROKE/2;
    for(const [x,y] of coords)assert.ok(x-half>=0&&y-half>=0&&x+half<=(layout.boardWidth||layouts.HOME_BOARD_WIDTH)&&y+half<=layouts.HOME_BOARD_HEIGHT,a+b);
 
+   const swapped=layouts.homeDepthSwap(layout);
+   assert.ok(swapped,a+b+' swap');
+   assert.ok(swapped.primary.scale<1&&swapped.surname.scale>1,a+b+' hierarchy');
+   assert.ok(swapped.surname.tileScale>swapped.primary.tileScale,a+b+' tool hierarchy');
+   const moved=[...layout.tiles.map(t=>layouts.homePlaneTile(swapped.primary,t)),...layout.secondary.tiles.map(t=>layouts.homePlaneTile(swapped.surname,t))];
+   assert.equal(moved.length,layout.tiles.length+layout.secondary.tiles.length);
+   for(const t of moved){
+     assert.ok(t.x>=0&&t.y>=0&&t.x+t.w<=(layout.boardWidth||layouts.HOME_BOARD_WIDTH)&&t.y+t.h<=layouts.HOME_BOARD_HEIGHT,a+b+' swap bounds');
+     const [cx,cy]=swapped.add,x=Math.max(t.x,Math.min(cx,t.x+t.w)),y=Math.max(t.y,Math.min(cy,t.y+t.h));
+     assert.ok(Math.hypot(x-cx,y-cy)>=layouts.HOME_ADD_DIAMETER/2,a+b+' swap add');
+   }
+   for(let i=0;i<moved.length;i++)for(let j=i+1;j<moved.length;j++)assert.ok(!overlap(moved[i],moved[j]),a+b+' swap collision '+i+' '+j);
+   const pCoords=layout.outline?[[10,10],[350,410]]:[...layout.strokePath.matchAll(/[ML](-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)].map(m=>[+m[1],+m[2]]);
+   const bounds=(ps,rim,plane)=>({w:(Math.max(...ps.map(p=>p[0]))-Math.min(...ps.map(p=>p[0]))+rim*2)*plane.scale,h:(Math.max(...ps.map(p=>p[1]))-Math.min(...ps.map(p=>p[1]))+rim*2)*plane.scale});
+   const primary=bounds(pCoords,layout.outline?0:layouts.HOME_STROKE_WIDTH/2,swapped.primary),surname=bounds(coords,layouts.HOME_SECONDARY_STROKE/2,swapped.surname);
+   assert.ok(surname.w>primary.w&&surname.h>primary.h,a+b+' actual foreground size');
    const tiles=[layout.add,...layout.tiles,...layout.secondary.tiles];
    for(const tile of tiles) {
      assert.equal(tile.w,layouts.HOME_TILE_WIDTH,a+b);
@@ -238,9 +254,12 @@ test('échange de profondeur : balayage horizontal intentionnel et outils attach
  assert.match(page,/data-letter=\{cards.length\+index<letterLayout.tiles.length \? "primary" : "surname"\}/);
  assert.match(page,/onPointerUpCapture/);
  assert.match(page,/suppressHomeClickUntil/);
- assert.match(css,/\.identityBoard\[data-front-letter\] \.markTile \{ scale:\.96/);
- assert.match(css,/scale:1\.05;z-index:2/);
- assert.match(css,/@keyframes homeLetterAdvance/);
- assert.match(css,/@keyframes homeLetterRetreat/);
- assert.match(css,/prefers-reduced-motion:reduce[\s\S]*animation:none!important/);
+ assert.match(page,/const activeDepth = surnameInFront \? depthSwap : undefined/);
+ assert.match(page,/homeGlyphMotionStyle\(activeDepth\?\.surname\)/);
+ assert.match(page,/homeGlyphMotionStyle\(activeDepth\?\.primary\)/);
+ assert.match(page,/homeTileMotionStyle\(tile,index<letterLayout.tiles.length/);
+ assert.match(page,/homeAddMotionStyle\(letterLayout.add,activeDepth\?\.add\)/);
+ assert.match(css,/transform-box:view-box;transform-origin:0 0/);
+ assert.match(css,/transition:transform \.44s/);
+ assert.match(css,/prefers-reduced-motion:reduce[\s\S]*transition:none/);
 });

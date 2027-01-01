@@ -318,3 +318,83 @@ export function homeMonogramLayout(first:string,surname:string):HomeMonogramLayo
   }
   return best.layout?{...primary,secondary:best.layout,boardWidth:best.boardWidth}:primary;
 }
+
+/** Geometry for the second view. Keep the original module assignments and
+ * contours; only move/resize the two independent planes. */
+export type HomePlane = { scale:number; x:number; y:number; tileScale:number };
+type HomeBounds = { x:number; y:number; w:number; h:number };
+export type HomeDepthSwap = { primary:HomePlane; surname:HomePlane; add:Point };
+const glyphBounds=(path:string,rim:number):HomeBounds=>{
+  const nodes=Array.from(path.matchAll(/[ML](-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g),m=>[+m[1],+m[2]]);
+  const x=Math.min(...nodes.map(p=>p[0]))-rim,y=Math.min(...nodes.map(p=>p[1]))-rim;
+  return {x,y,w:Math.max(...nodes.map(p=>p[0]))+rim-x,h:Math.max(...nodes.map(p=>p[1]))+rim-y};
+};
+export function homePlanePoint(plane:HomePlane,point:Point):Point {
+  return [point[0]*plane.scale+plane.x,point[1]*plane.scale+plane.y];
+}
+export function homePlaneTile(plane:HomePlane,t:HomeTile):HomeTile {
+  const [x,y]=homePlanePoint(plane,center(t)),w=t.w*plane.tileScale,h=t.h*plane.tileScale;
+  return {...t,x:x-w/2,y:y-h/2,w,h};
+}
+const intersects=(a:HomeBounds,b:HomeBounds,gap=2)=>
+  a.x<b.x+b.w+gap&&a.x+a.w+gap>b.x&&a.y<b.y+b.h+gap&&a.y+a.h+gap>b.y;
+const intersection=(a:HomeBounds,b:HomeBounds)=>
+  Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x))*
+  Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
+export function homeDepthSwap(layout:HomeMonogramLayout):HomeDepthSwap | undefined {
+  if(!layout.secondary)return;
+  const width=layout.boardWidth||HOME_BOARD_WIDTH,height=HOME_BOARD_HEIGHT,margin=7;
+  const pBounds=layout.outline?{x:10,y:10,w:340,h:400}:glyphBounds(layout.strokePath!,HOME_STROKE_WIDTH/2);
+  const sBounds=glyphBounds(layout.secondary.strokePath,HOME_SECONDARY_STROKE/2);
+  const candidates=(bounds:HomeBounds,tiles:HomeTile[],scales:number[],front:boolean)=>{
+    return scales.flatMap(scale=>{
+      const w=bounds.w*scale,h=bounds.h*scale;
+      if(w>width-2*margin||h>height-2*margin)return [];
+      return [0,.5,1].flatMap(fx=>[0,.5,1].map(fy=>{
+        const x=margin+(width-2*margin-w)*fx,y=margin+(height-2*margin-h)*fy;
+        const plane={scale,x:x-bounds.x*scale,y:y-bounds.y*scale,tileScale:front?Math.min(1.05,scale*.98):scale};
+        return {plane,box:{x,y,w,h},tiles:tiles.map(t=>homePlaneTile(plane,t)),fx,fy};
+      }));
+    });
+  };
+  const maxFront=Math.min((width-2*margin)/sBounds.w,(height-2*margin)/sBounds.h);
+  const front=candidates(sBounds,layout.secondary.tiles,[.99,.91,.83,.75,.67,.59].map(f=>maxFront*f),true);
+  const back=candidates(pBounds,layout.tiles,[.67,.61,.55,.49,.43,.37,.31],false);
+  let score=-Infinity,result:HomeDepthSwap|undefined;
+  const sphereRadius=HOME_ADD_DIAMETER/2;
+  const points:Point[]=[];
+  for(let y=36;y<=height-36;y+=16)for(let x=36;x<=width-36;x+=16)points.push([x,y]);
+  const sphereFree=(p:Point,tiles:HomeTile[])=>p[0]>=sphereRadius+3&&p[0]<=width-sphereRadius-3&&p[1]>=sphereRadius+3&&p[1]<=height-sphereRadius-3&&tiles.every(t=>{
+    const x=Math.max(t.x,Math.min(p[0],t.x+t.w)),y=Math.max(t.y,Math.min(p[1],t.y+t.h));
+    return Math.hypot(x-p[0],y-p[1])>=sphereRadius+3;
+  });
+  const surnamePaths=layout.secondary.strokePath.match(/M[^M]+/g)||[];
+  const surnameSegments=surnamePaths.flatMap(path=>{
+    const nodes=Array.from(path.matchAll(/[ML](-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g),m=>[+m[1],+m[2]] as Point);
+    return nodes.slice(1).map((b,i)=>[nodes[i],b] as [Point,Point]);
+  });
+  for(const f of front)for(const b of back){
+    if(f.box.w*f.box.h<b.box.w*b.box.h*1.28||f.box.h<b.box.h*1.1||f.box.w<b.box.w*1.05)continue;
+    if(f.tiles.some(t=>b.tiles.some(u=>intersects(t,u))))continue;
+    const overlap=intersection(f.box,b.box)/(b.box.w*b.box.h);
+    // Favour a generous foreground, a readable background, and modest
+    // imbrication without hiding the background letter's silhouette.
+    const value=3.0*(f.box.w/width+f.box.h/height)+4.8*b.plane.scale
+      -1.7*Math.abs(overlap-.20)-.24*f.fx-.30*f.fy+.24*b.fx+.30*b.fy;
+    if(value<=score)continue;
+    const all=[...f.tiles,...b.tiles];
+    const frontCenter:Point=[f.box.x+f.box.w/2,f.box.y+f.box.h/2];
+    let bestAdd:Point|undefined,bestAddScore=Infinity;
+    for(const p of points){
+      if(!sphereFree(p,all))continue;
+      const local:Point=[(p[0]-f.plane.x)/f.plane.scale,(p[1]-f.plane.y)/f.plane.scale];
+      const strokeDistance=Math.sqrt(Math.min(...surnameSegments.map(([a,z])=>segmentDistanceSquared(local,a,z))))*f.plane.scale;
+      const v=Math.hypot(p[0]-frontCenter[0],p[1]-frontCenter[1])+.9*strokeDistance;
+      if(v<bestAddScore){bestAddScore=v;bestAdd=p;}
+    }
+    if(!bestAdd)continue;
+    score=value;
+    result={primary:b.plane,surname:f.plane,add:bestAdd};
+  }
+  return result;
+}
