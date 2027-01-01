@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import styles from "./dashboard-home.module.css";
+import { useHomeDisplay } from "./home-display";
+import { classicHomeLayout } from "@/lib/identity/homeDisplay";
 import { firstNameFromMetadata, personalInitial } from "@/lib/identity/personalBrand";
 import { homeCanonicalMonogram, homePlanePoint, isHomeLetterSwipe, roundedHomeStroke, surnameFromMetadata, HOME_MODULE_ORDER, HOME_BOARD_WIDTH, HOME_BOARD_HEIGHT, HOME_STROKE_WIDTH, HOME_ADD_DIAMETER, TILE_PATHS, type HomeTile, type HomePlane, type HomeLetterLayout } from "@/lib/identity/homeLayout";
 import { useTaskStore } from "@/store/taskStore";
@@ -87,6 +89,7 @@ type SetupCompanyDraft = {
 
 export default function DashboardPage() {
   const { t, language } = useI18n();
+  const { mode:homeDisplayMode } = useHomeDisplay();
   const user = useAuthStore((state) => state.user);
   const firstName = firstNameFromMetadata(user?.user_metadata);
   const initial = personalInitial(firstName);
@@ -560,6 +563,9 @@ export default function DashboardPage() {
     const selected = DASHBOARD_MODULES.filter((module) => enabled.has(module.id));
     return selected.length > 0 ? selected : DASHBOARD_MODULES;
   }, [enabledModules]);
+
+  const classicCards = useMemo(() => [...cards].sort((a,b) => HOME_MODULE_ORDER.indexOf(a.id)-HOME_MODULE_ORDER.indexOf(b.id)), [cards]);
+  const classicLayout = useMemo(() => classicHomeLayout(classicCards.length), [classicCards.length]);
 
   const isNewcomer = useMemo(
     () => assistantConversations.length === 0 && tasks.length === 0 && activeMemoryCount === 0,
@@ -1589,6 +1595,25 @@ export default function DashboardPage() {
           <h1>{language === "en" ? "Hello" : language === "es" ? "¡Hola" : "Bonjour"}{firstName ? ` ${firstName}` : ""} !</h1>
           {!firstName && <Link href="/dashboard/settings" className={styles.nameLink}>Personnaliser mon accueil</Link>}
         </div>
+        {homeDisplayMode === "classic" ? (
+          <section aria-label="Affichage classique" className={styles.classicStage}>
+            <div className={styles.classicBoard} style={{"--classic-rows":classicLayout.rows} as CSSProperties}>
+              {classicCards.map((module,index)=>{
+                const cell=classicLayout.modules[index];
+                const count=countsAvailable?moduleNotifications[module.id]:0;
+                const label=MODULE_LABELS[module.id];
+                return <div key={module.id} className={styles.classicTile} style={{gridRow:cell.row,gridColumn:cell.column,"--module-accent":DASHBOARD_MODULE_THEMES[module.id].accent} as CSSProperties}>
+                  <HomeTileSurface shape="rounded" id={"classic-"+module.id}/>
+                  <Link href={module.link} className={styles.markTileLink} aria-label={label}><HomeIcon name={module.id}/><span>{label}</span></Link>
+                  {count>0&&<Link href={`/dashboard/notifications?module=${module.id}`} className={styles.moduleBadgeLink} aria-label={`${label} : ${count} notifications`}><span className={styles.moduleBadge}>{count>99?"99+":count}</span></Link>}
+                </div>;
+              })}
+              <button type="button" className={`${styles.markAdd} ${styles.classicAdd}`} style={{gridColumn:classicLayout.add.column,gridRow:`${classicLayout.add.row} / span ${classicLayout.add.rowSpan??1}`}} onClick={()=>setQuickCreateOpen(true)} aria-label="Ajouter — ajout rapide" aria-expanded={quickCreateOpen}>
+                <span className={styles.markAddOrb}><span className={styles.markAddPlus}><HomeIcon name="plus"/></span></span>
+              </button>
+            </div>
+          </section>
+        ) : (
         <div className={styles.identityStage}
           data-swipe-enabled={Boolean(depthSwap)}
           onPointerDownCapture={event => {
@@ -1686,6 +1711,7 @@ export default function DashboardPage() {
           </button>
         </section>
         </div>
+        )}
         {quickCreateOpen && (
           <div className={styles.quickOverlay} onClick={() => setQuickCreateOpen(false)}>
             <section aria-label="Ajout rapide" role="dialog" aria-modal="true" className={styles.quickDialog} onClick={event => event.stopPropagation()}>

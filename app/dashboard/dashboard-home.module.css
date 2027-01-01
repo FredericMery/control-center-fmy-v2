@@ -592,3 +592,35 @@
   .identityBoard[data-front-letter] .markTile,
   .identityBoard[data-front-letter] .markAdd { transition:none; }
 }
+
+/* Classic alternative: the personalized silhouette and its layout stay untouched. */
+.homeDisplaySwitch {
+  flex:0 1 auto;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;
+  min-height:36px;padding:6px 9px;border-radius:12px;border:1px solid #4398ff38;
+  background:linear-gradient(145deg,#133c7755,#09132f);color:#c6d9f6;
+  font-size:clamp(10px,2.7vw,12px);font-weight:550;white-space:nowrap;
+}
+.homeDisplaySwitch svg {width:15px;height:15px;flex:none;}
+.homeDisplaySwitch .homeDisplayArrows {width:13px;height:13px;color:#8fb4e6;}
+.homeDisplaySwitch:focus-visible {outline:2px solid #b6d2f3;outline-offset:3px;}
+.homeDisplaySwitch:active {background:#183c70;}
+.classicStage {flex:1 1 0;min-width:0;min-height:0;display:grid;place-items:center;container-type:size;}
+.classicBoard {
+  width:min(100%,430px);height:min(100%,calc(var(--classic-rows,3) * 92px + 30px));
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(var(--classic-rows,3),minmax(0,1fr));
+  gap:min(12px,2cqh);align-items:stretch;justify-items:stretch;position:relative;
+  --home-icon-size:24px;
+}
+.classicTile {
+  position:relative;display:grid;min-width:0;min-height:0;
+  --tile-top:color-mix(in srgb,var(--module-accent) 13%,#153467);
+  --tile-bottom:color-mix(in srgb,var(--module-accent) 8%,#0a1735);
+}
+.classicTile .markTileLink {font-size:clamp(9px,min(3.2cqw,3.8cqh),14px);gap:min(7px,1.4cqh);}
+.classicTile .markTileLink svg {width:clamp(12px,min(6cqw,7cqh),24px);height:clamp(12px,min(6cqw,7cqh),24px);}
+.classicTile .moduleBadgeLink {top:-4px;right:-3px;}
+.classicTile:hover .moduleSurface {filter:brightness(1.13);}
+.classicAdd {position:relative;align-self:stretch;justify-self:stretch;width:100%;height:100%;--home-add-diameter:min(70px,80%,calc(82cqh / var(--classic-rows,3)));}
+.classicAdd .markAddPlus svg {width:min(28px,6.8cqh);height:min(28px,6.8cqh);}
+@media(max-width:350px){.homeDisplaySwitch{gap:4px;padding-inline:6px;}.homeDisplaySwitch svg{width:12px;height:12px;}}
+@media(max-height:420px){.homeDisplaySwitch{min-height:30px;padding-block:3px;}.classicTile .markTileLink{flex-direction:row;gap:2px;font-size:9px;}.classicTile .markTileLink svg{width:13px;height:13px;}}
