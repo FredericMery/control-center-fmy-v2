@@ -254,7 +254,7 @@ test('accueil sans défilement : cadre borné au viewport, scène flexible et le
  assert.match(style,/height:100dvh;max-height:100dvh;min-height:0/);
  assert.match(style,/overflow:hidden;overflow:clip/);
  assert.match(style,/\.identityStage[^}]*flex:1 1 0[^}]*min-height:0[^}]*container-type:size/);
- assert.match(style,/calc\(100cqh \* var\(--home-board-ratio/);
+ assert.match(page,/width:boardSize.width,height:boardSize.height/);
  assert.match(page,/className=\{styles.identityStage\}/);
  assert.match(style,/\.toolsSheet[^}]*overflow-y:auto/);
  assert.equal(layouts.surnameCornerRadius('B'),7);

@@ -490,14 +490,14 @@
   position:relative;isolation:isolate;
   --home-icon-size:clamp(15px,4.9vw,21px);
   --home-tool-icon-size:clamp(11px,3.4vw,14px);
-  width:min(100%,100cqw,430px,calc(66dvh * var(--home-board-ratio,.857142857)),calc(100cqh * var(--home-board-ratio,.857142857)));aspect-ratio:var(--home-board-ratio,.857142857);
-  flex:none;min-width:0;max-width:100%;margin:auto;overflow:visible;max-height:100%;container-type:inline-size;
+  
+  flex:none;min-width:0;max-width:100%;margin:auto;overflow:visible;max-height:100%;
 }
 .identityBoard::before { content:"";position:absolute;inset:-5%;z-index:-2;pointer-events:none;background:radial-gradient(ellipse at 48% 48%,#4398ff56 0%,#30e5ff24 34%,#bd75ff15 53%,transparent 73%);filter:blur(15px); }
 .identityGlyph { position:absolute;inset:0;width:100%;height:100%;z-index:-1;overflow:visible;pointer-events:none;filter:drop-shadow(0 0 3px #30e5ff65) drop-shadow(0 0 12px #4398ff50) drop-shadow(0 6px 14px #060b2590); }
 .markTile,.markAdd { position:absolute;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0; }
 .markTile { --tile-top:color-mix(in srgb,var(--module-accent) 13%,#153467);--tile-bottom:color-mix(in srgb,var(--module-accent) 8%,#0a1735); }
-.markTileSurface { position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;filter:drop-shadow(0 3px 3px #03091680) drop-shadow(0 0 3px color-mix(in srgb,var(--module-accent) 18%,transparent)); }
+.markTileSurface { position:absolute;inset:0;display:block;width:100%;height:100%;overflow:visible;pointer-events:none;filter:drop-shadow(0 3px 3px #03091680) drop-shadow(0 0 3px color-mix(in srgb,var(--module-accent) 18%,transparent)); }
 .moduleSurface {
   stroke:color-mix(in srgb,var(--module-accent) 45%,#255382);
   stroke-width:1;
@@ -505,11 +505,11 @@
 }
 .markTile:hover .moduleSurface { filter:brightness(1.13);stroke:color-mix(in srgb,var(--module-accent) 58%,#255382); }
 .markTileLink {
-  position:relative;z-index:1;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:min(3px,calc(3 * 100cqw / var(--home-board-width,360)));
-  min-width:0;color:#e6edf6;font-size:min(clamp(8px,2.5vw,10.5px),calc(10 * 100cqw / var(--home-board-width,360)));font-weight:500;letter-spacing:-.015em;
-  text-align:center;line-height:1.15;padding:min(2px,calc(2 * 100cqw / var(--home-board-width,360))) min(3px,calc(3 * 100cqw / var(--home-board-width,360)));text-decoration:none;border-radius:12px;background:transparent;border:0;
+  position:relative;z-index:1;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:min(3px,calc(3 * var(--home-render-width,360px) / var(--home-board-width,360)));
+  min-width:0;color:#e6edf6;font-size:min(clamp(8px,2.5vw,10.5px),calc(10 * var(--home-render-width,360px) / var(--home-board-width,360)));font-weight:500;letter-spacing:-.015em;
+  text-align:center;line-height:1.15;padding:min(2px,calc(2 * var(--home-render-width,360px) / var(--home-board-width,360))) min(3px,calc(3 * var(--home-render-width,360px) / var(--home-board-width,360)));text-decoration:none;border-radius:12px;background:transparent;border:0;
 }
-.markTileLink svg { width:min(var(--home-tool-icon-size),calc(13 * 100cqw / var(--home-board-width,360)));height:min(var(--home-tool-icon-size),calc(13 * 100cqw / var(--home-board-width,360)));flex:none;stroke-width:1.2; }
+.markTileLink svg { width:min(var(--home-tool-icon-size),calc(13 * var(--home-render-width,360px) / var(--home-board-width,360)));height:min(var(--home-tool-icon-size),calc(13 * var(--home-render-width,360px) / var(--home-board-width,360)));flex:none;stroke-width:1.2; }
 .markTileLink svg { color:var(--module-accent);filter:drop-shadow(0 0 2px color-mix(in srgb,var(--module-accent) 24%,transparent)); }
 .markTileLink span { max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 .markTile:active { opacity:.82; }
@@ -530,7 +530,7 @@
 .markAdd:hover .markAddOrb { filter:brightness(1.13); }
 .markAdd:active { scale:.97; }
 .markAddPlus { display:grid;place-items:center;position:relative;z-index:1;filter:drop-shadow(0 0 4px #6de9ff); }
-.markAddPlus svg { width:min(calc(var(--home-icon-size) * 1.24),8cqw);height:min(calc(var(--home-icon-size) * 1.24),8cqw);stroke-width:1.8; }
+.markAddPlus svg { width:min(calc(var(--home-icon-size) * 1.24),calc(var(--home-render-width,360px) * .08));height:min(calc(var(--home-icon-size) * 1.24),8cqw);stroke-width:1.8; }
 .setupShortcut { align-self:center;color:#b5c9e3;font-size:12px;text-decoration:underline; }
 .homeNav {
   display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;width:100%;max-width:430px;margin:0 auto;
@@ -561,9 +561,9 @@
 .toolsGrid .module svg { stroke-width:1.2; }
 .toolsGrid .module { justify-content:flex-start;padding:11px;min-height:48px;background:#1a2533;border:1px solid #ffffff10;border-radius:12px;font-weight:500; }
 .markTileLink:focus-visible,.markAdd:focus-visible,.homeNavItem:focus-visible,.homeSettings:focus-visible { outline:2px solid #b6d2f3;outline-offset:3px; }
-@media (max-width:350px) { .home{padding-inline:13px;} .headerInner{padding-inline:13px;} .markTileLink{font-size:min(9px,calc(10 * 100cqw / var(--home-board-width,360)));} .homeNavItem{font-size:9px;} }
-@media (max-height:740px) { .content{gap:9px;} .home{padding-bottom:max(8px,env(safe-area-inset-bottom));} .greeting{padding-top:3px;} .identityBoard{width:min(100%,100cqw,430px,calc(59dvh * var(--home-board-ratio,.857142857)),calc(100cqh * var(--home-board-ratio,.857142857)));} .homeNavItem{min-height:43px;} }
-@media (max-height:600px) { .greeting h1{font-size:21px;} .greeting p{font-size:13px;} .identityBoard{width:min(100%,100cqw,430px,calc(50dvh * var(--home-board-ratio,.857142857)),calc(100cqh * var(--home-board-ratio,.857142857)));--home-icon-size:15px;--home-tool-icon-size:11px;} .markTileLink{font-size:min(8px,calc(10 * 100cqw / var(--home-board-width,360)));gap:2px;} }
+@media (max-width:350px) { .home{padding-inline:13px;} .headerInner{padding-inline:13px;} .markTileLink{font-size:min(9px,calc(10 * var(--home-render-width,360px) / var(--home-board-width,360)));} .homeNavItem{font-size:9px;} }
+@media (max-height:740px) { .content{gap:9px;} .home{padding-bottom:max(8px,env(safe-area-inset-bottom));} .greeting{padding-top:3px;} .identityBoard{} .homeNavItem{min-height:43px;} }
+@media (max-height:600px) { .greeting h1{font-size:21px;} .greeting p{font-size:13px;} .identityBoard{--home-icon-size:15px;--home-tool-icon-size:11px;} .markTileLink{font-size:min(8px,calc(10 * var(--home-render-width,360px) / var(--home-board-width,360)));gap:2px;} }
 @media (max-height:420px) {
   .headerInner { min-height:46px;padding-block:2px; }
   .homeSettings { width:36px;height:36px; }
@@ -608,59 +608,31 @@
 .homeDisplaySwitch .homeDisplayArrows {width:13px;height:13px;color:#8fb4e6;}
 .homeDisplaySwitch:focus-visible {outline:2px solid #b6d2f3;outline-offset:3px;}
 .homeDisplaySwitch:active {background:#183c70;}
-.classicStage {
-  flex:1 1 0;min-width:0;min-height:0;width:100%;max-width:100%;
-  display:flex;align-items:center;justify-content:center;container-type:size;
+
+/* Classic: original 29 December dashboard, with viewport fitting and owner-only budget. */
+.shell:has(.classicHome) {background:#080b12;}
+.shell:has(.classicHome) .header {background:#080b12;border-bottom:1px solid #ffffff0d;}
+.classicHome {padding:8px 16px max(10px,env(safe-area-inset-bottom));}
+.classicHome .content {gap:0;max-width:480px;}
+.classicStage {flex:1 1 0;min-width:0;min-height:0;width:100%;display:flex;flex-direction:column;gap:clamp(4px,1.3dvh,12px);}
+.classicQuick {flex:1 1 0;min-height:0;min-width:0;justify-content:center;container-type:size;}
+.classicQuick .sectionLabel {flex:none;}
+.classicRadial {--classic-dial-diameter:min(280px,100cqw,max(0px,calc(100cqh - 24px)));width:var(--classic-dial-diameter);height:var(--classic-dial-diameter);--quick-radius:min(112px,calc((100cqh - 24px) * .38),38cqw);--dial-size:min(138px,calc((100cqh - 24px) * .5),50cqw);--dial-inner-size:min(116px,calc((100cqh - 24px) * .42),42cqw);}
+.classicRadial .quickButton {--classic-button-size:min(88px,calc((100cqh - 24px) * .48),45cqw);width:var(--classic-button-size);height:var(--classic-button-size);font-size:clamp(24px,8cqw,48px);}
+.classicRadial .radialOption {--classic-option-size:min(56px,calc((100cqh - 24px) * .24),22cqw);width:var(--classic-option-size);height:var(--classic-option-size);font-size:clamp(7px,2.1cqw,9px);}
+.classicModules {flex:none;margin-top:0;gap:clamp(4px,1.25dvh,10px);}
+.classicModules .module {min-height:clamp(30px,7.3dvh,56px);}
+.classicModules .notificationModule {min-height:clamp(30px,6dvh,44px);}
+.classicDock {flex:none;margin-top:0;}
+@media(max-height:500px){
+  .classicStage {gap:3px;}
+  .classicHome{padding-block:3px;}
+  .classicQuick{padding-top:0;}
+  .classicModules{gap:3px;}
+  .classicModules .module{min-height:27px;font-size:10px;padding-block:2px;}
+  .classicModules .module svg{width:14px;height:14px;}
+  .classicDock .dockAction{min-height:33px;font-size:9px;gap:1px;}
+  .classicDock .dockAction svg{width:16px;height:16px;}
 }
-.classicBoard {
-  width:min(100%,100cqw,430px);max-width:100%;min-width:0;min-height:0;
-  height:min(100%,calc(var(--classic-rows,3) * 112px + 30px));
-  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
-  grid-template-rows:repeat(var(--classic-rows,3),minmax(0,1fr));
-  gap:clamp(5px,min(3cqw,2.1cqh),12px);align-items:stretch;justify-items:stretch;position:relative;
-  --home-icon-size:24px;
-}
-.classicBoard::before {
-  content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
-  background:radial-gradient(ellipse at 50% 50%,#387fcb26,transparent 72%);
-}
-.classicTile {
-  position:relative;display:grid;min-width:0;min-height:0;isolation:isolate;
-  border:1px solid color-mix(in srgb,var(--module-accent) 24%,#244369);
-  border-radius:clamp(10px,4cqw,18px);
-  background:linear-gradient(155deg,color-mix(in srgb,var(--module-accent) 10%,#142c52),#101d38 75%);
-  box-shadow:inset 0 1px 0 #ffffff17,0 5px 13px #03091650;
-  transition:background .18s,border-color .18s,transform .18s;
-}
-.classicTile::before {
-  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
-  background:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--module-accent) 12%,transparent),transparent 62%);
-}
-.classicTile .markTileSurface {display:none;}
-.classicTile .markTileLink {
-  font-size:clamp(10px,min(3.6cqw,calc(15cqh / var(--classic-rows,3))),15px);
-  font-weight:550;letter-spacing:-.025em;gap:clamp(3px,1.3cqh,8px);
-  padding:2px 3px;border-radius:inherit;color:#eaf1fa;
-}
-.classicTile .markTileLink svg {
-  box-sizing:content-box;
-  width:clamp(13px,min(6.7cqw,calc(24cqh / var(--classic-rows,3))),26px);
-  height:clamp(13px,min(6.7cqw,calc(24cqh / var(--classic-rows,3))),26px);
-  padding:clamp(2px,min(1.7cqw,calc(6cqh / var(--classic-rows,3))),7px);
-  border:1px solid color-mix(in srgb,var(--module-accent) 19%,transparent);
-  border-radius:clamp(7px,3cqw,12px);background:color-mix(in srgb,var(--module-accent) 9%,#112344);
-  stroke-width:1.35;filter:none;
-}
-.classicTile .moduleBadgeLink {top:-4px;right:-3px;}
-.classicTile:hover {border-color:color-mix(in srgb,var(--module-accent) 55%,#244369);}
-.classicTile:active {transform:scale(.97);}
-.classicAdd {position:relative;align-self:stretch;justify-self:stretch;width:100%;height:100%;--home-add-diameter:min(82px,80%,calc(82cqh / var(--classic-rows,3)));}
-.classicAdd .markAddPlus svg {width:min(30px,7cqh);height:min(30px,7cqh);}
-@container (max-height:260px) {
-  .classicTile .markTileLink {flex-direction:row;gap:3px;font-size:clamp(9px,3cqw,13px);}
-  .classicTile .markTileLink svg {padding:2px;width:13px;height:13px;border-radius:5px;}
-  .classicAdd {--home-add-diameter:min(62px,70%,calc(82cqh / var(--classic-rows,3)));}
-}
-@media(prefers-reduced-motion:reduce){.classicTile{transition:none;}}
 @media(max-width:350px){.homeDisplaySwitch{gap:4px;padding-inline:6px;}.homeDisplaySwitch svg{width:12px;height:12px;}}
-@media(max-height:420px){.homeDisplaySwitch{min-height:30px;padding-block:3px;}.classicTile .markTileLink{flex-direction:row;gap:2px;font-size:9px;}.classicTile .markTileLink svg{width:13px;height:13px;}}
+@media(max-height:420px){.homeDisplaySwitch{min-height:30px;padding-block:3px;}}

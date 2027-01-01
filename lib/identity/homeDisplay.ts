@@ -34,3 +34,11 @@ export function classicHomeLayout(count:number):ClassicHomeLayout {
   if(size===9)return {rows,add,modules:cells.filter(c=>!(c.row===rows&&c.column===2)).slice(0,size)};
   return {rows,add,modules:cells.slice(0,size)};
 }
+
+/** A definite pixel box for both SVG and absolutely positioned HTML tiles.
+ * The viewBox-to-CSS ratio must be identical on each axis (including Safari). */
+export function fitHomeMonogram(availableWidth:number,availableHeight:number,boardWidth:number,boardHeight:number) {
+  if (![availableWidth,availableHeight,boardWidth,boardHeight].every(Number.isFinite) || availableWidth<=0 || availableHeight<=0 || boardWidth<=0 || boardHeight<=0) return {width:0,height:0};
+  const scale=Math.min(availableWidth/boardWidth,availableHeight/boardHeight,430/boardWidth);
+  return {width:boardWidth*scale,height:boardHeight*scale};
+}

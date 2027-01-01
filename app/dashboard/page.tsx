@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import styles from "./dashboard-home.module.css";
 import { useHomeDisplay } from "./home-display";
-import { classicHomeLayout } from "@/lib/identity/homeDisplay";
+import { fitHomeMonogram } from "@/lib/identity/homeDisplay";
 import { firstNameFromMetadata, personalInitial } from "@/lib/identity/personalBrand";
 import { homeCanonicalMonogram, homePlanePoint, isHomeLetterSwipe, roundedHomeStroke, surnameFromMetadata, HOME_MODULE_ORDER, HOME_BOARD_WIDTH, HOME_BOARD_HEIGHT, HOME_STROKE_WIDTH, HOME_ADD_DIAMETER, TILE_PATHS, type HomeTile, type HomePlane, type HomeLetterLayout } from "@/lib/identity/homeLayout";
 import { useTaskStore } from "@/store/taskStore";
@@ -97,6 +97,21 @@ export default function DashboardPage() {
   const letterLayout = useMemo(() => homeCanonicalMonogram(initial, surname), [initial, surname]);
   const boardWidth = letterLayout.boardWidth || HOME_BOARD_WIDTH;
   const homeTiles = [...letterLayout.tiles, ...(letterLayout.secondary?.tiles || [])];
+  const identityStageRef = useRef<HTMLDivElement>(null);
+  const [boardSize,setBoardSize] = useState({width:0,height:0});
+  useLayoutEffect(() => {
+    if (homeDisplayMode !== "personalized") return;
+    const stage = identityStageRef.current;
+    if (!stage) return;
+    const measure = () => {
+      const next = fitHomeMonogram(stage.clientWidth,stage.clientHeight,boardWidth,HOME_BOARD_HEIGHT);
+      setBoardSize(old => old.width===next.width && old.height===next.height ? old : next);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [homeDisplayMode,boardWidth]);
   const [surnameInFront, setSurnameInFront] = useState(false);
   const depthSwap = letterLayout.surnameFront;
   const activeDepth = surnameInFront ? depthSwap : letterLayout.firstFront;
@@ -166,6 +181,7 @@ export default function DashboardPage() {
   const [assistantSummaryModalOpen, setAssistantSummaryModalOpen] = useState(false);
   const [assistantSummaryPreview, setAssistantSummaryPreview] = useState<string | null>(null);
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
+  useEffect(() => { setQuickCreateOpen(false); }, [homeDisplayMode]);
   useEffect(() => {
     if (!quickCreateOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setQuickCreateOpen(false); };
@@ -564,8 +580,6 @@ export default function DashboardPage() {
     return selected.length > 0 ? selected : DASHBOARD_MODULES;
   }, [enabledModules]);
 
-  const classicCards = useMemo(() => [...cards].sort((a,b) => HOME_MODULE_ORDER.indexOf(a.id)-HOME_MODULE_ORDER.indexOf(b.id)), [cards]);
-  const classicLayout = useMemo(() => classicHomeLayout(classicCards.length), [classicCards.length]);
 
   const isNewcomer = useMemo(
     () => assistantConversations.length === 0 && tasks.length === 0 && activeMemoryCount === 0,
@@ -1589,32 +1603,136 @@ export default function DashboardPage() {
   const primaryGlyph = homeLetterGlyph(letterLayout,"primary",activeDepth?.primary);
 
   return (
-    <div className={styles.home}>
+    <div className={`${styles.home} ${homeDisplayMode === "classic" ? styles.classicHome : ""}`}>
       <div className={styles.content}>
-        <div className={styles.greeting}>
+        {homeDisplayMode !== "classic" && <div className={styles.greeting}>
           <h1>{language === "en" ? "Hello" : language === "es" ? "¡Hola" : "Bonjour"}{firstName ? ` ${firstName}` : ""} !</h1>
           {!firstName && <Link href="/dashboard/settings" className={styles.nameLink}>Personnaliser mon accueil</Link>}
-        </div>
+        </div>}
         {homeDisplayMode === "classic" ? (
-          <section aria-label="Affichage classique" className={styles.classicStage}>
-            <div className={styles.classicBoard} style={{"--classic-rows":classicLayout.rows} as CSSProperties}>
-              {classicCards.map((module,index)=>{
-                const cell=classicLayout.modules[index];
-                const count=countsAvailable?moduleNotifications[module.id]:0;
-                const label=MODULE_LABELS[module.id];
-                return <div key={module.id} className={styles.classicTile} style={{gridRow:cell.row,gridColumn:cell.column,"--module-accent":DASHBOARD_MODULE_THEMES[module.id].accent} as CSSProperties}>
-                  <HomeTileSurface shape="rounded" id={"classic-"+module.id}/>
-                  <Link href={module.link} className={styles.markTileLink} aria-label={label}><HomeIcon name={module.id}/><span>{label}</span></Link>
-                  {count>0&&<Link href={`/dashboard/notifications?module=${module.id}`} className={styles.moduleBadgeLink} aria-label={`${label} : ${count} notifications`}><span className={styles.moduleBadge}>{count>99?"99+":count}</span></Link>}
-                </div>;
-              })}
-              <button type="button" className={`${styles.markAdd} ${styles.classicAdd}`} style={{gridColumn:classicLayout.add.column,gridRow:`${classicLayout.add.row} / span ${classicLayout.add.rowSpan??1}`}} onClick={()=>setQuickCreateOpen(true)} aria-label="Ajouter — ajout rapide" aria-expanded={quickCreateOpen}>
-                <span className={styles.markAddOrb}><span className={styles.markAddPlus}><HomeIcon name="plus"/></span></span>
-              </button>
-            </div>
-          </section>
+          <div className={styles.classicStage} aria-label="Affichage classique">
+        <section aria-label="Ajout rapide" className={`${styles.quickSection} ${styles.classicQuick}`}>
+          <p className={styles.sectionLabel}>Ajout rapide</p>
+          <div className={`${styles.radial} ${styles.classicRadial}`}>
+            {quickCreateOptions.map((option, index) => {
+              const angle = (-90 + index * (360 / quickCreateOptions.length)) * (Math.PI / 180);
+              const x = Math.cos(angle).toFixed(6);
+              const y = Math.sin(angle).toFixed(6);
+
+              return (
+                <Link
+                  key={option.id}
+                  href={option.link}
+                  className={`${styles.radialOption} ${quickCreateOpen ? styles.optionOpen : styles.optionClosed}`}
+                  style={{
+                    "--module-accent": DASHBOARD_MODULE_THEMES[option.moduleId].accent,
+                    transform: quickCreateOpen
+                      ? `translate(calc(var(--quick-radius) * ${x}), calc(var(--quick-radius) * ${y})) scale(1)`
+                      : "translate(0, 0) scale(0.5)",
+                  } as CSSProperties}
+                  tabIndex={quickCreateOpen ? undefined : -1}
+                >
+                  <HomeIcon name={option.id} />
+                  <span>{option.label}</span>
+                </Link>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setQuickCreateOpen((prev) => !prev)}
+              className={styles.quickButton}
+              aria-label="Ajout rapide"
+              aria-expanded={quickCreateOpen}
+            >
+              <span aria-hidden="true">+</span>
+            </button>
+          </div>
+        </section>
+
+        <section aria-label="Fonctionnalités" className={`${styles.modules} ${styles.classicModules}`}>
+          {cards.map((module) => {
+            const count = countsAvailable ? moduleNotifications[module.id] : 0;
+            const label = MODULE_LABELS[module.id];
+            return (
+              <div key={module.id} className={styles.moduleTile}
+                style={{ "--module-accent": DASHBOARD_MODULE_THEMES[module.id].accent } as CSSProperties}>
+                <Link href={module.link} className={styles.module}>
+                  <HomeIcon name={module.id} />
+                  <span>{label}</span>
+                </Link>
+                {count > 0 && (
+                  <Link href={`/dashboard/notifications?module=${module.id}`}
+                    className={styles.moduleBadgeLink}
+                    aria-label={`${label} : ${count} notification${count > 1 ? "s" : ""} non lue${count > 1 ? "s" : ""}`}>
+                    <span className={styles.moduleBadge}>{count > 99 ? "99+" : count}</span>
+                  </Link>
+                )}
+              </div>
+            );
+          })}
+          {isNewcomer && (
+            <button
+              type="button"
+              onClick={() => setSetupOpen((prev) => !prev)}
+              className={styles.module}
+            >
+              <HomeIcon name="settings" />
+              <span>Configurer</span>
+            </button>
+          )}
+          <Link href="/dashboard/notifications" className={`${styles.module} ${styles.notificationModule}`}
+            aria-label={`Notifications : ${totalNotifications} non lues`}>
+            <span className={styles.notificationModuleLabel}><HomeIcon name="notifications" /><span>Notifications</span></span>
+            {countsAvailable && totalNotifications > 0 ? (
+              <span className={styles.notificationTotal}>{totalNotifications} <span>non lue{totalNotifications > 1 ? "s" : ""}</span></span>
+            ) : countsAvailable ? <span className={styles.notificationQuiet}>À jour</span> : <span aria-hidden="true" className={styles.notificationQuiet}>—</span>}
+          </Link>
+        </section>
+
+        <section aria-label="Actions rapides" className={`${styles.dock} ${styles.classicDock} ${isBudgetOwner(user?.id) ? styles.dockWithBudget : ""}`}>
+          <button
+            type="button"
+            onClick={openAssistantModal}
+            className={styles.dockAction}
+          >
+            <HomeIcon name="assistant" />
+            <span>Assistant</span>
+          </button>
+          <button
+            type="button"
+            onClick={openAssistantWithVoice}
+            className={styles.dockAction}
+          >
+            <HomeIcon name="vocal" />
+            <span>Vocal</span>
+          </button>
+          <button
+            type="button"
+            onClick={openGuide}
+            className={styles.dockAction}
+          >
+            <HomeIcon name="guide" />
+            <span>Guide</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setPropositionsOpen((prev) => !prev)}
+            className={`${styles.dockAction} ${propositionsOpen ? styles.dockActive : ""}`}
+          >
+            <HomeIcon name="propositions" />
+            <span>Propositions</span>
+            {proposals.length > 0 && (
+              <span className="absolute -right-1 -top-1 rounded-full border border-cyan-300/50 bg-cyan-500/80 px-1.5 text-[10px] font-bold text-white">
+                {proposals.length}
+              </span>
+            )}
+          </button>
+          {isBudgetOwner(user?.id) && <Link href="/dashboard/budget" className={`${styles.dockAction} ${styles.budgetDockAction}`}><HomeIcon name="budget" /><span>Budget</span></Link>}
+        </section>
+
+          </div>
         ) : (
-        <div className={styles.identityStage}
+        <div ref={identityStageRef} className={styles.identityStage}
           data-swipe-enabled={Boolean(depthSwap)}
           onPointerDownCapture={event => {
             if (!depthSwap || !event.isPrimary || event.button !== 0) return;
@@ -1644,7 +1762,7 @@ export default function DashboardPage() {
           }}
           className={styles.identityBoard} data-initial={initial}
           data-front-letter={letterLayout.secondary ? (surnameInFront ? "surname" : "primary") : undefined}
-          style={{"--home-board-ratio":boardWidth/HOME_BOARD_HEIGHT,"--home-board-width":boardWidth} as CSSProperties}>
+          style={{width:boardSize.width,height:boardSize.height,visibility:boardSize.width>0&&boardSize.height>0?"visible":"hidden","--home-board-ratio":boardWidth/HOME_BOARD_HEIGHT,"--home-board-width":boardWidth,"--home-render-width":`${boardSize.width}px`} as CSSProperties}>
           <svg className={styles.identityGlyph} viewBox={`0 0 ${boardWidth} ${HOME_BOARD_HEIGHT}`} aria-hidden="true">
             <defs>
               {/* The installed icon is immutable. Reuse its palette only on the interactive home. */}
@@ -1712,7 +1830,7 @@ export default function DashboardPage() {
         </section>
         </div>
         )}
-        {quickCreateOpen && (
+        {homeDisplayMode !== "classic" && quickCreateOpen && (
           <div className={styles.quickOverlay} onClick={() => setQuickCreateOpen(false)}>
             <section aria-label="Ajout rapide" role="dialog" aria-modal="true" className={styles.quickDialog} onClick={event => event.stopPropagation()}>
               <p className={styles.sectionLabel}>Ajout rapide</p>
@@ -1746,15 +1864,15 @@ export default function DashboardPage() {
             </section>
           </div>
         )}
-        {isNewcomer && <button type="button" className={styles.setupShortcut} onClick={() => setSetupOpen(true)}>Configurer mon espace</button>}
-        <nav aria-label="Navigation accueil" className={`${styles.homeNav} ${isBudgetOwner(user?.id) ? styles.homeNavWithBudget : ""}`}>
+        {homeDisplayMode !== "classic" && isNewcomer && <button type="button" className={styles.setupShortcut} onClick={() => setSetupOpen(true)}>Configurer mon espace</button>}
+        {homeDisplayMode !== "classic" && <nav aria-label="Navigation accueil" className={`${styles.homeNav} ${isBudgetOwner(user?.id) ? styles.homeNavWithBudget : ""}`}>
           <Link href="/dashboard" aria-current="page" className={`${styles.homeNavItem} ${styles.homeNavActive}`}><HomeIcon name="home" /><span>Accueil</span></Link>
           <button type="button" onClick={() => { setToolQuery(""); setToolsOpen(true); }} className={styles.homeNavItem} aria-expanded={toolsOpen}><HomeIcon name="tools" /><span>Outils</span></button>
           <Link href="/dashboard/notifications" className={styles.homeNavItem} aria-label={`Notifications : ${totalNotifications} non lues`}>
             <span className={styles.navIconWrap}><HomeIcon name="notifications" />{countsAvailable && totalNotifications > 0 && <span className={styles.navCounter}>{totalNotifications > 99 ? "99+" : totalNotifications}</span>}</span><span>Notifications</span>
           </Link>
           {isBudgetOwner(user?.id) && <Link href="/dashboard/budget" className={styles.homeNavItem}><HomeIcon name="budget" /><span>Budget</span></Link>}
-        </nav>
+        </nav>}
 
         {toolsOpen && (
           <div className={styles.quickOverlay} onClick={closeTools}>
@@ -2556,7 +2674,7 @@ function homeSearchMatches(label: string, query: string): boolean {
 }
 
 function HomeTileSurface({shape,id}: {shape:HomeTile["shape"];id:string}) {
-  return <svg className={styles.markTileSurface} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+  return <svg className={styles.markTileSurface} width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
     <defs>
       <linearGradient id={`tile-fill-${id}`} x1="0%" y1="0%" x2="0%" y2="100%">
         <stop offset="0%" stopColor="var(--tile-top)" />

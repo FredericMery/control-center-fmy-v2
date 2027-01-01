@@ -7,34 +7,28 @@ const compile=path=>ts.transpileModule(fs.readFileSync(path,'utf8'),{compilerOpt
 const display={},moduleData={};
 vm.runInNewContext(compile('lib/identity/homeDisplay.ts'),{exports:display});
 vm.runInNewContext(compile('lib/modules/dashboardModules.ts'),{exports:moduleData});
-test('Every selected module has a unique slot and the add orb stays centered',()=>{
-  for(let n=0;n<=40;n++){
-    const l=display.classicHomeLayout(n);
-    assert.equal(l.modules.length,n);
-    assert.equal(l.add.column,2);
-    assert.equal(l.add.row+((l.add.rowSpan||1)-1)/2,(l.rows+1)/2);
-    const used=new Set();
-    for(let i=0;i<(l.add.rowSpan||1);i++)used.add((l.add.row+i)+':'+l.add.column);
-    for(const c of l.modules){
-      assert.ok(c.row>=1&&c.row<=l.rows&&c.column>=1&&c.column<=3);
-      const key=c.row+':'+c.column;
-      assert.ok(!used.has(key),'collision for '+n);
-      used.add(key);
-    }
-  }
-});
-test('All 511 nonempty configured module selections have a complete classic grid',()=>{
-  const modules=moduleData.DASHBOARD_MODULES;
-  for(let mask=1;mask<(1<<modules.length);mask++){
-    const selected=modules.filter((_,i)=>mask&(1<<i));
-    const l=display.classicHomeLayout(selected.length);
-    assert.equal(l.modules.length,selected.length);
-  }
+test('All selected modules are rendered by the historical classic layout',()=>{
   const page=fs.readFileSync('app/dashboard/page.tsx','utf8');
-  assert.match(page,/const classicCards = useMemo\(\(\) => \[\.\.\.cards\]/);
-  assert.match(page,/classicCards\.map\(\(module,index\)/);
-  assert.doesNotMatch(page,/classicCards\.slice/);
-  assert.match(page,/gridRow:\x60\$\{classicLayout.add.row\}/);
+  const classic=page.split('homeDisplayMode === "classic" ? (')[1].split(') : (')[0];
+  assert.match(classic,/cards\.map\(\(module\)/);
+  assert.doesNotMatch(classic,/cards\.slice/);
+  assert.match(classic,/styles\.quickSection/);
+  assert.match(classic,/styles\.quickButton/);
+  assert.match(classic,/styles\.modules/);
+  assert.match(classic,/styles\.dock/);
+  assert.match(classic,/isBudgetOwner\(user\?\.id\)/);
+});
+test('Monogram always has definite, proportional pixel dimensions on narrow, short and wide displays',()=>{
+ for(const [w,h] of [[320,250],[350,450],[393,600],[430,800],[812,180],[1024,700],[1,1],[0,0]])for(const originalWidth of [360,420,480]){
+   const fit=display.fitHomeMonogram(w,h,originalWidth,420);
+   assert.ok(fit.width<=w+1e-8 && fit.height<=h+1e-8 && fit.width<=430+1e-8);
+   assert.ok(Math.abs(fit.width*420-fit.height*originalWidth)<1e-6);
+   if(w&&h)assert.ok(fit.width>0&&fit.height>0);
+ }
+ const page=fs.readFileSync('app/dashboard/page.tsx','utf8');
+ assert.match(page,/new ResizeObserver\(measure\)/);
+ assert.match(page,/width:boardSize.width,height:boardSize.height/);
+ assert.match(page,/fitHomeMonogram\(stage.clientWidth,stage.clientHeight/);
 });
 test('Personalized is the default, preference is safely parsed and keyed per account',()=>{
   assert.equal(display.parseHomeDisplay(null),'personalized');
@@ -48,13 +42,13 @@ test('Personalized is the default, preference is safely parsed and keyed per acc
   assert.match(layout,/Affichage classique/);
   assert.match(layout,/Affichage personnalisé/);
 });
-test('Classic grid fits the stage, reuses quick add and notification badges, leaves personalized condition intact',()=>{
+test('Classic view fits the stage and retains historical actions',()=>{
   const page=fs.readFileSync('app/dashboard/page.tsx','utf8');
   const css=fs.readFileSync('app/dashboard/dashboard-home.module.css','utf8');
   const classic=page.split('homeDisplayMode === "classic" ? (')[1].split(') : (')[0];
-  assert.match(classic,/setQuickCreateOpen\(true\)/);
+  assert.match(classic,/setQuickCreateOpen\(\(prev\) => !prev\)/);
   assert.match(classic,/moduleNotifications\[module.id\]/);
   assert.match(css,/\.classicStage[^}]*min-height:0/);
-  assert.match(css,/\.classicBoard[^}]*height:min\(100%/);
+  assert.match(css,/\.classicRadial[^}]*height:var\(--classic-dial-diameter\)/);
   assert.match(page,/className=\{styles.identityStage\}/);
 });
