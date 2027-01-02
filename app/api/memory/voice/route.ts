@@ -1,8 +1,8 @@
 import { canUseMemoryAi } from '@/lib/memory/access';
 import { requireValidationCode } from '@/lib/ai/client';
 import { after,NextRequest } from 'next/server';
-import { db,json,userFor } from '@/lib/calendar/workspace/serverAuth';
-import { realtimeCallId,voiceSession,AGENDA_VOICE,VOICE_DAILY_SESSIONS,VOICE_SECONDS } from '@/lib/memory/voice';
+import { db,json } from '@/lib/calendar/workspace/serverAuth';
+import { realtimeCallId,voiceSession,memoryFirstName,AGENDA_VOICE,VOICE_DAILY_SESSIONS,VOICE_SECONDS } from '@/lib/memory/voice';
 export const runtime='nodejs';
 // Includes setup and the server-side hangup after the four-minute call.
 export const maxDuration=300;
@@ -15,7 +15,11 @@ async function hangup(id:string,key:string){
 export async function POST(req:NextRequest){
   let uid:string|null=null,locked=false;
   try{
-    uid=await userFor(req);if(!uid)return json({error:'Connexion requise.'},401);
+    const token=req.headers.get('authorization')?.match(/^Bearer (.+)$/i)?.[1];
+    if(!token)return json({error:'Connexion requise.'},401);
+    const {data:auth,error:authError}=await db.auth.getUser(token);
+    uid=authError?null:auth.user?.id||null;
+    if(!uid)return json({error:'Connexion requise.'},401);
     const key=process.env.OPENAI_API_KEY;if(!key)return json({error:'Assistant vocal indisponible.'},503);
     const body=await req.json();
     if(body.action==='stop'){
@@ -48,7 +52,7 @@ export async function POST(req:NextRequest){
     after(async()=>{await new Promise(resolve=>setTimeout(resolve,VOICE_SECONDS*1000));await hangup(callId,key);});
     const {error:callError}=await db.from('ai_usage_logs').insert({user_id:uid,provider:'hippocampe',service:callPrefix+callId,tokens_used:0,cost_estimate:0});
     if(callError){await hangup(callId,key);return json({error:'Impossible de sécuriser la session.'},503);}
-    return json({sdp:await r.text(),callId,seconds:VOICE_SECONDS});
+    return json({sdp:await r.text(),callId,seconds:VOICE_SECONDS,firstName:memoryFirstName(auth.user?.user_metadata)});
   }catch{return json({error:'Assistant vocal indisponible.'},503);}
   finally{if(uid&&locked)pending.delete(uid);}
 }

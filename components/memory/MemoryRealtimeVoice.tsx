@@ -1,12 +1,12 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {getAuthHeaders} from '@/lib/auth/clientSession';
-import {lookupCalls,AGENDA_GREETING,VOICE_SECONDS,VOICE_MAX_LOOKUPS} from '@/lib/memory/voice';
+import {lookupCalls,memoryGreeting,VOICE_SECONDS,VOICE_MAX_LOOKUPS} from '@/lib/memory/voice';
 import styles from '../agenda/AgendaExperience.module.css';
 type Phase='ready'|'connecting'|'listening'|'thinking'|'speaking'|'ended';
 type Props={ask:(prompt:string)=>Promise<{answer:string}>;onClose:()=>void;onFallback:()=>void;code:string};
 const endpoint='/api/memory/voice';
-type Connection={pc:RTCPeerConnection;dc:RTCDataChannel;stream:MediaStream|null;callId:string|null;headers:HeadersInit|null;timer:ReturnType<typeof setInterval>|null;deadline:number;lookups:number;seen:Set<string>;busy:boolean};
+type Connection={pc:RTCPeerConnection;dc:RTCDataChannel;stream:MediaStream|null;callId:string|null;headers:HeadersInit|null;timer:ReturnType<typeof setInterval>|null;deadline:number;lookups:number;seen:Set<string>;busy:boolean;greeting:string};
 export default function MemoryRealtimeVoice({ask,onClose,onFallback,code}:Props){
   const [phase,setPhase]=useState<Phase>('ready'),[error,setError]=useState(''),[seconds,setSeconds]=useState(VOICE_SECONDS), [warning,setWarning]=useState('');
   const connection=useRef<Connection|null>(null),audio=useRef<HTMLAudioElement>(null),live=useRef(true),closeRef=useRef<HTMLButtonElement>(null),sheet=useRef<HTMLElement>(null);
@@ -71,7 +71,7 @@ export default function MemoryRealtimeVoice({ask,onClose,onFallback,code}:Props)
     try{
       if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection)throw new Error('Cet appareil ne prend pas en charge la conversation temps réel.');
       const pc=new RTCPeerConnection(),dc=pc.createDataChannel('oai-events');
-      c={pc,dc,stream:null,callId:null,headers:null,timer:null,deadline:Date.now()+25000,lookups:0,seen:new Set(),busy:false};connection.current=c;
+      c={pc,dc,stream:null,callId:null,headers:null,timer:null,deadline:Date.now()+25000,lookups:0,seen:new Set(),busy:false,greeting:memoryGreeting()};connection.current=c;
       const current=c;
       current.timer=setInterval(()=>{if(!active(current))return;const left=Math.max(0,Math.ceil((current.deadline-Date.now())/1000));if(current.callId)setSeconds(left);if(left<=0)stop(current.callId?'Durée maximale atteinte.':'La connexion audio a expiré.');},500);
       pc.ontrack=event=>{if(!active(current)||!audio.current)return;audio.current.srcObject=event.streams[0]||new MediaStream([event.track]);void audio.current.play().catch(()=>{if(active(current))stop('La lecture audio a été bloquée. Relance la conversation.');});};
@@ -79,7 +79,7 @@ export default function MemoryRealtimeVoice({ask,onClose,onFallback,code}:Props)
       dc.onmessage=event=>{void handle(current,event.data).catch(()=>{if(active(current))stop('Conversation interrompue.');});};
       dc.onerror=()=>{if(active(current))stop('Connexion audio interrompue.');};
       dc.onclose=()=>{if(active(current))stop();};
-      dc.onopen=()=>{if(active(current)){setPhase('thinking');current.stream?.getAudioTracks().forEach(t=>t.enabled=false);send(current,{type:'response.create',response:{instructions:AGENDA_GREETING}});}};
+      dc.onopen=()=>{if(active(current)){setPhase('thinking');current.stream?.getAudioTracks().forEach(t=>t.enabled=false);send(current,{type:'response.create',response:{instructions:current.greeting}});}};
       const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
       if(!active(current)){stream.getTracks().forEach(t=>t.stop());return;}
       current.stream=stream;stream.getTracks().forEach(t=>pc.addTrack(t,stream));
@@ -88,6 +88,7 @@ export default function MemoryRealtimeVoice({ask,onClose,onFallback,code}:Props)
       const res=await fetch(endpoint,{method:'POST',headers:current.headers??undefined,body:JSON.stringify({action:'start',sdp:offer.sdp,validationCode:props.current.code}),signal:AbortSignal.timeout(24000)});
       const result=await res.json();if(!res.ok)throw new Error(result.error||'Connexion vocale impossible.');
       current.callId=result.callId;
+      current.greeting=memoryGreeting(result.firstName);
       if(!active(current)){hangup(current);return;}
       current.deadline=Date.now()+Math.min(Number(result.seconds)||VOICE_SECONDS,VOICE_SECONDS)*1000;
       await pc.setRemoteDescription({type:'answer',sdp:result.sdp});
