@@ -2,7 +2,7 @@ import { db, CalendarError } from './serverAuth';
 import { getSchedulingPreferences } from '@/lib/calendar/availability';
 import { createInternalEvent,updateInternalEvent,deleteInternalEvent } from '@/lib/calendar/eventService';
 import type { CalendarSource, CalendarEvent } from '@/lib/calendar/types';
-import { INTERNAL, normalizePrefs, overlaps, blocksAvailability, informationalCalendar, type WorkspaceEvent, type CalendarChoice, type WorkspaceData, type EventDraft, type IphoneCoverage } from './model';
+import { INTERNAL, normalizePrefs, overlaps, blocksAvailability, informationalCalendar, suppressedIphoneKeys,eventMatchesDraft,exactDuplicate, type WorkspaceEvent, type CalendarChoice, type WorkspaceData, type EventDraft, type IphoneCoverage } from './model';
 import { providerClient } from './provider';
 import { isLiveSource,isICloudSource } from './icloudCredentials';
 import { bridgeCalendar,bridgeView } from './iphoneSyncModel';
@@ -27,32 +27,38 @@ export async function workspace(userId:string,range?:{start:string;end:string}):
     if(range){const view=bridgeView(source,range);events.push(...view.events);if(!preferences.ignoredForAvailability.includes(cal.key))warnings.push(...view.warnings);else additionalOccupationWarnings.push(...view.warnings);}
   }
   const multi=sources.filter(isMultiSource),iphoneCoverage:IphoneCoverage[]=[],iphoneCoverageWarnings:string[]=[];
+  const multiWarnings:ReturnType<typeof multiView>['warnings']=[];
+  const liveRead=new Set<string>();
   let iphoneSyncSeverity:'ok'|'stale'|'warning'|'error'='ok';
   const iphoneSync=multi.length?{lastSync:multi[0].last_sync_at||null,hourlyObserved:observedHourly(readMulti(multi[0])),syncMinutes:configuredCadence(readMulti(multi[0])),cadenceObserved:observedCadence(readMulti(multi[0]))}:undefined;
   for(const source of multi){
     const view=multiView(source,range);calendars.push(...view.calendars);events.push(...view.events);
     iphoneCoverage.push(...view.coverage);
-    iphoneCoverageWarnings.push(...view.warnings.filter(w=>w.kind==='coverage').map(w=>w.message));
-    if(view.warnings.some(w=>w.kind==='error')||source.last_sync_status==='error')iphoneSyncSeverity='error';
-    else if(iphoneSyncSeverity!=='error'&&view.warnings.some(w=>w.kind==='pending'))iphoneSyncSeverity='warning';
-    else if(iphoneSyncSeverity==='ok'&&view.warnings.some(w=>w.kind==='stale'))iphoneSyncSeverity='stale';
-    warnings.push(...view.warnings.filter(w=>!preferences.ignoredForAvailability.includes(w.key)).map(w=>w.message));
-    additionalOccupationWarnings.push(...view.warnings.filter(w=>preferences.ignoredForAvailability.includes(w.key)).map(w=>w.message));
+    multiWarnings.push(...view.warnings);
   }
   // No automatic writes to the shared database: live reads are authoritative and do not duplicate imported events.
   await Promise.all(external.map(async s=>{
     try{
       const client=await providerClient(s);const cs=await client.listCalendars();calendars.push(...cs);
-      if(!range)return;
+      if(!range){for(const c of cs)liveRead.add(c.key);return;}
       // Batches limit upstream load. Calendar selection for display never removes it from conflict checks.
       for(let i=0;i<cs.length;i+=5){
         await Promise.all(cs.slice(i,i+5).map(async c=>{
-          try{events.push(...await client.list(c,range.start,range.end,prefs.timezone));}
+          try{events.push(...await client.list(c,range.start,range.end,prefs.timezone));liveRead.add(c.key);}
           catch{warnings.push('Lecture impossible : '+c.label+'.');}
         }));
       }
     }catch{warnings.push('Connexion à '+s.label+' indisponible. Vérifie les paramètres.');}
   }));
+  const suppressed=suppressedIphoneKeys(calendars,preferences.linkedIphoneCalendars||{},liveRead);
+  const suppressedSet=new Set(suppressed);
+  const applicableWarnings=multiWarnings.filter(w=>!suppressedSet.has(w.key));
+  iphoneCoverageWarnings.push(...applicableWarnings.filter(w=>w.kind==='coverage').map(w=>w.message));
+  if(applicableWarnings.some(w=>w.kind==='error'))iphoneSyncSeverity='error';
+  else if(applicableWarnings.some(w=>w.kind==='pending'))iphoneSyncSeverity='warning';
+  else if(applicableWarnings.some(w=>w.kind==='stale'))iphoneSyncSeverity='stale';
+  warnings.push(...applicableWarnings.filter(w=>!preferences.ignoredForAvailability.includes(w.key)).map(w=>w.message));
+  additionalOccupationWarnings.push(...applicableWarnings.filter(w=>preferences.ignoredForAvailability.includes(w.key)).map(w=>w.message));
   if(range){
     let offset=0;
     for(;;){
@@ -83,11 +89,17 @@ export async function workspace(userId:string,range?:{start:string;end:string}):
     preferences.ignoredForAvailability=calendars.filter(c=>c.key!==preferences.defaultCalendar&&informationalCalendar(c.label)).map(c=>c.key);
   }
   events.sort((a,b)=>a.start.localeCompare(b.start)||a.id.localeCompare(b.id));
-  return {calendars,events,warnings,occupationWarnings:[...new Set([...warnings,...additionalOccupationWarnings])],preferences,preferencesConfigured:!!prefs.metadata?.agenda_workspace,timezone:prefs.timezone,iphoneSync,iphoneCoverage,iphoneCoverageWarnings,iphoneSyncSeverity,accounts:[...new Set([...external.map(s=>isICloudSource(s)?'icloud':s.provider),...bridges.map(()=> 'iphone'),...multi.map(()=> 'iphone')])],checkedAt:new Date().toISOString()};
+  return {calendars,events:events.filter(e=>!suppressedSet.has(e.calendarKey)),suppressedIphoneKeys:suppressed,warnings,occupationWarnings:[...new Set([...warnings,...additionalOccupationWarnings])],preferences,preferencesConfigured:!!prefs.metadata?.agenda_workspace,timezone:prefs.timezone,iphoneSync,iphoneCoverage:iphoneCoverage.filter(c=>!suppressedSet.has(c.key)),iphoneCoverageWarnings,iphoneSyncSeverity,accounts:[...new Set([...external.map(s=>isICloudSource(s)?'icloud':s.provider),...bridges.map(()=> 'iphone'),...multi.map(()=> 'iphone')])],checkedAt:new Date().toISOString()};
 }
 export async function saveWorkspacePreferences(userId:string,value:unknown){
   const next=normalizePrefs(value);const view=await workspace(userId);
   if(value&&typeof value==='object'&&!('schoolZone' in value))next.schoolZone=view.preferences.schoolZone;
+  if(value&&typeof value==='object'&&!('linkedIphoneCalendars' in value))next.linkedIphoneCalendars=view.preferences.linkedIphoneCalendars;
+  for(const [key,target] of Object.entries(next.linkedIphoneCalendars||{})){
+    // Existing links can survive temporary disconnections; new ones must be verified.
+    if(view.preferences.linkedIphoneCalendars?.[key]===target)continue;
+    if(!view.calendars.some(c=>c.key===key&&c.provider==='iphone')||!view.calendars.some(c=>c.key===target&&['icloud','microsoft','google'].includes(c.provider)))throw new CalendarError('Choisis deux calendriers existants à associer.');
+  }
   if(!view.calendars.some(c=>c.key===next.defaultCalendar&&c.writable))throw new CalendarError('Choisis un calendrier modifiable.');
   if(next.ignoredForAvailability.includes(next.defaultCalendar))throw new CalendarError('Le calendrier par défaut doit compter dans les disponibilités.');
   const prefs=await getSchedulingPreferences(userId);
@@ -101,12 +113,22 @@ export async function mutateWorkspace(userId:string,action:'create'|'update'|'de
   const cal=view.calendars.find(c=>c.key===key);
   if(!cal?.writable)throw new CalendarError('Ce calendrier est absent ou en lecture seule.',403);
   if(action!=='create'&&identity.calendarKey!==key)throw new CalendarError('Le déplacement entre calendriers n’est pas encore pris en charge.');
+  // Internal requests use the same unique source identity as imported providers.
+  if(action==='create'&&key===INTERNAL&&draft?.requestId){
+    const {data,error}=await db.from('calendar_events').select('*').eq('user_id',userId).eq('source_provider','hplus').eq('source_event_id',draft.requestId).maybeSingle();
+    if(error)throw new CalendarError('Création non vérifiée. Réessaie.',502);
+    if(data){const existing=fromInternal(data as CalendarEvent);if(data.deleted_at||!eventMatchesDraft(existing,draft))throw new CalendarError('Cette demande a déjà été utilisée. Actualise ton agenda.',409);return {event:existing};}
+  }
+  if(action==='create'&&draft){
+    const duplicate=exactDuplicate(view.events,draft);
+    if(duplicate)return {event:duplicate,alreadyExists:true};
+  }
   const conflicts=draft?view.events.filter(e=>blocksAvailability(e,view.timezone,view.preferences.ignoredForAvailability)&&(action==='create'||e.id!==identity.id)&&overlaps(e.start,e.end,draft.start,draft.end)):[];
   if(draft&&!allowConflict&&(conflicts.length||view.warnings.length))return {requiresConfirmation:true,conflicts:conflicts.slice(0,8).map(e=>({title:e.title,start:e.start,end:e.end})),warnings:view.warnings};
   if(key===INTERNAL){
     if(action==='create'){
       const d=draft!;
-      const e=await createInternalEvent(userId,{user_id:userId,source_provider:'hplus',title:d.title,start_at:d.start,end_at:d.end,timezone:view.timezone,location:d.location||null,description:d.description||null,planner_type:d.type,category:d.type,event_type:d.type==='perso'?'personal':'meeting',status:'confirmed',is_blocking:true});
+      const e=await createInternalEvent(userId,{user_id:userId,source_provider:'hplus',source_event_id:d.requestId||null,title:d.title,start_at:d.start,end_at:d.end,timezone:view.timezone,location:d.location||null,description:d.description||null,planner_type:d.type,category:d.type,event_type:d.type==='perso'?'personal':'meeting',status:'confirmed',is_blocking:true});
       return {event:fromInternal(e)};
     }
     const {data,error}=await db.from('calendar_events').select('*').eq('id',identity.id).eq('user_id',userId).is('deleted_at',null).maybeSingle();

@@ -73,7 +73,11 @@ export default function AgendaWorkspace(){
   const holidays=holidayData?.zone===holidayZone?holidayData.periods:publishedSchoolHolidays(holidayZone);
   // Avoid reintroducing a just-archived iPhone calendar from an older month/day response.
   const latestIphoneKeys=new Set(settingsView?.calendars.filter(c=>c.provider==='iphone').map(c=>c.key)||[]);
-  const calendars=[...new Map([...(todayData?.calendars||[]),...(data?.calendars||[]),...(exactData?.calendars||[])].map(c=>[c.key,c])).values()].filter(c=>c.provider!=='iphone'||latestIphoneKeys.has(c.key));
+  const allCalendars=[...new Map([...(todayData?.calendars||[]),...(data?.calendars||[]),...(exactData?.calendars||[])].map(c=>[c.key,c])).values()].filter(c=>c.provider!=='iphone'||latestIphoneKeys.has(c.key));
+  // A snapshot linked to a directly connected calendar is hidden when all
+  // currently loaded ranges have an authoritative read. Keep it on fallback.
+  const ranges=[todayData,data,exactData].filter((v):v is WorkspaceData=>v!==null);
+  const calendars=allCalendars.filter(c=>c.provider!=='iphone'||!ranges.length||!ranges.every(v=>v.suppressedIphoneKeys?.includes(c.key)));
   const hidden=settingsView?.preferences.hidden||[];
   const keys=calendars.map(c=>c.key);
   const configuredSelection=agendaFilterKeys(keys,hidden);

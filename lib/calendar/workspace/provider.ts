@@ -3,7 +3,7 @@ import type { CalendarSource } from '@/lib/calendar/types';
 import { db, CalendarError } from './serverAuth';
 import { isICloudSource } from "./icloudCredentials";
 import { icloudClient } from "./icloud";
-import { calendarKey, wallTime, pastelAccent, type CalendarChoice, type WorkspaceEvent, type EventDraft } from './model';
+import { calendarKey, wallTime, pastelAccent, eventMatchesDraft, type CalendarChoice, type WorkspaceEvent, type EventDraft } from './model';
 const GRAPH='https://graph.microsoft.com/v1.0', GOOGLE='https://www.googleapis.com/calendar/v3';
 type RecordData=Record<string, any>; // external JSON, normalized at the boundary
 export function googleConfigured(){return Boolean(process.env.GOOGLE_CALENDAR_CLIENT_ID&&process.env.GOOGLE_CALENDAR_CLIENT_SECRET&&process.env.GOOGLE_CALENDAR_REDIRECT_URI);}
@@ -25,7 +25,7 @@ export async function providerClient(source:CalendarSource){
     const url=new URL(path.startsWith('https://')?path:base+path);
     if(url.origin!==new URL(base).origin||!url.pathname.startsWith(new URL(base).pathname+'/'))throw new CalendarError('Adresse de calendrier invalide.',502);
     const r=await fetch(url,{...init,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',...(ms?{Prefer:'outlook.timezone="UTC"'}:{}),...init.headers}});
-    if(!r.ok)throw new CalendarError(r.status===412?'Le rendez-vous a changé. Actualise avant de le modifier.':r.status===401||r.status===403?'Accès calendrier refusé. Vérifie la connexion et les droits.':r.status===404?'Rendez-vous introuvable. Actualise ton agenda.':'Le service de calendrier ne répond pas correctement.',r.status===412?409:r.status===404?404:502);
+    if(!r.ok)throw new CalendarError([409,412].includes(r.status)?'Le rendez-vous a changé. Actualise avant de le modifier.':r.status===401||r.status===403?'Accès calendrier refusé. Vérifie la connexion et les droits.':r.status===404?'Rendez-vous introuvable. Actualise ton agenda.':'Le service de calendrier ne répond pas correctement.',[409,412].includes(r.status)?409:r.status===404?404:502);
     return r.status===204?{}:await r.json() as RecordData;
   };
   const paged=async(path:string)=>{
@@ -63,12 +63,21 @@ export async function providerClient(source:CalendarSource){
     const rows=await paged(ms?'/me/calendars/'+encodeURIComponent(cal.calendarId!)+'/calendarView?'+query:path(cal)+'?'+query);
     return rows.map(x=>map(x,cal,zone)).filter((x):x is WorkspaceEvent=>x!==null);
   };
-  const payload=(draft:EventDraft,create:boolean)=>ms?{subject:draft.title,start:{dateTime:draft.start.replace(/Z$/,''),timeZone:'UTC'},end:{dateTime:draft.end.replace(/Z$/,''),timeZone:'UTC'},location:{displayName:draft.location||''},...(create?{body:{contentType:'text',content:draft.description||''}}:{}),...(create&&draft.requestId?{transactionId:draft.requestId}: {})}:{summary:draft.title,start:{dateTime:draft.start},end:{dateTime:draft.end},location:draft.location||'',...(create?{description:draft.description||''}:{}),...(create&&draft.requestId?{id:draft.requestId.replace(/-/g,'')}: {})};
+  const payload=(draft:EventDraft,create:boolean)=>ms?{subject:draft.title,start:{dateTime:draft.start.replace(/Z$/,''),timeZone:'UTC'},end:{dateTime:draft.end.replace(/Z$/,''),timeZone:'UTC'},location:{displayName:draft.location||''},...(create?{body:{contentType:'text',content:draft.description||''}}:{}),...(create&&draft.requestId?{transactionId:draft.requestId}: {})}:{summary:draft.title,start:{dateTime:draft.start},end:{dateTime:draft.end},location:draft.location||'',...(create||draft.description!==undefined?{description:draft.description||''}:{}),...(create&&draft.requestId?{id:draft.requestId.replace(/-/g,'')}: {})};
   const mutate=async(action:'create'|'update'|'delete',cal:CalendarChoice,draft:EventDraft|null,remoteId:string|null,version:string|null,zone:string)=>{
     if(!cal.writable)throw new CalendarError('Ce calendrier est en lecture seule.',403);
     if(action==='create'){
-      const created=await call(path(cal)+(ms?'':'?sendUpdates=none'),{method:'POST',body:JSON.stringify(payload(draft!,true))});
-      return map(created,cal,zone);
+      let created:RecordData;
+      try{created=await call(path(cal)+(ms?'':'?sendUpdates=none'),{method:'POST',body:JSON.stringify(payload(draft!,true))});}
+      catch(error){
+        if(ms||!draft!.requestId||!(error instanceof CalendarError)||error.status!==409)throw error;
+        created=await call(path(cal,draft!.requestId.replace(/-/g,'')));
+        const found=map(created,cal,zone);
+        if(!found||!eventMatchesDraft(found,draft!))throw new CalendarError('Ce rendez-vous existe déjà mais a changé. Actualise ton agenda.',409);
+      }
+      const result=map(created,cal,zone);
+      if(!result)throw new CalendarError('Création non confirmée. Actualise ton agenda.',502);
+      return result;
     }
     if(!remoteId||remoteId.length>2048)throw new CalendarError('Rendez-vous invalide.');
     const current=await call(path(cal,remoteId)), event=map(current,cal,zone);

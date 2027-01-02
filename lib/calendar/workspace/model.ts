@@ -8,11 +8,11 @@ export type WorkspaceEvent = {
   title: string; start: string; end: string; allDay: boolean; blocking: boolean;
   location: string; description: string; editable: boolean; provider: string;
 };
-export type WorkspacePreferences = { defaultCalendar: string; hidden: string[]; ignoredForAvailability: string[]; schoolZone?:SchoolZone };
+export type WorkspacePreferences = { defaultCalendar: string; hidden: string[]; ignoredForAvailability: string[]; schoolZone?:SchoolZone; linkedIphoneCalendars?: Record<string,string> };
 export type IphoneCoverage = {key:string;from:string|null;to:string|null};
 export type WorkspaceData = {
   calendars: CalendarChoice[]; events: WorkspaceEvent[]; warnings: string[]; occupationWarnings?: string[]; iphoneCoverage?: IphoneCoverage[]; iphoneCoverageWarnings?: string[]; iphoneSyncSeverity?: 'ok'|'stale'|'warning'|'error';
-  preferences: WorkspacePreferences; preferencesConfigured?:boolean; timezone: string; checkedAt: string; accounts?: string[]; iphoneSync?: {lastSync:string|null;hourlyObserved:boolean;syncMinutes?:30|60;cadenceObserved?:boolean};
+  preferences: WorkspacePreferences; suppressedIphoneKeys?: string[]; preferencesConfigured?:boolean; timezone: string; checkedAt: string; accounts?: string[]; iphoneSync?: {lastSync:string|null;hourlyObserved:boolean;syncMinutes?:30|60;cadenceObserved?:boolean};
 };
 export type EventDraft = { title: string; start: string; end: string; location?: string; description?: string; calendarKey: string; type?: 'pro'|'perso'; requestId?: string };
 export const INTERNAL = 'hplus';
@@ -24,7 +24,13 @@ export function overlaps(start: string, end: string, from: string, to: string) {
 export function normalizePrefs(value: unknown): WorkspacePreferences {
   const x = value && typeof value === 'object' ? value as Record<string, unknown> : {};
   const safe = (v: unknown) => Array.isArray(v) ? [...new Set(v.filter((s): s is string => typeof s === 'string' && s.length <= 2048))].slice(0, 100) : [];
-  return { defaultCalendar: typeof x.defaultCalendar === 'string' && x.defaultCalendar.length <= 2048 ? x.defaultCalendar : INTERNAL,
+  const links:Record<string,string>={};
+  if(x.linkedIphoneCalendars&&typeof x.linkedIphoneCalendars==='object'&&!Array.isArray(x.linkedIphoneCalendars)){
+    for(const [key,target] of Object.entries(x.linkedIphoneCalendars).slice(0,50)){
+      if(key.startsWith('iphone-v2:')&&key.length<=2048&&typeof target==='string'&&target.length<=2048&&target!==key)links[key]=target;
+    }
+  }
+  return { linkedIphoneCalendars:links, defaultCalendar: typeof x.defaultCalendar === 'string' && x.defaultCalendar.length <= 2048 ? x.defaultCalendar : INTERNAL,
     hidden: safe(x.hidden), ignoredForAvailability: safe(x.ignoredForAvailability), schoolZone:schoolZone(x.schoolZone) };
 }
 export function validRange(start: string, end: string, maxDays = 93) {
@@ -39,7 +45,7 @@ export function validateDraft(input: unknown): EventDraft {
   if (typeof d.calendarKey !== 'string' || d.calendarKey.length > 2048) throw new Error('Calendrier invalide.');
   return { title:d.title.trim(), start:new Date(d.start).toISOString(), end:new Date(d.end).toISOString(), calendarKey:d.calendarKey,
     location:typeof d.location==='string'?d.location.slice(0,500):'', description:typeof d.description==='string'?d.description.slice(0,4000):'',
-    type:d.type==='perso'?'perso':'pro',requestId:typeof d.requestId==='string' && /^[a-f0-9-]{36}$/i.test(d.requestId)?d.requestId:undefined };
+    type:d.type==='perso'?'perso':'pro',requestId:typeof d.requestId==='string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(d.requestId)?d.requestId.toLowerCase():undefined };
 }
 export function localDay(iso: string | Date, zone: string) {
   const p=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(iso));
@@ -113,3 +119,17 @@ export function pastelAccent(value:string|undefined,provider:string,label=''){
   return '#'+[1,3,5].map(i=>Math.round(parseInt(hex.slice(i,i+2),16)*0.58+255*0.42).toString(16).padStart(2,'0')).join('');
 }
 
+
+// Never infer a connection from a shared display name. An explicitly linked
+// iPhone snapshot is replaced only after a successful authoritative read.
+export function suppressedIphoneKeys(calendars: CalendarChoice[], links: Record<string,string>, liveRead: ReadonlySet<string>) {
+  const direct=new Set(calendars.filter(c=>['icloud','microsoft','google'].includes(c.provider)&&liveRead.has(c.key)).map(c=>c.key));
+  return calendars.filter(c=>c.provider==='iphone'&&direct.has(links[c.key])).map(c=>c.key);
+}
+export function eventMatchesDraft(event:Pick<WorkspaceEvent,'title'|'start'|'end'|'location'|'description'>, draft:EventDraft) {
+  return event.title===draft.title&&Date.parse(event.start)===Date.parse(draft.start)&&Date.parse(event.end)===Date.parse(draft.end)&&event.location===(draft.location||'')&&event.description===(draft.description||'');
+}
+
+export function exactDuplicate(events:WorkspaceEvent[], draft:EventDraft) {
+  return events.find(e=>e.calendarKey===draft.calendarKey&&!e.allDay&&eventMatchesDraft(e,draft));
+}

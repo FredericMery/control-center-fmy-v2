@@ -165,3 +165,68 @@ test('assistant uses nonblocking long events for context, not conflicts',async()
   kind='free';warnings=['agenda non vérifié'];result=(await route.POST(request)).body;assert.deepEqual(result.slots,[]);
  }finally{if(prior!==undefined)process.env.OPENAI_API_KEY=prior;}
 });
+
+test('explicit calendar links never guess from labels and keep the iPhone snapshot on read failure',()=>{
+ const snapshot={key:'iphone-v2:abc:family',provider:'iphone',label:'Famille',writable:false};
+ const live={key:'direct-family',provider:'icloud',label:'Famille',writable:true};
+ const other={key:'another-account',provider:'icloud',label:'Famille',writable:true};
+ const all=[snapshot,live,other],links={[snapshot.key]:live.key};
+ assert.deepEqual(m.suppressedIphoneKeys(all,{},new Set([live.key])),[]);
+ assert.deepEqual(m.suppressedIphoneKeys(all,links,new Set([other.key])),[]);
+ assert.deepEqual(m.suppressedIphoneKeys(all,links,new Set([live.key])),[snapshot.key]);
+ assert.deepEqual(m.normalizePrefs({linkedIphoneCalendars:links}).linkedIphoneCalendars,links);
+});
+test('iCloud writes one stable resource per request, checks saved event, modifies and removes that resource',async()=>{
+ const savedEnv=process.env.CALENDAR_CREDENTIAL_KEY;process.env.CALENDAR_CREDENTIAL_KEY='test-calendar-key-32-chars-minimum';
+ const draft={calendarKey:cal.key,title:'Test de synchronisation',start:'2027-01-03T10:00:00.000Z',end:'2027-01-03T11:00:00.000Z',description:'Note',location:'Maison',requestId:'4ac73365-a95a-4328-9dd4-6a2251bf6d30'};
+ const source={user_id:'test',access_token:credentials.sealCredentials('test',{email:'test@example.com',password:'abcd-efgh-ijkl-mnop'})};
+ let resource=null,etag='"one"',writes=0,removes=0;
+ const prior=global.fetch;
+ try{
+  global.fetch=async(url,init)=>{
+   assert.equal(String(url),cal.calendarId+draft.requestId+'.ics');
+   if(init.method==='GET')return resource?new Response(resource,{headers:{etag}}):new Response(null,{status:404});
+   if(init.method==='PUT'){
+    if(init.headers['If-None-Match']==='*'&&resource)return new Response(null,{status:412});
+    if(init.headers['If-Match']&&init.headers['If-Match']!==etag)return new Response(null,{status:412});
+    resource=init.body;writes++;etag='"'+writes+'"';return new Response(null,{status:201});
+   }
+   if(init.method==='DELETE'){assert.equal(init.headers['If-Match'],etag);resource=null;removes++;return new Response(null,{status:204});}
+   throw Error('unexpected request');
+  };
+  const client=apple.icloudClient(source);
+  const a=await client.mutate('create',cal,draft,null,null,zone);
+  const b=await client.mutate('create',cal,draft,null,null,zone);
+  assert.equal(writes,1);assert.equal(a.id,b.id);assert.equal(a.version,etag);
+  await assert.rejects(()=>client.mutate('create',cal,{...draft,title:'Different'},null,null,zone),/existe déjà/);
+  const c=await client.mutate('update',cal,{...draft,title:'Modifié',description:'Note modifiée'},a.remoteId,a.version,zone);
+  assert.equal(c.title,'Modifié');assert.equal(c.description,'Note modifiée');
+  await assert.rejects(()=>client.mutate('delete',cal,null,a.remoteId,a.version,zone),/changé/);
+  assert.equal(await client.mutate('delete',cal,null,c.remoteId,c.version,zone),null);
+  assert.equal(removes,1);assert.equal(resource,null);
+ }finally{global.fetch=prior;if(savedEnv===undefined)delete process.env.CALENDAR_CREDENTIAL_KEY;else process.env.CALENDAR_CREDENTIAL_KEY=savedEnv;}
+});
+test('Google retries use the same event id instead of inserting a duplicate',async()=>{
+ const p=load('lib/calendar/workspace/provider.ts',{'@/lib/calendar/connectors/microsoft':{},'./serverAuth':mockError});
+ const draft={title:'Test',start:'2027-01-03T10:00:00.000Z',end:'2027-01-03T11:00:00.000Z',calendarKey:'g',requestId:'4ac73365-a95a-4328-9dd4-6a2251bf6d30'};
+ const eventId=draft.requestId.replace(/-/g,'');
+ const cal={key:'g',calendarId:'gcal',sourceId:'s',provider:'google',writable:true};
+ const event={id:eventId,summary:draft.title,start:{dateTime:draft.start},end:{dateTime:draft.end},organizer:{self:true},etag:'"a"'};
+ const prior=global.fetch;let created=false,inserted=0;
+ try{
+  global.fetch=async(url,init)=>{
+   if(init.method==='POST'){assert.equal(JSON.parse(init.body).id,eventId);if(created)return new Response(null,{status:409});created=true;inserted++;return Response.json(event);}
+   assert.ok(String(url).endsWith('/events/'+eventId));return Response.json(event);
+  };
+  const client=await p.providerClient({provider:'google',access_token:'test',token_expires_at:new Date(Date.now()+3600000).toISOString()});
+  const first=await client.mutate('create',cal,draft,null,null,zone), second=await client.mutate('create',cal,draft,null,null,zone);
+  assert.equal(first.id,second.id);assert.equal(inserted,1);
+ }finally{global.fetch=prior;}
+});
+test('identical appointment only deduplicated inside the actual destination calendar',()=>{
+ const draft={calendarKey:'family',title:'Dentiste',start:'2027-01-03T10:00:00Z',end:'2027-01-03T11:00:00Z',location:'',description:''};
+ const e={...draft,id:'external',allDay:false};
+ assert.equal(m.exactDuplicate([{...e,calendarKey:'work'}],draft),undefined);
+ assert.equal(m.exactDuplicate([{...e,title:'Autre'}],draft),undefined);
+ assert.equal(m.exactDuplicate([e],draft).id,'external');
+});

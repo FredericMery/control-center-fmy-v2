@@ -1,7 +1,7 @@
 import ICAL from 'ical.js';
 import { randomUUID } from 'node:crypto';
 import { CalendarError } from './serverAuth';
-import { calendarKey,overlaps,wallTime,pastelAccent,type CalendarChoice,type EventDraft,type WorkspaceEvent } from './model';
+import { calendarKey,overlaps,wallTime,pastelAccent,eventMatchesDraft,type CalendarChoice,type EventDraft,type WorkspaceEvent } from './model';
 import { dav,eventURL } from './icloudDav';
 import { openCredentials } from './icloudCredentials';
 import type { CalendarSource } from '@/lib/calendar/types';
@@ -74,8 +74,8 @@ export function mapResource(ical:string,href:string,etag:string|null,cal:Calenda
 function replace(c:ICAL.Component,d:EventDraft,create:boolean){
   c.updatePropertyWithValue('summary',d.title);c.removeAllProperties('dtstart');c.addPropertyWithValue('dtstart',ICAL.Time.fromJSDate(new Date(d.start),true));c.removeAllProperties('duration');c.removeAllProperties('dtend');c.addPropertyWithValue('dtend',ICAL.Time.fromJSDate(new Date(d.end),true));c.updatePropertyWithValue('location',d.location||'');
   c.updatePropertyWithValue('dtstamp',ICAL.Time.fromJSDate(new Date(),true));
-  if(create)c.updatePropertyWithValue('description',d.description||'');
-  else {c.updatePropertyWithValue('last-modified',ICAL.Time.fromJSDate(new Date(),true));c.updatePropertyWithValue('sequence',Number(c.getFirstPropertyValue('sequence')||0)+1);}
+  if(create||d.description!==undefined)c.updatePropertyWithValue('description',d.description||'');
+  if(!create){c.updatePropertyWithValue('last-modified',ICAL.Time.fromJSDate(new Date(),true));c.updatePropertyWithValue('sequence',Number(c.getFirstPropertyValue('sequence')||0)+1);}
 }
 export function icloudClient(source:CalendarSource){
   if(!source.access_token)throw new CalendarError('Reconnecte iCloud.',409);
@@ -92,8 +92,17 @@ export function icloudClient(source:CalendarSource){
       if(action==='create'){
         const id=draft!.requestId||randomUUID(),href=eventURL(id+'.ics',cal.calendarId!),root=new ICAL.Component('vcalendar'),e=new ICAL.Component('vevent');
         root.addPropertyWithValue('version','2.0');root.addPropertyWithValue('prodid','-//H+//Agenda//FR');e.addPropertyWithValue('uid',id);replace(e,draft!,true);root.addSubcomponent(e);
-        const r=await client.request(href,'PUT',root.toString(),{'Content-Type':'text/calendar; charset=utf-8','If-None-Match':'*'});
-        return mapResource(root.toString(),href,r.etag,cal,zone)[0];
+        try{
+          await client.request(href,'PUT',root.toString(),{'Content-Type':'text/calendar; charset=utf-8','If-None-Match':'*'});
+        }catch(error){
+          // A retry after a lost response must not create another resource.
+          if(!(error instanceof CalendarError)||error.status!==409)throw error;
+        }
+        const saved=await client.request(href,'GET');
+        const found=mapResource(saved.text,href,saved.etag,cal,zone);
+        const uid=new ICAL.Component(ICAL.parse(saved.text)).getFirstSubcomponent('vevent')?.getFirstPropertyValue('uid');
+        if(uid!==id||found.length!==1||!eventMatchesDraft(found[0],draft!))throw new CalendarError('Ce rendez-vous existe déjà mais a changé. Actualise ton agenda avant de réessayer.',409);
+        return found[0];
       }
       if(!remoteId||!version)throw new CalendarError('Rendez-vous iCloud invalide.');
       const href=eventURL(remoteId,cal.calendarId!),current=await client.request(href,'GET');
@@ -104,7 +113,8 @@ export function icloudClient(source:CalendarSource){
       const root=new ICAL.Component(ICAL.parse(current.text)),e=root.getFirstSubcomponent('vevent')!;
       replace(e,draft!,false);
       const r=await client.request(href,'PUT',root.toString(),{'Content-Type':'text/calendar; charset=utf-8','If-Match':version});
-      return mapResource(root.toString(),href,r.etag,cal,zone)[0];
+      const saved=r.etag?{text:root.toString(),etag:r.etag}:await client.request(href,'GET');
+      return mapResource(saved.text,href,saved.etag,cal,zone)[0];
     }
   };
 }
