@@ -60,3 +60,9 @@ export function removeMemoryPhotoUrl(
 export function getPrimaryMemoryPhotoUrl(value: string | null | undefined): string | null {
   return parseMemoryPhotoUrls(value)[0] || null;
 }
+
+/** Store the selected cover first, keeping the other photos in their original order. */
+export function serializeMemoryPhotosWithPrimary(urls: string[], primaryIndex = 0): string | null {
+  if (!Number.isInteger(primaryIndex) || primaryIndex < 0 || primaryIndex >= urls.length) return serializeMemoryPhotoUrls(urls);
+  return serializeMemoryPhotoUrls([urls[primaryIndex], ...urls.filter((_, index) => index !== primaryIndex)]);
+}

@@ -21,3 +21,17 @@ const ret=load('lib/memory/retrieval.ts',{'@/lib/supabase/admin':{},'@/lib/memor
 test('old exact match not excluded by recency; 60 entries; never include photo data',()=>{const rows=Array.from({length:130},(_,i)=>ret.compact({id:String(i),title:i===0?'Château ancien':'Note '+i,type:'wines',content:'',structured_data:{template_fields:{photo:'data:image/jpeg;base64,AAAA',appellation:'Bordeaux'}},rating:null,created_at:new Date(2020,0,i+1).toISOString(),source:null}));const selected=ret.rankMemories(rows,'Retrouve Château ancien',[]);assert.equal(selected.length,60);assert.equal(selected[0].id,'0');assert.equal('photo' in selected[0].fields,false);});
 const v=load('lib/memory/voice.ts',{'@/lib/calendar/workspace/voice':{AGENDA_FRENCH_VOICE_DIRECTION:'French',VOICE_SECONDS:240}});
 test('memory voice scope only; function invocation',()=>{const s=v.voiceSession('model','marin');assert.equal(s.tools[0].name,'memory_lookup');assert.equal(v.lookupCalls({status:'completed',output:[{type:'function_call',name:'agenda_lookup',call_id:'1',arguments:'{}'}]}).length,0);assert.deepEqual(v.lookupCalls({status:'completed',output:[{type:'function_call',name:'memory_lookup',call_id:'2',arguments:'{"question":"Mes vins"}'}]}),[{callId:'2',question:'Mes vins'}]);});
+
+const photos=load('lib/memoryPhotoValue.ts');
+test('chosen card photo is first and remaining photos preserve order',()=>{
+ const images=['image-a','image-b','image-c'];
+ const saved=photos.serializeMemoryPhotosWithPrimary(images,2);
+ assert.equal(photos.getPrimaryMemoryPhotoUrl(saved),'image-c');
+ assert.deepEqual(photos.parseMemoryPhotoUrls(saved),['image-c','image-a','image-b']);
+ assert.deepEqual(images,['image-a','image-b','image-c']);
+});
+test('default, single photo and invalid primary index preserve existing format',()=>{
+ assert.equal(photos.serializeMemoryPhotosWithPrimary(['image-a'],0),'image-a');
+ assert.equal(photos.serializeMemoryPhotosWithPrimary([],0),null);
+ assert.deepEqual(photos.parseMemoryPhotoUrls(photos.serializeMemoryPhotosWithPrimary(['a','b'],9)),['a','b']);
+});

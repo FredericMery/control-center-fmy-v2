@@ -3,7 +3,7 @@ import Link from 'next/link';
 import {useEffect,useRef,useState} from 'react';
 import {getAuthHeaders} from '@/lib/auth/clientSession';
 import {readMemoryCode,rememberMemoryCode,clearMemoryCode} from '@/lib/memory/clientUnlock';
-import {serializeMemoryPhotoUrls} from '@/lib/memoryPhotoValue';
+import {serializeMemoryPhotosWithPrimary} from '@/lib/memoryPhotoValue';
 import {useI18n} from '@/components/providers/LanguageProvider';
 
 type Field={id:string;label:string;type:string;options:string[]|null;required?:boolean};
@@ -31,7 +31,7 @@ async function prepare(file:File):Promise<string>{
 export default function MemoryScanPage(){
   const {t}=useI18n();
   const camera=useRef<HTMLInputElement>(null),gallery=useRef<HTMLInputElement>(null),lock=useRef(false);
-  const [types,setTypes]=useState<Category[]>([]),[code,setCode]=useState(readMemoryCode),[unlocked,setUnlocked]=useState(Boolean(readMemoryCode())),[images,setImages]=useState<string[]>([]),[result,setResult]=useState<Result|null>(null),[categoryId,setCategoryId]=useState(''),[title,setTitle]=useState(''),[summary,setSummary]=useState(''),[values,setValues]=useState<Record<string,string>>({}),[rating,setRating]=useState(0),[expanded,setExpanded]=useState(false),[busy,setBusy]=useState(''),[error,setError]=useState(''),[saved,setSaved]=useState(false),[allowDuplicate,setAllowDuplicate]=useState(false);
+  const [types,setTypes]=useState<Category[]>([]),[code,setCode]=useState(readMemoryCode),[unlocked,setUnlocked]=useState(Boolean(readMemoryCode())),[images,setImages]=useState<string[]>([]),[primaryPhoto,setPrimaryPhoto]=useState(0),[result,setResult]=useState<Result|null>(null),[categoryId,setCategoryId]=useState(''),[title,setTitle]=useState(''),[summary,setSummary]=useState(''),[values,setValues]=useState<Record<string,string>>({}),[rating,setRating]=useState(0),[expanded,setExpanded]=useState(false),[busy,setBusy]=useState(''),[error,setError]=useState(''),[saved,setSaved]=useState(false),[allowDuplicate,setAllowDuplicate]=useState(false);
   useEffect(()=>{let active=true;void(async()=>{try{const r=await fetch('/api/memory/types',{headers:await getAuthHeaders(false)});const j=await r.json();if(!r.ok)throw Error();if(active)setTypes(j.types||[]);}catch{if(active)setError('Impossible de charger les catégories. Recharge la page.');}})();return()=>{active=false;};},[]);
   const cat=types.find(x=>x.id===categoryId);
   async function analyze(next:string[],forced='',replacement=false){
@@ -54,13 +54,13 @@ export default function MemoryScanPage(){
     finally{lock.current=false;setBusy('');}
     if(next.length)await analyze(next);
   }
-  function reset(){setImages([]);setResult(null);setTitle('');setSummary('');setValues({});setCategoryId('');setSaved(false);setError('');setRating(0);setAllowDuplicate(false);setExpanded(false);}
+  function reset(){setImages([]);setPrimaryPhoto(0);setResult(null);setTitle('');setSummary('');setValues({});setCategoryId('');setSaved(false);setError('');setRating(0);setAllowDuplicate(false);setExpanded(false);}
   async function save(){
     if(!cat||!title.trim()||!result||lock.current||saved||result.duplicates.length&&!allowDuplicate)return;
     lock.current=true;setBusy('Enregistrement…');setError('');
     try{
       const resultFields=Object.fromEntries(cat.fields.map(f=>[key(f.label),f.type==='rating'&&rating?String(rating):values[key(f.label)]?.trim()||'']).filter(([,v])=>v));
-      const r=await fetch('/api/memory/cards',{method:'POST',headers:await getAuthHeaders(),body:JSON.stringify({validationCode:code,title:title.trim(),type:cat.templateId,content:summary,rating:rating||null,source:'assistant_scan',source_image:serializeMemoryPhotoUrls(images),structured_data:{template_id:cat.templateId,category_id:cat.templateId,theme:cat.name,memory_type_id:cat.id,memory_type_name:cat.name,template_fields:resultFields,keywords:result.parsed.structured_data.keywords,raw_ocr_text:result.rawText}})});
+      const r=await fetch('/api/memory/cards',{method:'POST',headers:await getAuthHeaders(),body:JSON.stringify({validationCode:code,title:title.trim(),type:cat.templateId,content:summary,rating:rating||null,source:'assistant_scan',source_image:serializeMemoryPhotosWithPrimary(images,primaryPhoto),structured_data:{template_id:cat.templateId,category_id:cat.templateId,theme:cat.name,memory_type_id:cat.id,memory_type_name:cat.name,template_fields:resultFields,keywords:result.parsed.structured_data.keywords,raw_ocr_text:result.rawText}})});
       const j=await r.json();if(!r.ok||!j.memory?.id)throw Error(j.error||'Enregistrement impossible');setSaved(true);
     }catch(e){setError(e instanceof Error?e.message:'Enregistrement impossible');}
     finally{lock.current=false;setBusy('');}
@@ -73,7 +73,18 @@ export default function MemoryScanPage(){
       <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={select}/>
       <input ref={gallery} type="file" accept="image/*" multiple className="hidden" onChange={select}/>
       {!images.length&&<section className={box+' space-y-4 text-center'}><div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-emerald-300/40 bg-emerald-400/10 text-4xl">◎</div><h2 className="text-2xl font-semibold">Une photo, un souvenir</h2><p className="text-sm text-slate-300">H+ identifie et préremplit la fiche automatiquement.</p><button className={primary} disabled={!code.trim()||!!busy||!types.length} onClick={()=>camera.current?.click()}>Prendre une photo</button><button className={secondary+' w-full'} disabled={!code.trim()||!!busy||!types.length} onClick={()=>gallery.current?.click()}>Choisir dans mes photos</button></section>}
-      {images.length>0&&<section className={box+' space-y-3'}><div className="flex gap-2">{images.map((img,i)=><img key={i} src={img} alt={'Photo '+(i+1)} className="h-28 min-w-0 flex-1 rounded-xl object-contain bg-slate-950"/>)}</div>{!saved&&<div className="flex flex-wrap gap-2">{images.length<3&&<button className={secondary} disabled={!!busy||!code} onClick={()=>camera.current?.click()}>+ Une photo</button>}<button className={secondary} disabled={!!busy} onClick={reset}>Recommencer</button>{!result&&<><button className={secondary} disabled={!!busy||!code} onClick={()=>void analyze(images)}>Relancer l’analyse</button>{error&&<button className={secondary} onClick={()=>{const c=types.find(x=>x.templateId==='ideas')||types[0];if(!c)return;setCategoryId(c.id);setResult({categoryId:c.id,uncertain:true,duplicates:[],parsed:{title:'',summary:'',structured_data:{template_fields:{},keywords:[]}},rawText:''});setTitle('');setSummary('');setValues({});setError('');setExpanded(true);}}>Saisir manuellement</button>}</>}</div>}</section>}
+      {images.length>0&&<section className={box+' space-y-3'}><div className="grid gap-2" style={{gridTemplateColumns:'repeat('+images.length+', minmax(0, 1fr))'}}>
+        {images.map((img,i)=>{
+          const selected=i===primaryPhoto;
+          return <button key={i} type="button" disabled={saved||busy==='Enregistrement…'} aria-pressed={selected} aria-label={'Photo '+(i+1)+(selected?' · Photo fiche':' · Choisir comme photo fiche')} onClick={()=>setPrimaryPhoto(i)} className={'relative min-w-0 overflow-hidden rounded-xl border-2 bg-slate-950 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 '+(selected?'border-emerald-300 ring-1 ring-emerald-300/40':'border-slate-700/70 hover:border-slate-400')}>
+            <img src={img} alt={'Photo '+(i+1)} className="h-32 w-full object-contain"/>
+            {selected&&<span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-emerald-300/95 px-1 py-1 text-[10px] font-semibold leading-tight text-emerald-950 sm:text-xs">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 6h4l2-3h4l2 3h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="3"/></svg>
+              Photo fiche
+            </span>}
+          </button>;
+        })}
+      </div>{images.length>1&&!saved&&<p className="text-xs text-slate-400">Touche une photo pour la choisir comme photo de la fiche.</p>}{!saved&&<div className="flex flex-wrap gap-2">{images.length<3&&<button className={secondary} disabled={!!busy||!code} onClick={()=>camera.current?.click()}>+ Une photo</button>}<button className={secondary} disabled={!!busy} onClick={reset}>Recommencer</button>{!result&&<><button className={secondary} disabled={!!busy||!code} onClick={()=>void analyze(images)}>Relancer l’analyse</button>{error&&<button className={secondary} onClick={()=>{const c=types.find(x=>x.templateId==='ideas')||types[0];if(!c)return;setCategoryId(c.id);setResult({categoryId:c.id,uncertain:true,duplicates:[],parsed:{title:'',summary:'',structured_data:{template_fields:{},keywords:[]}},rawText:''});setTitle('');setSummary('');setValues({});setError('');setExpanded(true);}}>Saisir manuellement</button>}</>}</div>}</section>}
       {busy&&<section className={box} role="status"><div className="flex items-center gap-3 text-emerald-200"><span className="h-5 w-5 animate-spin rounded-full border-2 border-emerald-200 border-t-transparent"/>{busy}</div><div className="mt-3 h-1 animate-pulse rounded-full bg-emerald-300/50"/></section>}
       {error&&<p role="alert" className="rounded-xl border border-rose-400/40 bg-rose-950/60 p-3 text-sm text-rose-100">{error}</p>}
       {result&&!saved&&<section className={box+' space-y-4'}>
