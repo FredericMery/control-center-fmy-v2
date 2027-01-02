@@ -5,7 +5,17 @@ import Link from 'next/link';
 import { getAuthHeaders } from '@/lib/auth/clientSession';
 import { useI18n } from '@/components/providers/LanguageProvider';
 import { MEMORY_TEMPLATES, type FieldTemplate } from '@/lib/memoryTemplates';
-import { getPrimaryMemoryPhotoUrl } from '@/lib/memoryPhotoValue';
+import { getPrimaryMemoryPhotoUrl, parseMemoryPhotoUrls } from '@/lib/memoryPhotoValue';
+
+import {readMemoryCode,rememberMemoryCode,clearMemoryCode} from '@/lib/memory/clientUnlock';
+import {mergeMissingFields} from '@/lib/memory/rescan';
+
+type AvailableType={id:string;templateId:string;name:string;fields:{id:string;label:string;type:FieldTemplate['field_type'];options:string[]|null}[]};
+type RescanResult={categoryId:string;categoryName:string;suggestedTemplateId:string;fields:AvailableType['fields'];photoCount:number;parsed:{title:string;summary:string;structured_data:{template_fields:Record<string,string>;keywords:string[]}};rawText:string};
+const categoryStyle:Record<string,string>={wines:'rose',spirits:'amber',restaurants:'orange',places:'teal',hotels:'teal',books:'violet',movies:'indigo',cars:'blue',contacts:'sky',ideas:'yellow',learnings:'emerald',other:'slate'};
+const categoryColor:Record<string,string>={rose:'#f4a6b8',amber:'#f6c982',orange:'#f2b29a',teal:'#75d9cf',violet:'#cab4ff',indigo:'#a4baff',blue:'#85b5ff',sky:'#8ed8fa',yellow:'#f8df98',emerald:'#91dfb6',slate:'#aec0d2'};
+const accentFor=(id:string)=>categoryColor[categoryStyle[id]||'slate'];
+const iconFor=(id:string)=>MEMORY_TEMPLATES[id]?.icon||'✦';
 
 type Memory = {
   id: string;
@@ -334,7 +344,7 @@ function getTheme(memory: Memory, language: 'fr' | 'en' | 'es'): string {
 }
 
 function getCategoryLabel(categoryId: string, language: 'fr' | 'en' | 'es'): string {
-  return CATEGORY_BY_ID.get(categoryId)?.labels?.[language] || CATEGORY_BY_ID.get('other')?.labels?.[language] || 'Autres';
+  return CATEGORY_BY_ID.get(categoryId)?.labels?.[language] || MEMORY_TEMPLATES[categoryId]?.name || CATEGORY_BY_ID.get('other')?.labels?.[language] || 'Autres';
 }
 
 function detectCategoryId(memory: Memory): string {
@@ -343,7 +353,7 @@ function detectCategoryId(memory: Memory): string {
   const explicitCategory = safeString(structured.category_id || structured.template_id)
     .trim()
     .toLowerCase();
-  if (explicitCategory && CATEGORY_BY_ID.has(explicitCategory)) {
+  if (explicitCategory && (CATEGORY_BY_ID.has(explicitCategory)||MEMORY_TEMPLATES[explicitCategory])) {
     return explicitCategory;
   }
 
@@ -431,7 +441,14 @@ export default function MemoryListPage() {
   const [activeTheme, setActiveTheme] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState<'cards' | 'board'>('cards');
-  const [validationCode, setValidationCode] = useState('');
+  const [validationCode, setValidationCode] = useState(readMemoryCode);
+  const [availableTypes,setAvailableTypes]=useState<AvailableType[]>([]);
+  const [editTypeId,setEditTypeId]=useState('');
+  const [rescanning,setRescanning]=useState(false);
+  const rescanLock=useRef(false);
+  const [rescanResult,setRescanResult]=useState<RescanResult|null>(null);
+  const [rescanError,setRescanError]=useState('');
+  const [rescanNotice,setRescanNotice]=useState('');
   const [movingMemoryId, setMovingMemoryId] = useState<string | null>(null);
   const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
@@ -453,8 +470,10 @@ export default function MemoryListPage() {
   const draftItems = useMemo(() => {
     return items.map((memory) => {
       const theme = getTheme(memory, language);
-      const categoryId = detectCategoryId(memory);
-      const categoryLabel = getCategoryLabel(categoryId, language);
+      const typeId=safeString(memory.structured_data?.memory_type_id);
+      const custom=availableTypes.find(x=>x.id===typeId&&x.templateId==='other');
+      const categoryId = custom?.id||detectCategoryId(memory);
+      const categoryLabel = custom?.name||getCategoryLabel(categoryId, language);
       const scanDetail = getScanDetail(memory);
       const thumbnail = getThumbnail(memory);
       const searchableText = [memory.title, memory.type, memory.content || '', theme, categoryLabel, scanDetail]
@@ -485,7 +504,7 @@ export default function MemoryListPage() {
         movieWatchStatusLabel,
       };
     });
-  }, [items, language]);
+  }, [items, language,availableTypes]);
 
   const themeProfiles = useMemo(() => {
     const buckets = new Map<string, Map<string, number>>();
@@ -542,7 +561,7 @@ export default function MemoryListPage() {
     return Array.from(counts.entries())
       .map(([categoryId, count]) => ({
         categoryId,
-        categoryLabel: getCategoryLabel(categoryId, language),
+        categoryLabel: enrichedItems.find(m=>m.categoryId===categoryId)?.categoryLabel||getCategoryLabel(categoryId, language),
         count,
       }))
       .sort((a, b) => b.count - a.count || a.categoryLabel.localeCompare(b.categoryLabel));
@@ -560,14 +579,22 @@ export default function MemoryListPage() {
     return selected.sort((a, b) => b.relevanceScore - a.relevanceScore);
   }, [enrichedItems, activeTheme, search]);
 
-  const boardThemes = useMemo(() => MEMORY_CATEGORIES.map((entry) => entry.id), []);
+  const boardThemes = useMemo(() => [...new Set([...themeCounts.map(x=>x.categoryId),...MEMORY_CATEGORIES.map(x=>x.id)])], [themeCounts]);
 
   const selectedMemory = useMemo(
     () => (selectedId ? enrichedItems.find((item) => item.id === selectedId) || null : null),
     [enrichedItems, selectedId]
   );
 
-  const editTemplate = MEMORY_TEMPLATES[editTemplateId];
+  const editMemory=items.find(m=>m.id===editingMemoryId);
+  const editPhotos=parseMemoryPhotoUrls(editMemory?.source_image);
+  const editType=availableTypes.find(x=>x.id===editTypeId)||availableTypes.find(x=>x.templateId===editTemplateId&&editTemplateId!=='other');
+  const editFields:FieldTemplate[]=editType?editType.fields.map(f=>({label:f.label,field_type:f.type,options:f.options||undefined})):MEMORY_TEMPLATES[editTemplateId]?.fields||[];
+  const knownKeys=new Set(editFields.map(f=>toFieldKey(f.label)));
+  const extraFields=Object.keys(editTemplateFields).filter(k=>!knownKeys.has(k));
+  const suggestedFields=rescanResult?.parsed.structured_data.template_fields||{};
+  const suggestedChanges=Object.entries(suggestedFields).filter(([k,v])=>v.trim()&&editTemplateFields[k]?.trim()!==v.trim());
+  const canRewrite=!!rescanResult&&(suggestedChanges.length>0||rescanResult.parsed.title!==editTitle||rescanResult.parsed.summary&&rescanResult.parsed.summary!==editContent);
 
   async function loadMemories() {
     setLoading(true);
@@ -623,6 +650,8 @@ export default function MemoryListPage() {
   async function moveMemoryToTheme(memoryId: string, targetThemeCategoryId: string) {
     const memory = items.find((entry) => entry.id === memoryId);
     if (!memory) return;
+    const targetType=availableTypes.find(x=>x.id===targetThemeCategoryId||x.templateId===targetThemeCategoryId);
+    const targetTemplate=targetType?.templateId||targetThemeCategoryId;
 
     if (!validationCode.trim()) {
       setError(t('memory.list.validationCodeRequiredToMove'));
@@ -640,9 +669,10 @@ export default function MemoryListPage() {
           validationCode,
           structured_data: {
             ...(memory.structured_data || {}),
-            theme: getCategoryLabel(targetThemeCategoryId, language),
-            category_id: targetThemeCategoryId,
-            template_id: targetThemeCategoryId,
+            theme: targetType?.name||getCategoryLabel(targetThemeCategoryId, language),
+            category_id: targetTemplate,
+            template_id: targetTemplate,
+            memory_type_id:targetType?.id||null,memory_type_name:targetType?.name||null,
           },
         }),
       });
@@ -660,9 +690,9 @@ export default function MemoryListPage() {
                 ...entry,
                 structured_data: {
                   ...(entry.structured_data || {}),
-                  theme: getCategoryLabel(targetThemeCategoryId, language),
-                  category_id: targetThemeCategoryId,
-                  template_id: targetThemeCategoryId,
+                  theme: targetType?.name||getCategoryLabel(targetThemeCategoryId, language),
+                  category_id: targetTemplate,
+                  template_id: targetTemplate,memory_type_id:targetType?.id||null,memory_type_name:targetType?.name||null,
                 },
               }
             : entry
@@ -676,6 +706,7 @@ export default function MemoryListPage() {
   }
 
   function openEdit(memory: EnrichedMemory) {
+    if(rescanLock.current)return;
     if (editModalTimerRef.current) {
       clearTimeout(editModalTimerRef.current);
       editModalTimerRef.current = null;
@@ -683,14 +714,21 @@ export default function MemoryListPage() {
     setIsEditModalClosing(false);
 
     const structured = memory.structured_data || {};
-    const templateId = String(structured.template_id || structured.category_id || memory.categoryId || 'other');
+    const rawTemplate=String(structured.template_id || structured.category_id || memory.categoryId || 'other');
+    const templateId=MEMORY_TEMPLATES[rawTemplate]?rawTemplate:availableTypes.find(x=>x.id===safeString(structured.memory_type_id))?.templateId|| (MEMORY_TEMPLATES[memory.categoryId]?memory.categoryId:'other');
 
     setEditingMemoryId(memory.id);
     setEditTitle(memory.title || '');
     setEditContent(memory.content || '');
     setEditTheme(memory.categoryLabel || 'General');
     setEditTemplateId(templateId);
-    setEditTemplateFields(getTemplateFieldsFromMemory(memory, templateId));
+    setEditTypeId(safeString(structured.memory_type_id));
+    const nested=structured.template_fields&&typeof structured.template_fields==='object'?structured.template_fields as Record<string,unknown>:{};
+    const customFields=availableTypes.find(x=>x.id===safeString(structured.memory_type_id))?.fields||[];
+    const direct=Object.fromEntries(customFields.map(f=>[toFieldKey(f.label),getTemplateField(structured,toFieldKey(f.label))]));
+    const values=Object.fromEntries(Object.entries(nested).filter(([,v])=>typeof v==='string'||typeof v==='number').map(([k,v])=>[k,String(v)]));
+    setEditTemplateFields({...getTemplateFieldsFromMemory(memory,templateId),...direct,...values});
+    setRescanResult(null);setRescanError('');setRescanNotice('');
     setError(null);
   }
 
@@ -701,11 +739,11 @@ export default function MemoryListPage() {
     setEditTheme('');
     setEditTemplateId('other');
     setEditTemplateFields({});
-    setSavingEdit(false);
+    setSavingEdit(false);setEditTypeId('');setRescanResult(null);setRescanError('');setRescanNotice('');
   }
 
   function closeEdit() {
-    if (isEditModalClosing) return;
+    if (isEditModalClosing||rescanLock.current||savingEdit) return;
     setIsEditModalClosing(true);
 
     if (editModalTimerRef.current) {
@@ -720,23 +758,26 @@ export default function MemoryListPage() {
   }
 
   async function saveEdit() {
-    if (!editingMemoryId) return;
+    if (!editingMemoryId||rescanLock.current) return;
 
     if (!validationCode.trim()) {
-      setError(t('memory.list.validationCodeRequiredToEdit'));
+      setRescanError(t('memory.list.validationCodeRequiredToEdit'));
       return;
     }
 
     const memory = items.find((entry) => entry.id === editingMemoryId);
     if (!memory) return;
 
-    const cleanTemplateFields = Object.fromEntries(
+    const previousNested=memory.structured_data?.template_fields;
+    const retained=previousNested&&typeof previousNested==='object'?Object.fromEntries(Object.entries(previousNested).filter(([k,v])=>!(k in editTemplateFields)&&typeof v!=='string'&&typeof v!=='number')):{};
+    const cleanTemplateFields = {...retained,...Object.fromEntries(
       Object.entries(editTemplateFields)
         .map(([key, value]) => [key, value.trim()])
         .filter(([, value]) => value.length > 0)
-    );
+    )};
 
     setSavingEdit(true);
+    setRescanError('');
     setError(null);
 
     try {
@@ -753,38 +794,29 @@ export default function MemoryListPage() {
             category_id: editTemplateId,
             template_id: editTemplateId,
             template_fields: cleanTemplateFields,
+            ...(rescanResult?{
+              summary:editContent,
+              keywords:[...new Set([...(Array.isArray(memory.structured_data?.keywords)?memory.structured_data.keywords.filter((x:unknown)=>typeof x==='string'):[]),...rescanResult.parsed.structured_data.keywords])].slice(0,40),
+              ...(rescanResult.rawText?{raw_ocr_text:rescanResult.rawText}:{}),
+            }:{}),
+            ...(editType?{memory_type_id:editType.id,memory_type_name:editType.name}:editTypeId?{}:{memory_type_id:null,memory_type_name:null}),
           },
         }),
       });
 
       const json = await response.json();
       if (!response.ok) {
-        setError(json?.error || t('memory.list.editError'));
+        setRescanError(json?.error || t('memory.list.editError'));
         return;
       }
 
-      setItems((current) =>
-        current.map((entry) =>
-          entry.id === editingMemoryId
-            ? {
-                ...entry,
-                title: editTitle.trim() || entry.title,
-                content: editContent,
-                structured_data: {
-                  ...(entry.structured_data || {}),
-                  theme: editTheme.trim() || 'General',
-                  category_id: editTemplateId,
-                  template_id: editTemplateId,
-                  template_fields: cleanTemplateFields,
-                },
-              }
-            : entry
-        )
-      );
-
+      if(json.memory?.id===editingMemoryId){
+        setItems(current=>current.map(entry=>entry.id===editingMemoryId?{...entry,...json.memory}:entry));
+      }
+      rememberMemoryCode(validationCode);
       closeEdit();
     } catch {
-      setError(t('memory.list.errors.network'));
+      setRescanError(t('memory.list.errors.network'));
     } finally {
       setSavingEdit(false);
     }
@@ -823,22 +855,44 @@ export default function MemoryListPage() {
   }
 
   function handleEditTemplateChange(nextTemplateId: string) {
-    setEditTemplateId(nextTemplateId);
+    const next=availableTypes.find(x=>x.id===nextTemplateId);
+    setEditTemplateId(next?.templateId||nextTemplateId);
+    setEditTypeId(next?.id||'');
+    if(next)setEditTheme(next.name);
+    setRescanResult(null);setRescanNotice('');setRescanError('');
+  }
 
-    const template = MEMORY_TEMPLATES[nextTemplateId];
-    if (!template) {
-      setEditTemplateFields({});
-      return;
-    }
-
-    setEditTemplateFields((current) => {
-      const next: TemplateFieldValues = {};
-      for (const field of template.fields) {
-        const key = toFieldKey(field.label);
-        next[key] = current[key] || '';
+  async function rescanEdit(){
+    if(!editingMemoryId||rescanLock.current||savingEdit||!editPhotos.length)return;
+    if(!validationCode.trim()){setRescanError('Saisis ton code de validation IA ci-dessous.');return;}
+    rescanLock.current=true;setRescanning(true);setRescanError('');setRescanNotice('');setRescanResult(null);
+    try{
+      const response=await fetch('/api/memory/cards/'+encodeURIComponent(editingMemoryId)+'/rescan',{method:'POST',headers:await getAuthHeaders(),body:JSON.stringify({validationCode,categoryId:editType?.id||editTypeId||editTemplateId})});
+      const result=await response.json();
+      if(!response.ok){if(response.status===401)clearMemoryCode();throw Error(result.error||'Analyse impossible.');}
+      const next=result as RescanResult;
+      rememberMemoryCode(validationCode);
+      setRescanResult(next);
+      // A generic memory can adopt the detected field definitions while keeping existing data.
+      if(editTemplateId==='other'&&!editTypeId&&!editType){
+        setEditTemplateId(next.suggestedTemplateId);setEditTypeId(next.categoryId);setEditTheme(next.categoryName);
       }
-      return next;
-    });
+      setAvailableTypes(current=>current.some(x=>x.id===next.categoryId)?current:[...current,{id:next.categoryId,templateId:next.suggestedTemplateId,name:next.categoryName,fields:next.fields}]);
+      const fields=next.parsed.structured_data.template_fields;
+      const filled=Object.entries(fields).filter(([k,v])=>v.trim()&&!editTemplateFields[k]?.trim()).length;
+      setEditTemplateFields(current=>mergeMissingFields(current,fields));
+      if(!editTitle.trim())setEditTitle(next.parsed.title);
+      if(!editContent.trim())setEditContent(next.parsed.summary);
+      setRescanNotice(next.photoCount+' photo(s) analysée(s) · '+filled+' champ(s) complété(s). Vérifie puis enregistre.');
+    }catch(e){setRescanError(e instanceof Error?e.message:'Analyse impossible.');}
+    finally{rescanLock.current=false;setRescanning(false);}
+  }
+  function applyRescanRewrite(){
+    if(!rescanResult)return;
+    setEditTemplateFields(current=>({...current,...suggestedFields}));
+    if(rescanResult.parsed.title.trim())setEditTitle(rescanResult.parsed.title);
+    if(rescanResult.parsed.summary.trim())setEditContent(rescanResult.parsed.summary);
+    setRescanNotice('Proposition IA appliquée au brouillon. Vérifie puis enregistre.');
   }
 
   function openPhotoPreview(src: string, title: string) {
@@ -884,6 +938,7 @@ export default function MemoryListPage() {
 
   useEffect(() => {
     loadMemories();
+    void (async()=>{try{const r=await fetch('/api/memory/types',{headers:await getAuthHeaders(false)});const j=await r.json();if(r.ok)setAvailableTypes(j.types||[]);}catch{}})();
   }, []);
 
   useEffect(() => {
@@ -943,17 +998,17 @@ export default function MemoryListPage() {
 
   return (
     <div className="min-h-screen bg-[radial-gradient(circle_at_top_right,_#1f3b4d_0%,_#0f172a_48%,_#020617_100%)] p-3 text-white sm:p-6">
-      <div className="mx-auto max-w-7xl space-y-5">
-        <header className="rounded-2xl border border-cyan-300/20 bg-slate-900/60 p-3 backdrop-blur sm:p-4">
+      <div className="mx-auto max-w-7xl space-y-4 pb-20">
+        <header className="rounded-3xl border border-cyan-300/15 bg-gradient-to-br from-[#182d3b] to-[#141e2e] p-4 shadow-lg sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h1 className="text-xl font-semibold tracking-tight md:text-2xl">{t('memory.list.title')}</h1>
-              <p className="mt-1 text-xs text-slate-300 md:text-sm">{t('memory.list.premiumSubtitle')}</p>
+              
             </div>
             <div className="flex gap-2">
               <Link
                 href="/dashboard/memoire/scan"
-                className="rounded-md border border-cyan-300/60 bg-cyan-500/20 px-3 py-1.5 text-xs font-medium hover:bg-cyan-500/35 sm:text-sm"
+                className="rounded-xl bg-emerald-300 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-200 sm:text-sm"
               >
                 {t('memory.assistantScan')}
               </Link>
@@ -966,50 +1021,20 @@ export default function MemoryListPage() {
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-2 rounded-full border border-slate-700 bg-slate-800/50 px-2.5 py-1 text-[11px] text-slate-200">
-              <span className="h-1.5 w-1.5 rounded-full bg-cyan-300" />
-              <span className="uppercase tracking-wide text-slate-400">{t('memory.list.totalCards')}</span>
-              <span className="font-semibold tabular-nums text-white">{items.length}</span>
-            </div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-slate-700 bg-slate-800/50 px-2.5 py-1 text-[11px] text-slate-200">
-              <span className="h-1.5 w-1.5 rounded-full bg-sky-300" />
-              <span className="uppercase tracking-wide text-slate-400">{t('memory.list.themesCount')}</span>
-              <span className="font-semibold tabular-nums text-white">{themeCounts.length}</span>
-            </div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-slate-700 bg-slate-800/50 px-2.5 py-1 text-[11px] text-slate-200">
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-300" />
-              <span className="uppercase tracking-wide text-slate-400">{t('memory.list.ratedCards')}</span>
-              <span className="font-semibold tabular-nums text-white">{enrichedItems.filter((entry) => entry.effectiveRating > 0).length}</span>
-            </div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-slate-700 bg-slate-800/50 px-2.5 py-1 text-[11px] text-slate-200">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
-              <span className="uppercase tracking-wide text-slate-400">{t('memory.list.smartRanking')}</span>
-              <span className="font-semibold text-emerald-200">{t('memory.list.smartRankingEnabled')}</span>
-            </div>
+          <div className="mt-4 flex flex-wrap items-baseline gap-5">
+            <div><span className="text-3xl font-semibold tabular-nums text-emerald-200">{items.length}</span> <span className="text-xs text-slate-400">{t('memory.list.totalCards')}</span></div>
+            <div><span className="text-xl font-semibold text-slate-200">{themeCounts.length}</span> <span className="text-xs text-slate-400">{t('memory.list.themesCount')}</span></div>
           </div>
         </header>
 
         <section className="rounded-2xl border border-slate-700 bg-slate-900/60 p-2.5 backdrop-blur sm:p-3">
-          <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_180px_220px_auto]">
+          <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_220px_auto]">
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder={t('memory.list.searchPlaceholder')}
               className="rounded-md border border-slate-700 bg-slate-800 px-3 py-1.5 text-[13px] text-white outline-none focus:border-cyan-400"
             />
-            <select
-              value={activeTheme}
-              onChange={(event) => setActiveTheme(event.target.value)}
-              className="rounded-md border border-slate-700 bg-slate-800 px-3 py-1.5 text-[13px] text-white outline-none focus:border-cyan-400"
-            >
-              <option value="all">{t('memory.list.allThemes')}</option>
-              {themeCounts.map((entry) => (
-                <option key={entry.categoryId} value={entry.categoryId}>
-                  {entry.categoryLabel} ({entry.count})
-                </option>
-              ))}
-            </select>
             <input
               type="password"
               value={validationCode}
@@ -1044,9 +1069,11 @@ export default function MemoryListPage() {
             </div>
           </div>
 
-          <p className={`mt-2 text-[11px] ${viewMode === 'board' ? 'text-cyan-300/80' : 'text-slate-500'}`}>
-            {t('memory.list.dragHint')}
-          </p>
+          <div className="mt-3 flex flex-wrap gap-2" aria-label="Catégories">
+            <button type="button" aria-pressed={activeTheme==='all'} onClick={()=>setActiveTheme('all')} className={'rounded-full border px-3 py-2 text-xs '+(activeTheme==='all'?'border-emerald-300 bg-emerald-300/15 text-emerald-200':'border-white/10 text-slate-300')}>{t('memory.list.allThemes')} · {items.length}</button>
+            {themeCounts.map(entry=><button type="button" key={entry.categoryId} aria-pressed={activeTheme===entry.categoryId} onClick={()=>setActiveTheme(activeTheme===entry.categoryId?'all':entry.categoryId)} className="flex items-center gap-1.5 rounded-full border px-3 py-2 text-xs" style={{borderColor:activeTheme===entry.categoryId?accentFor(entry.categoryId):'#ffffff19',color:accentFor(entry.categoryId),background:activeTheme===entry.categoryId?accentFor(entry.categoryId)+'20':'transparent'}}><span aria-hidden>{iconFor(entry.categoryId)}</span><span>{entry.categoryLabel}</span><span className="opacity-70">{entry.count}</span></button>)}
+          </div>
+          {viewMode==='board'&&<p className="mt-2 text-xs text-slate-400">Déplace les fiches entre les catégories pour les classer.</p>}
         </section>
 
         {error && (
@@ -1079,10 +1106,10 @@ export default function MemoryListPage() {
                         void moveMemoryToTheme(memoryId, theme);
                       }
                     }}
-                    className="w-72 shrink-0 rounded-xl border border-slate-700 bg-slate-900 p-3"
+                    className="w-64 shrink-0 rounded-2xl border bg-[#122131] p-3" style={{borderColor:accentFor(theme)+'50'}}
                   >
                     <div className="mb-3 flex items-center justify-between">
-                      <p className="text-sm font-semibold text-cyan-200">{getCategoryLabel(theme, language)}</p>
+                      <p className="text-sm font-semibold" style={{color:accentFor(theme)}}>{iconFor(theme)} {themeCounts.find(x=>x.categoryId===theme)?.categoryLabel||getCategoryLabel(theme, language)}</p>
                       <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs text-slate-300">{columnItems.length}</span>
                     </div>
 
@@ -1096,6 +1123,7 @@ export default function MemoryListPage() {
                           }}
                           className="w-full rounded-lg border border-slate-700 bg-slate-800/70 p-2 text-left hover:border-cyan-400"
                         >
+                          {memory.thumbnail&&<button type="button" onClick={()=>setSelectedId(memory.id)} className="mb-2 block h-28 w-full overflow-hidden rounded-lg bg-slate-950/60"><img src={memory.thumbnail} loading="lazy" alt={memory.title} className="h-full w-full object-contain"/></button>}
                           <div className="mb-2 flex items-start justify-between gap-2">
                             <button
                               type="button"
@@ -1130,7 +1158,7 @@ export default function MemoryListPage() {
                               </button>
                             </div>
                           </div>
-                          <p className="mt-1 text-xs text-slate-400">{memory.relevanceScore.toFixed(3)}</p>
+                          <p className="mt-1 line-clamp-2 text-xs text-slate-400">{memory.scanDetail}</p>
                           {memory.movieWatchStatusLabel && (
                             <p className="mt-1 inline-flex rounded-full border border-emerald-400/40 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-200">
                               {memory.movieWatchStatusLabel}
@@ -1145,130 +1173,37 @@ export default function MemoryListPage() {
             </div>
           </section>
         ) : (
-          <section className="grid gap-2.5 sm:grid-cols-2 sm:gap-3 2xl:grid-cols-3">
-              {filteredItems.map((memory) => (
-                <article
-                  key={memory.id}
-                  draggable
-                  onDragStart={(event) => {
-                    event.dataTransfer.setData('text/memory-id', memory.id);
-                  }}
-                  className={`overflow-hidden rounded-2xl border transition ${
-                    selectedId === memory.id
-                      ? 'border-cyan-300 bg-cyan-500/10 shadow-[0_0_0_1px_rgba(103,232,249,0.35)]'
-                      : 'border-slate-700 bg-slate-900/70 hover:border-slate-500'
-                  }`}
-                >
-                  <div className="relative">
-                    <div className="relative h-24 w-full bg-gradient-to-r from-slate-800 via-slate-700 to-slate-800 sm:h-28">
-                      {memory.thumbnail ? (
-                        <button
-                          type="button"
-                          onClick={() => openPhotoPreview(memory.thumbnail as string, memory.title)}
-                          className="h-full w-full"
-                        >
-                          <img
-                            src={memory.thumbnail}
-                            alt={memory.title}
-                            className="h-full w-full object-cover transition hover:brightness-110"
-                          />
-                        </button>
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center text-xs uppercase tracking-[0.2em] text-slate-400">
-                          {t('memory.list.noPhoto')}
-                        </div>
-                      )}
-                      <span className="absolute left-2 top-2 rounded-full bg-black/60 px-2 py-1 text-[10px] uppercase tracking-wide text-cyan-100">
-                        {memory.categoryLabel}
-                      </span>
-                      <span className="absolute right-2 top-2 rounded-full bg-black/60 px-2 py-1 text-[10px] text-emerald-200">
-                        {memory.relevanceScore.toFixed(3)}
-                      </span>
-                      <div className="absolute bottom-2 right-2 flex gap-1">
-                        <button
-                          type="button"
-                          onClick={() => openEdit(memory)}
-                          className="rounded border border-slate-400/70 bg-black/60 p-1 text-slate-100 hover:bg-black/80"
-                          aria-label={t('memory.list.editAria')}
-                          title={t('memory.list.editAria')}
-                        >
-                          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true">
-                            <path d="M3 17.25V21h3.75l11-11-3.75-3.75-11 11zm17.71-10.04a1 1 0 0 0 0-1.42l-2.5-2.5a1 1 0 0 0-1.42 0l-1.83 1.83 3.75 3.75 2-1.79z" />
-                          </svg>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteMemory(memory.id)}
-                          disabled={deletingMemoryId === memory.id}
-                          className="rounded border border-red-400/70 bg-black/60 p-1 text-red-200 hover:bg-black/80 disabled:opacity-60"
-                          aria-label={t('memory.list.deleteAria')}
-                          title={t('memory.list.deleteAria')}
-                        >
-                          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true">
-                            <path d="M6 7h12l-1 14H7L6 7zm3-3h6l1 2H8l1-2z" />
-                          </svg>
-                        </button>
-                      </div>
+          <section className="grid grid-cols-2 items-stretch gap-3 md:grid-cols-3 xl:grid-cols-4">
+            {filteredItems.map(memory=>{
+              const accent=accentFor(memory.categoryId);
+              const photoCount=parseMemoryPhotoUrls(memory.source_image).length;
+              return <article key={memory.id} draggable onDragStart={e=>e.dataTransfer.setData('text/memory-id',memory.id)}
+                className="group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#14202e] shadow-[0_8px_24px_rgba(0,0,0,.18)] transition hover:border-white/30">
+                <button type="button" onClick={()=>setSelectedId(memory.id)} aria-label={memory.title} className="relative block aspect-[4/3] w-full overflow-hidden bg-[#101b29]">
+                  {memory.thumbnail?<img src={memory.thumbnail} loading="lazy" decoding="async" alt={memory.title} className="h-full w-full object-contain"/>:
+                    <div className="grid h-full place-items-center" style={{background:'radial-gradient(circle at 50% 40%,'+accent+'24,transparent 70%)'}}><span aria-hidden className="text-4xl">{iconFor(memory.categoryId)}</span></div>}
+                  <span className="absolute left-2 top-2 max-w-[85%] truncate rounded-full bg-slate-950/85 px-2 py-1 text-[10px] font-medium" style={{color:accent}}>{memory.categoryLabel}</span>
+                  {photoCount>0&&<span className="absolute bottom-2 right-2 rounded-full bg-slate-950/80 px-2 py-1 text-[10px] text-slate-100">▧ {photoCount}</span>}
+                </button>
+                <div className="flex flex-1 flex-col p-3">
+                  <button type="button" onClick={()=>setSelectedId(memory.id)} className="min-w-0 text-left">
+                    <h2 className="line-clamp-2 min-h-[2.4em] text-sm font-semibold leading-tight text-white sm:text-base">{memory.title}</h2>
+                    {memory.categoryId==='wines'?<p className="mt-2 text-xs font-medium" style={{color:accent}}>{[memory.wineYear,memory.wineColor].filter(x=>x&&x!=='-').join(' · ')||'—'}</p>:
+                      <p className="mt-2 line-clamp-2 min-h-[2.5em] text-xs leading-relaxed text-slate-400">{memory.movieWatchStatusLabel||memory.scanDetail||''}</p>}
+                  </button>
+                  <div className="mt-auto flex flex-wrap items-center justify-between gap-1 pt-3">
+                    <div className="flex gap-0.5" aria-label="Note">
+                      {[1,2,3,4,5].map(value=><button key={value} type="button" onClick={()=>void setRating(memory.id,value)} aria-label={t('memory.list.rateAria',{value})} className={'min-w-[14px] text-base leading-none '+(memory.effectiveRating>=value?'text-amber-300':'text-slate-600')}>★</button>)}
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setSelectedId(memory.id)}
-                      className="w-full space-y-1.5 p-2.5 text-left sm:p-3"
-                    >
-                      <h2 className="line-clamp-2 text-sm font-semibold text-white">{memory.title}</h2>
-                      {memory.categoryId === 'wines' ? (
-                        <div className="grid grid-cols-3 gap-2 text-[11px]">
-                          <div className="rounded-md border border-slate-700 bg-slate-800/60 px-2 py-1">
-                            <p className="uppercase tracking-wide text-slate-400">{t('memory.list.wineYear')}</p>
-                            <p className="font-semibold text-slate-100">{memory.wineYear}</p>
-                          </div>
-                          <div className="rounded-md border border-slate-700 bg-slate-800/60 px-2 py-1">
-                            <p className="uppercase tracking-wide text-slate-400">{t('memory.list.wineRating')}</p>
-                            <p className="font-semibold text-amber-300">{memory.effectiveRating > 0 ? `${memory.effectiveRating}/5` : '-'}</p>
-                          </div>
-                          <div className="rounded-md border border-slate-700 bg-slate-800/60 px-2 py-1">
-                            <p className="uppercase tracking-wide text-slate-400">{t('memory.list.wineColor')}</p>
-                            <p className="font-semibold text-slate-100">{memory.wineColor}</p>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="space-y-1">
-                          {memory.movieWatchStatusLabel && (
-                            <p className="inline-flex rounded-full border border-emerald-400/40 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-200">
-                              {memory.movieWatchStatusLabel}
-                            </p>
-                          )}
-                          <p className="line-clamp-3 text-xs text-slate-300">
-                            {memory.scanDetail || t('memory.list.noScanDetail')}
-                          </p>
-                        </div>
-                      )}
-                      <div className="flex items-center justify-between text-[11px] text-slate-400">
-                        <span>{formatDate(memory.created_at, locale)}</span>
-                        <span>{memory.type}</span>
-                      </div>
-
-                      <div className="flex items-center gap-1">
-                        {[1, 2, 3, 4, 5].map((value) => (
-                          <button
-                            key={value}
-                            type="button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setRating(memory.id, value);
-                            }}
-                            className={`text-lg leading-none ${memory.effectiveRating >= value ? 'text-amber-300' : 'text-slate-600'}`}
-                            aria-label={t('memory.list.rateAria', { value })}
-                          >
-                            ★
-                          </button>
-                        ))}
-                      </div>
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button type="button" onClick={()=>openEdit(memory)} aria-label={t('memory.list.editAria')} title={t('memory.list.editAria')} className="grid h-8 w-8 place-items-center rounded-lg border border-white/10 text-slate-300 hover:bg-slate-700"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4"><path d="M12 20H4v-4L16 4l4 4-12 12M14 6l4 4"/></svg></button>
+                      <button type="button" onClick={()=>void deleteMemory(memory.id)} disabled={deletingMemoryId===memory.id} aria-label={t('memory.list.deleteAria')} title={t('memory.list.deleteAria')} className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-rose-400/10 hover:text-rose-300 disabled:opacity-40"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7"/></svg></button>
+                    </div>
                   </div>
-                </article>
-              ))}
+                </div>
+                <div className="h-[2px] w-full opacity-70" style={{background:accent}}/>
+              </article>;
+            })}
           </section>
         )}
 
@@ -1316,6 +1251,7 @@ export default function MemoryListPage() {
               </div>
 
               <div className="mt-4 space-y-4">
+                {parseMemoryPhotoUrls(selectedMemory.source_image).length>0&&<div className="grid grid-cols-3 gap-2">{parseMemoryPhotoUrls(selectedMemory.source_image).map((src,i)=><button type="button" key={i} onClick={()=>openPhotoPreview(src,selectedMemory.title)} className="aspect-square overflow-hidden rounded-xl border border-white/10 bg-slate-950"><img src={src} alt={'Photo '+(i+1)} className="h-full w-full object-contain"/></button>)}</div>}
                 {selectedMemory.categoryId === 'wines' && (
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                     <div className="rounded-lg border border-slate-700 bg-slate-800/60 p-3">
@@ -1366,6 +1302,8 @@ export default function MemoryListPage() {
                   )}
                 </div>
 
+                {Object.entries((selectedMemory.structured_data?.template_fields||{}) as Record<string,unknown>).some(([,v])=>safeString(v).trim())&&<div className="grid grid-cols-2 gap-2">{Object.entries((selectedMemory.structured_data?.template_fields||{}) as Record<string,unknown>).filter(([,v])=>safeString(v).trim()&&!safeString(v).startsWith('data:image/')).map(([k,v])=><div key={k} className="min-w-0 rounded-xl border border-white/10 bg-white/5 p-3"><p className="text-xs text-slate-400">{k.replace(/_/g,' ')}</p><p className="mt-1 break-words text-sm text-slate-100">{safeString(v)}</p></div>)}</div>}
+                <button type="button" onClick={()=>openEdit(selectedMemory)} className="w-full rounded-xl border border-emerald-300/40 bg-emerald-300/10 px-4 py-3 text-sm text-emerald-200">{t('memory.list.editAria')}</button>
                 <details className="rounded-lg border border-slate-700 bg-slate-800/60 p-3">
                   <summary className="cursor-pointer text-xs uppercase tracking-wide text-slate-300">
                     {t('memory.list.technicalData')}
@@ -1392,9 +1330,17 @@ export default function MemoryListPage() {
               }`}
               onClick={(event) => event.stopPropagation()}
             >
-              <h2 className="text-lg font-semibold text-white">{t('memory.list.editTitle')}</h2>
+              <div className="flex items-center justify-between gap-2"><h2 className="text-lg font-semibold text-white">{t('memory.list.editTitle')}</h2>
+                <button type="button" onClick={()=>void rescanEdit()} disabled={rescanning||savingEdit||!editPhotos.length} className="rounded-full border border-emerald-300/50 bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-200 disabled:opacity-40">{rescanning?'Analyse…':'✦ Re-scanner 100 %'}</button></div>
+              {!!editPhotos.length&&<div className="mt-3 flex gap-2 overflow-x-auto">{editPhotos.map((src,i)=><button type="button" key={i} onClick={()=>openPhotoPreview(src,editTitle)} className="h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-slate-600"><img src={src} alt={'Photo '+(i+1)} className="h-full w-full object-contain"/></button>)}</div>}
+              <p className="mt-2 text-xs text-slate-400">{editPhotos.length?editPhotos.length+' photo(s) · Tous les champs manquants seront complétés si identifiables.':'Aucune photo à re-scanner.'}</p>
+              {!validationCode.trim()&&!rescanError&&<input type="password" autoComplete="off" placeholder="Code de validation IA" aria-label="Code de validation IA" value={validationCode} onChange={e=>setValidationCode(e.target.value)} className="mt-2 w-full rounded-md border border-slate-600 bg-slate-800 px-3 py-2 text-sm text-white"/>}
+              {rescanning&&<div className="mt-3 flex items-center gap-2 text-sm text-emerald-200" role="status"><span className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-200 border-t-transparent"/>Analyse des {editPhotos.length} photos…</div>}
+              {rescanError&&<div role="alert" className="mt-3 rounded-xl border border-rose-400/30 bg-rose-950/30 p-3 text-xs text-rose-200">{rescanError}<input type="password" autoComplete="off" aria-label="Code de validation IA" value={validationCode} onChange={e=>setValidationCode(e.target.value)} className="mt-2 w-full rounded-md border border-slate-600 bg-slate-800 px-3 py-2 text-sm text-white"/></div>}
+              {rescanNotice&&<div role="status" className="mt-3 rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm text-emerald-200">{rescanNotice}
+                {canRewrite&&<details className="mt-2 text-xs text-slate-200"><summary className="cursor-pointer">Voir les propositions de réécriture</summary><div className="mt-2 space-y-2">{rescanResult?.parsed.title!==editTitle&&<p><b>Titre :</b> {rescanResult?.parsed.title}</p>}{rescanResult?.parsed.summary&&rescanResult.parsed.summary!==editContent&&<p><b>Résumé :</b> {rescanResult.parsed.summary}</p>}{suggestedChanges.map(([k,v])=><p key={k}><b>{k.replace(/_/g,' ')} :</b> {v}</p>)}<button type="button" onClick={applyRescanRewrite} className="rounded-lg border border-emerald-300/50 px-3 py-2 text-emerald-200">Appliquer aussi les réécritures</button></div></details>}</div>}
 
-              <div className="mt-4 space-y-3">
+              <fieldset disabled={rescanning||savingEdit} className="mt-4 space-y-3">
                 <label className="block text-xs uppercase tracking-wide text-slate-400">
                   {t('memory.list.editFieldTitle')}
                   <input
@@ -1416,15 +1362,16 @@ export default function MemoryListPage() {
                 <label className="block text-xs uppercase tracking-wide text-slate-400">
                   {t('memory.list.editFieldTemplate')}
                   <select
-                    value={editTemplateId}
+                    value={editTypeId||editTemplateId}
                     onChange={(event) => handleEditTemplateChange(event.target.value)}
                     className="mt-1 w-full rounded-md border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white"
                   >
-                    {Object.entries(MEMORY_TEMPLATES).map(([id, template]) => (
+                    {(availableTypes.length?availableTypes.map(x=>[x.id,x] as const):Object.entries(MEMORY_TEMPLATES)).map(([id, template]) => (
                       <option key={id} value={id}>
                         {template.name}
                       </option>
                     ))}
+                    {availableTypes.length>0&&!availableTypes.some(x=>x.id===(editTypeId||editTemplateId))&&(editTypeId||editTemplateId)!=='other'&&<option value={editTypeId||editTemplateId}>{editTheme||editTemplateId}</option>}
                     <option value="other">{t('memory.scan.templateOther')}</option>
                   </select>
                 </label>
@@ -1439,20 +1386,20 @@ export default function MemoryListPage() {
                   />
                 </label>
 
-                {editTemplate && (
+                {(editFields.length>0||extraFields.length>0) && (
                   <div className="rounded-md border border-slate-700 bg-slate-800/40 p-3">
                     <p className="mb-2 text-xs uppercase tracking-wide text-slate-300">
                       {t('memory.list.editTemplateFields')}
                     </p>
 
                     <div className="grid gap-3 md:grid-cols-2">
-                      {editTemplate.fields.map((field) => {
+                      {editFields.map((field) => {
                         const fieldKey = toFieldKey(field.label);
                         const fieldValue = editTemplateFields[fieldKey] || '';
 
                         return (
                           <label key={fieldKey} className="block text-xs uppercase tracking-wide text-slate-400">
-                            {field.label}
+                            {field.label} {rescanResult&&suggestedFields[fieldKey]===fieldValue&&fieldValue&&<span className="ml-1 text-[10px] text-emerald-300">✦ IA</span>}
                             {renderTemplateFieldInput({
                               field,
                               value: fieldValue,
@@ -1465,10 +1412,11 @@ export default function MemoryListPage() {
                           </label>
                         );
                       })}
+                      {extraFields.map(k=><label key={k} className="block text-xs text-slate-400">{k.replace(/_/g,' ')}<input value={editTemplateFields[k]||''} onChange={e=>setEditTemplateFields(c=>({...c,[k]:e.target.value}))} className="mt-1 w-full rounded-md border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white"/></label>)}
                     </div>
                   </div>
                 )}
-              </div>
+              </fieldset>
 
               <div className="mt-4 flex justify-end gap-2">
                 <button
@@ -1481,7 +1429,7 @@ export default function MemoryListPage() {
                 <button
                   type="button"
                   onClick={saveEdit}
-                  disabled={savingEdit}
+                  disabled={savingEdit||rescanning}
                   className="rounded-md bg-cyan-400 px-3 py-2 text-sm font-semibold text-black disabled:opacity-60"
                 >
                   {savingEdit ? t('notifications.saving') : t('common.save')}
@@ -1529,3 +1477,4 @@ export default function MemoryListPage() {
     </div>
   );
 }
+

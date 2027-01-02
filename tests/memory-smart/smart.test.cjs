@@ -45,3 +45,45 @@ test('personalized greeting, concise voice and safe fallback',()=>{
  assert.match(v.voiceSession('model','marin').instructions,/5 à 15 mots/);
  assert.match(v.voiceSession('model','marin').instructions,/en silence/);
 });
+
+const rescan=load('lib/memory/rescan.ts',{'@/lib/memoryPhotoValue':photos});
+test('full re-scan includes every stored photo, including legacy single photo',()=>{
+ const images=Array.from({length:5},(_,i)=>'data:image/jpeg;base64,AAA'+String.fromCharCode(65+i));
+ assert.deepEqual(rescan.rescanPhotos(photos.serializeMemoryPhotosWithPrimary(images,3)),[images[3],images[0],images[1],images[2],images[4]]);
+ assert.deepEqual(rescan.rescanPhotos('https://example.com/image.jpg'),['https://example.com/image.jpg']);
+ assert.throws(()=>rescan.rescanPhotos(null));assert.throws(()=>rescan.rescanPhotos('file:///etc/passwd'));
+});
+test('auto-fill keeps user values, including zero and personal rating',()=>{
+ assert.deepEqual(rescan.mergeMissingFields({a:'2021',note:'5',zero:'0',empty:' '},{a:'2022',note:'1',zero:'1',empty:'Rouge',new:'Bordeaux'}),{a:'2021',note:'5',zero:'0',empty:'Rouge',new:'Bordeaux'});
+});
+test('complete re-scan passes five images in one vision request and does not fall back to first image',async()=>{
+ const images=Array.from({length:5},(_,i)=>'data:image/jpeg;base64,AAA'+String.fromCharCode(65+i));
+ let calls=0;
+ const x=fakeScan({categoryId:'one',title:'Vin',fields:[{id:'a',value:'2020'},{id:'r',value:'4'}]},{called:a=>{calls++;assert.equal(a.body.input[1].content.filter(x=>x.type==='input_image').length,5);assert.equal(a.usageModule,'memoire');}});
+ const r=await x.smartScan('user',images,'wines','fr',{rescan:true});assert.equal(calls,1);assert.deepEqual(r.parsed.structured_data.template_fields,{millesime:'2020'});assert.equal(r.duplicates.length,0);
+ let fallback=0;
+ const failure=load('lib/memory/smartScan.ts',{'@/lib/ai/client':{callOpenAi:async()=>{throw Error('vision unavailable')},callGoogleVision:async()=>{fallback++;return 'text'}},'@/lib/memory/availableTypes':{listAvailableTypes:async()=>catalog},'@/lib/supabase/admin':{getSupabaseAdminClient:()=>db}});
+ await assert.rejects(()=>failure.smartScan('user',images,'one','fr',{rescan:true}));assert.equal(fallback,0);
+});
+test('re-scan endpoint reads only the authenticated card and never writes',async()=>{
+ const images=['data:image/jpeg;base64,AAAA','data:image/jpeg;base64,BBBB'];
+ let scanned=0;
+ const route=load('app/api/memory/cards/[id]/rescan/route.ts',{
+  'next/server':{NextResponse:{json:(body,init)=>({body,status:init.status})}},
+  '@/lib/auth/serverAuth':{getUserIdFromRequest:async req=>req.uid},
+  '@/lib/memory/access':{canUseMemoryAi:async()=>true},
+  '@/lib/ai/client':{requireValidationCode:code=>{if(code!=='valid')throw Error('invalid')}},
+  '@/lib/i18n/serverLanguage':{resolveRequestLanguage:()=> 'fr'},
+  '@/lib/memory/memoryService':{getMemoryById:async(uid,id)=>{assert.equal(uid,'u');return id==='owned'?{source_image:photos.serializeMemoryPhotoUrls(images)}:null;}},
+  '@/lib/memory/rescan':rescan,
+  '@/lib/memory/smartScan':{smartScan:async(uid,imgs,id,lang,options)=>{scanned++;assert.deepEqual(imgs,images);assert.equal(uid,'u');assert.equal(options.rescan,true);return {categoryId:id};}}
+ });
+ const request=(uid,code)=>({uid,json:async()=>({validationCode:code,categoryId:'wines',images:['forged']})});
+ const params=id=>({params:Promise.resolve({id})});
+ assert.equal((await route.POST(request(null,'valid'),params('owned'))).status,401);
+ assert.equal((await route.POST(request('u','invalid'),params('owned'))).status,401);
+ assert.equal((await route.POST(request('u','valid'),params('foreign'))).status,404);
+ assert.equal(scanned,0);
+ const result=await route.POST(request('u','valid'),params('owned'));
+ assert.equal(result.status,200);assert.equal(result.body.photoCount,2);assert.equal(scanned,1);
+});
